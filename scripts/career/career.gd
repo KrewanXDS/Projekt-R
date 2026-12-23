@@ -46,8 +46,10 @@ func role(m: Dictionary) -> String:
 
 func fill(text: String, m: Dictionary) -> String:
 	var side: Dictionary = CareerDB.SIDES[faction]
-	return text.replace("{feind}", "die " + str(ShipDB.FACTIONS[enemy_of(m)].label)).replace("{mutter}", mother_name(m)) \
+	var foe := str(ShipDB.FACTIONS[enemy_of(m)].label)
+	var out := text.replace("der {feind}", "der " + foe).replace("{feind}", "die " + foe).replace("{mutter}", mother_name(m)) \
 		.replace("{schiff}", side.schiffe[m.rank]).replace("{admiral}", side.admiral)
+	return out.left(1).to_upper() + out.substr(1)
 
 
 ## Kommodore und Admiral führen ihr eigenes Mutterschiff.

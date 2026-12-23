@@ -373,14 +373,14 @@ func _cockpit() -> void:
 		_box("frame", Vector3(s * 0.62, -0.60, -0.45), Vector3(0.26, 0.10, 0.8), Vector3(0.12, 0, s * 0.18), 0.03)
 		for k in 6:
 			_box("trim", Vector3(s * (0.57 + 0.07 * (k % 2)), -0.545, -0.72 + 0.09 * (k / 2)), Vector3(0.022, 0.035, 0.022), Vector3(0.3, 0, 0), 0.006)
-		_screen(Vector3(s * 0.33, -0.47, -0.93), Vector2(0.25, 0.19), Vector3(-0.55, s * -0.22, 0), 3 if s < 0.0 else 0)
+		_screen(Vector3(s * 0.33, -0.474, -0.881), Vector2(0.27, 0.21), Vector3(-0.5, 0, 0), 3 if s < 0.0 else 0)
 	_beam("frame", Vector3(-0.44, -0.36, -1.55), Vector3(0.44, -0.36, -1.55), 0.08, 0.08)
 	_beam("frame", Vector3(-0.40, 0.62, -0.62), Vector3(0.40, 0.62, -0.62), 0.05, 0.05)
 	_glass(Vector3(-0.44, -0.36, -1.55), Vector3(0.44, -0.36, -1.55), Vector3(0.40, 0.62, -0.62), Vector3(-0.40, 0.62, -0.62))
 	# Instrumentenbrett mit Blendschutz
 	_box("frame", Vector3(0, -0.55, -1.02), Vector3(1.06, 0.30, 0.30), Vector3(-0.5, 0, 0), 0.05)
 	_box("seat", Vector3(0, -0.385, -1.10), Vector3(1.02, 0.035, 0.36), Vector3(0.10, 0, 0), 0.015)
-	_screen(Vector3(0, -0.50, -0.90), Vector2(0.28, 0.17), Vector3(-0.55, 0, 0), 1)
+	_screen(Vector3(0, -0.474, -0.881), Vector2(0.30, 0.21), Vector3(-0.5, 0, 0), 1)
 	_box("trim", Vector3(0, -0.40, -1.5), Vector3(0.5, 0.05, 0.3), Vector3(0.05, 0, 0), 0.02)
 	_box("frame", Vector3(0, -1.0, 0.1), Vector3(1.7, 0.16, 2.2), Vector3.ZERO, 0.04)
 	_box("seat", Vector3(0, -0.1, 0.55), Vector3(0.7, 1.4, 0.16), Vector3(0.12, 0, 0), 0.06)

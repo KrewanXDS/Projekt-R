@@ -55,10 +55,10 @@ func _process(dt: float) -> void:
 	_time += minf(dt, 0.05)
 	if ship:
 		var a := 0.75 + sin(_time * 0.07) * 0.5
-		var d := ship.length * 1.35
+		var d := ship.length * 1.75
 		var at := Vector3(sin(a) * d, d * 0.30, -cos(a) * d)
 		# Das Schiff sitzt rechts der Bildmitte, links steht die Akte.
-		var side := at.normalized().cross(Vector3.UP).normalized() * ship.length * -0.40
+		var side := at.normalized().cross(Vector3.UP).normalized() * ship.length * 0.60
 		cam.look_at_from_position(at + side, side)
 
 

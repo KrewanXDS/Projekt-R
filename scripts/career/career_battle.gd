@@ -655,3 +655,11 @@ func goal_state() -> Array:
 static func clock(t: float) -> String:
 	var n := maxi(0, int(ceilf(t)))
 	return "%d:%02d" % [n / 60, n % 60]
+
+
+## Ein Kapitän befehligt nur die Staffeln, die von seinem eigenen Schiff gestartet sind.
+func own_squadrons() -> Array[Squadron]:
+	var list := super()
+	if role == "admiral":
+		return list
+	return list.filter(func(q: Squadron) -> bool: return q.home == flagship)

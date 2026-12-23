@@ -395,7 +395,7 @@ func _help() -> void:
 	if m.role() == "pilot":
 		keys = [["Maus", "Richtung vorgeben, der Jäger dreht nach"], ["W / S", "schneller / langsamer"], ["A / D", "seitlich ausweichen"], ["Umschalt", "Nachbrenner"],
 			["Links halten", "feuern"], ["Rechts", "Rakete auf das markierte Ziel"], ["E", "Schiff oder Teil unter dem Fadenkreuz markieren"], ["Q", "Staffel: Geleit oder Angriff auf dein Ziel"],
-			["Tipp", "Nah am Mutterschiff wird repariert und nachgeladen. Unter feindlichen Schilden triffst du den Rumpf direkt."]]
+			["Hangar", "Nah am Mutterschiff wird repariert und nachgeladen"], ["Schilde", "Dicht am Feind fliegst du unter seinem Schild und triffst den Rumpf direkt"]]
 	else:
 		keys.append(["Q", "Spezialschuss: %s" % (main.bridge as GunView).gun.special_info])
 	keys += [["Leertaste", "Pause"], ["Esc", "Menü"], ["H", "diese Übersicht"]]

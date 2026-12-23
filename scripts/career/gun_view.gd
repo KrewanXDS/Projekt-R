@@ -169,7 +169,7 @@ func _fire() -> void:
 	var dir := (goal - muzzle).normalized()
 	b.shots.fire(muzzle, dir * float(gun.speed), float(gun.dmg) * damage, gun.size, gun.splash, pierce > 0)
 	pierce = maxi(0, pierce - 1)
-	battle.fx.muzzle(muzzle, ShipDB.FACTIONS[ship.faction].bolt, float(gun.size) * 0.35)
+	battle.fx.muzzle(muzzle, ShipDB.FACTIONS[ship.faction].bolt, float(gun.size) * 0.13)
 	battle.sound.shot(gun.mount, muzzle, true)
 	tube.position.z = EASE * float(gun.bore) * 6.0
 	_kick = minf(1.0, _kick + 0.12 * float(gun.size))
@@ -279,7 +279,19 @@ func _cabin() -> void:
 	root.position = Vector3(0, -0.95 - bore * 0.9, -0.9)
 	_cradle.add_child(root)
 	_into(root, _box("frame", Vector3(0, 0, -0.3), Vector3(gap * n + 0.3, bore * 2.0 + 0.36, 1.5), Vector3.ZERO, 0.09))
-	_into(root, _box("trim", Vector3(0, bore + 0.2, -0.35), Vector3(gap * n * 0.7, 0.08, 1.1), Vector3.ZERO, 0.03))
+	# Verschluss: je Rohr ein Gehäuse mit Rippen, dazwischen Leitungen, vorn ein Joch
+	var top := bore + 0.18
+	for i in n:
+		var x := (i - (n - 1) * 0.5) * gap
+		_into(root, _box("wall", Vector3(x, top + 0.03, -0.42), Vector3(gap * 0.62, 0.10, 1.05), Vector3.ZERO, 0.04))
+		for k in 7:
+			_into(root, _box("frame", Vector3(x, top + 0.085, -0.86 + k * 0.10), Vector3(gap * 0.50, 0.045, 0.035), Vector3.ZERO, 0.012))
+		_into(root, _box("trim", Vector3(x, top + 0.10, -0.06), Vector3(gap * 0.34, 0.07, 0.13), Vector3.ZERO, 0.03))
+		for s: float in [-1.0, 1.0]:
+			_into(root, _box("seat", Vector3(x + s * gap * 0.38, top + 0.03, -0.3), Vector3(0.05, 0.05, 1.4), Vector3.ZERO, 0.02))
+			for k in 4:
+				_into(root, _box("trim", Vector3(x + s * gap * 0.27, top + 0.09, -0.88 + k * 0.29), Vector3(0.035, 0.03, 0.035), Vector3.ZERO, 0.012))
+	_into(root, _box("trim", Vector3(0, top + 0.02, -1.02), Vector3(gap * n + 0.2, 0.16, 0.12), Vector3.ZERO, 0.04))
 	for i in n:
 		var x := (i - (n - 1) * 0.5) * gap
 		var tube := Node3D.new()
