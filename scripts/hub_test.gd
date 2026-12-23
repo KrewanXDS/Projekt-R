@@ -64,7 +64,10 @@ static func run(app: App, dir: String, only: String) -> void:
 	_expect(h.in_hyperspace(), "Flaggschiff ist unterwegs")
 	await _shot(h, "6_flotte", 0.2)
 	h._set_view(Hub.View.BRIDGE)
-	await _shot(h, "7_hyperraum", 1.2)
+	h.set_process(false)               # langsame Bilder würden den Flug sonst schon beenden
+	await _shot(h, "7_hyperraum", 0.9)
+	_expect(h.in_hyperspace(), "Flug ist auf der Brücke zu sehen")
+	h.set_process(true)
 	_finish_flights(h)
 	await _shot(h, "21_ankunft", 0.6)
 	for i in 3:

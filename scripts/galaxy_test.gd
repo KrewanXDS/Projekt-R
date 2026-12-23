@@ -63,7 +63,7 @@ static func _check(g: Galaxy) -> int:
 		if f.at < 0 or f.moves < 0.0 or f.moves > 1.0:
 			bad.append("Flotte ohne Ort")
 		if not g.may_enter(f.owner, f.at) and f.owner != GalaxyDB.PIRATES:
-			bad.append("Flotte in verbotenem Gebiet")
+			bad.append("%s von %s in verbotenem Gebiet bei %s (%s)" % [f.name, f.owner, g.systems[f.at].name, g.systems[f.at].owner])
 		for s: Dictionary in f.ships:
 			if seen.has(s.id):
 				bad.append("Schiff doppelt")
