@@ -165,6 +165,8 @@ func site_mods(sys: int, defends: bool) -> Dictionary:
 	return {"hull": 1.0, "shield": 1.0}
 
 
+## Kampfwert für Anzeige, KI und automatische Auswertung. ShipDB "power" bleibt absichtlich außen vor: Der Aufschlag der Konföderation
+## gleicht in der Schlacht nur aus, dass ihre Schiffe früher ausfallen. So sind 25 Schiffe der Republik und 50 der Konföderation gleich stark.
 func ship_power(owner: String, s: Dictionary, m := {}) -> float:
 	var c: Dictionary = ShipDB.CLASSES[s["class"]]
 	if m.is_empty():
@@ -740,6 +742,12 @@ func _send_home(f: Dictionary) -> void:
 	moved.emit(f.id, from, best)
 
 
+## Schickt die Flotte heim, wenn sie hier kein Durchflugrecht mehr hat.
+func _expel(f: Dictionary) -> void:
+	if f.owner != GalaxyDB.PIRATES and not may_enter(f.owner, f.at):
+		_send_home(f)
+
+
 # --- Diplomatie und Krieg -----------------------------------------------------
 
 const PEACE_AFTER := 4                # Runden
@@ -783,8 +791,8 @@ func _set_status(a: String, b: String, status: String) -> void:
 		r.value = maxf(float(r.value), -35.0)
 		# Wer kein Durchflugrecht mehr hat, verlässt das fremde Gebiet. Eroberungen bleiben.
 		for f: Dictionary in fleets.duplicate():
-			if f.owner in [a, b] and not may_enter(f.owner, f.at):
-				_send_home(f)
+			if f.owner in [a, b]:
+				_expel(f)
 	elif status == "buendnis":
 		r.value = maxf(float(r.value), 50.0)
 	for s: Dictionary in systems:
@@ -1119,6 +1127,9 @@ func _conquer(s: Dictionary, by: String) -> void:
 		_tell("%s ist an %s gefallen!" % [s.name, GalaxyDB.empire_name(by)], "krieg", s.id)
 	elif old != "":
 		_tell("%s erobert %s von %s." % [GalaxyDB.empire_name(by), s.name, GalaxyDB.empire_name(old)], "info", s.id)
+	# Stand im Frieden noch jemand in dem herrenlosen System, muss er jetzt gehen.
+	for f: Dictionary in fleets_at(s.id):
+		_expel(f)
 	borders_changed.emit()
 
 
