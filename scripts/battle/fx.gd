@@ -89,6 +89,12 @@ func repair_spark(from: Vector3, to: Vector3) -> void:
 		_add(T.FLASH, from.lerp(to, i / 6.0), 9.0 if i < 6 else 22.0, 0.45, Color(0.3, 1.0, 0.55))
 
 
+## Energiestrahl von einem Schildwerfer zum geschützten Schiff.
+func shield_beam(from: Vector3, to: Vector3, color: Color) -> void:
+	for i in 14:
+		_add(T.FLASH, from.lerp(to, i / 13.0), 26.0, 0.7, color)
+
+
 func hyper_flash(pos: Vector3, size: float) -> void:
 	_add(T.HYPER, pos, size * 2.6, 1.0, Color.WHITE)
 

@@ -351,18 +351,24 @@ func _holotable() -> void:
 	if not battle.terrain.hole.is_empty():
 		_holo_ball(battle.terrain.hole.pos, battle.terrain.hole.r, Color(1.0, 0.5, 0.2), 0.5)
 	for s in battle.ships:
-		var m := MeshInstance3D.new()
-		m.mesh = ShipBuilder.get_model(s.cls, s.faction).mesh
-		var hm := ShaderMaterial.new()
-		hm.shader = preload("res://shaders/holo.gdshader")
-		var c: Color = ShipDB.FACTIONS[s.faction].ui
-		if s.is_flagship:
-			c = Color(0.7, 1.0, 0.75)
-		hm.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
-		m.material_override = hm
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		holo_root.add_child(m)
-		holo[s] = m
+		add_holo(s)
+
+
+## Schiff als Hologramm auf dem Tisch, auch für später eintreffende.
+func add_holo(s: Ship) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = ShipBuilder.get_model(s.cls, s.faction).mesh
+	var hm := ShaderMaterial.new()
+	hm.shader = preload("res://shaders/holo.gdshader")
+	var c: Color = ShipDB.FACTIONS[s.faction].ui
+	if s.is_flagship:
+		c = Color(0.7, 1.0, 0.75)
+	hm.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
+	m.material_override = hm
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.layers = 2
+	holo_root.add_child(m)
+	holo[s] = m
 
 
 ## Gelände auf dem Holotisch

@@ -872,6 +872,7 @@ func _p_main() -> Control:
 		_big("Fortsetzen", _continue, "%s, %s" % [saves[0].title, "Runde %d" % saves[0].turn] if not saves.is_empty() else "", "" if not saves.is_empty() else "Noch kein Spielstand"),
 		_big("Galaxie erobern", show_popup.bind("neu")),
 		_big("Spiel laden", show_popup.bind("laden"), "", "" if not saves.is_empty() else "Noch kein Spielstand"),
+		_big("Kampagne", func() -> void: hub.career_wanted.emit(), "Vom Kanonier an einem einzelnen Geschütz bis zum Kommando über das Mutterschiff"),
 		_big("Einzelne Schlacht", func() -> void: hub.single_battle_wanted.emit()),
 		_big("Optionen", show_popup.bind("optionen")),
 		_big("Tastenübersicht (H)", show_popup.bind("hilfe")),
