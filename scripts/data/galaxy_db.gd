@@ -1,10 +1,11 @@
 class_name GalaxyDB
 ## Alle Werte der Galaxiekarte an einer Stelle. Zum Ausbalancieren nur hier drehen.
+## Eine Runde ist ein Monat, Erträge und Unterhalt gelten je Runde.
 
 const PIRATES := "piraten"
-const MAX_SHIPS := 50                # je Flotte
 const VICTORY_SHARE := 0.6
 const START_YEAR := 2480
+const MONTHS: Array[String] = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
 const RESOURCES: Array[String] = ["credits", "metall", "forschung"]
 const RES_LABEL := {"credits": "Credits", "metall": "Metall", "forschung": "Forschung"}
 const RES_COLOR := {
@@ -15,33 +16,29 @@ const RES_COLOR := {
 const MAP_SIZES := [["Klein", 20], ["Mittel", 32], ["Groß", 46]]
 const DIFFICULTY_INCOME: Array[float] = [0.75, 1.0, 1.3]
 
-## bonus wirkt überall, auch in der Schlacht. persona steuert die KI.
+## bonus wirkt überall, auch in der Schlacht. persona steuert die KI, start sind die Rollen der Startflotte.
 const EMPIRES := {
-	"union": {
-		"motto": "Demokratisch, wissenschaftlich, zäh.", "bonus_text": "+15 % Forschung",
-		"bonus": {"forschung": 0.15}, "aggression": 0.35,
-		"systems": "Sol", "names": ["Morgenstern", "Hammerfest", "Aurora", "Falke", "Irrlicht", "Komet", "Polaris", "Nordwind", "Seeadler",
-			"Zenit", "Albatros", "Beowulf", "Kassiopeia", "Windsbraut", "Leuchtfeuer", "Orkan", "Prometheus", "Sturmvogel", "Vesta", "Trafalgar"],
+	"republik": {
+		"motto": "Menschen und Aliens, vereint unter einem Banner.",
+		"style": "Große, robuste Schiffe in kleinen Flotten. Jedes einzelne zählt.", "bonus_text": "+10 % Forschung",
+		"bonus": {"forschung": 0.10}, "aggression": 0.5, "systems": "Sol",
+		"start": ["schlachtschiff", "kreuzer", "torpedo", "fregatte", "hilfe", "fregatte"],
+		"names": ["Morgenstern", "Hammerfest", "Aurora", "Falke", "Irrlicht", "Komet", "Polaris", "Nordwind", "Seeadler", "Zenit", "Albatros",
+			"Beowulf", "Kassiopeia", "Leuchtfeuer", "Prometheus", "Sturmvogel", "Vesta", "Trafalgar", "Xal'Tor", "Ishtari", "Oru-Vael", "Senat",
+			"Eintracht", "Freiheit", "Th'Kesh", "Verfassung", "Gerechtigkeit", "Sieben Welten"],
 	},
-	"dominion": {
-		"motto": "Stärke ist das einzige Gesetz.", "bonus_text": "+10 % Waffenschaden",
-		"bonus": {"waffen": 0.10}, "aggression": 0.9,
-		"systems": "Kharon", "names": ["Styx", "Acheron", "Lethe", "Phobos", "Deimos", "Eris", "Nyx", "Hydra", "Kokytos", "Tartaros",
-			"Erebos", "Thanatos", "Moros", "Keres", "Nemesis", "Hekate", "Typhon", "Charybdis", "Skylla", "Orkus"],
-	},
-	"liga": {
-		"motto": "Jeder Krieg hat seinen Preis.", "bonus_text": "+20 % Credits",
-		"bonus": {"credits": 0.20}, "aggression": 0.25,
-		"systems": "Meridian", "names": ["Goldader", "Fortuna", "Merkur", "Karavelle", "Zinsfuß", "Kontor", "Hansestern", "Wechselkurs", "Bernstein",
-			"Seidenstraße", "Mäzen", "Dukaten", "Monsun", "Agio", "Levante", "Safran", "Kogge", "Prägstock", "Gewürzwind", "Tresor"],
-	},
-	"konklave": {
-		"motto": "Der Äther lenkt, wir folgen.", "bonus_text": "+10 % Schilde",
-		"bonus": {"schilde": 0.10}, "aggression": 0.55,
-		"systems": "Aetheria", "names": ["Offenbarung", "Litanei", "Vesper", "Psalm", "Seraph", "Reliquie", "Kathedra", "Gelübde", "Monstranz",
-			"Choral", "Hymnus", "Orakel", "Prophet", "Zeloth", "Ewiges Licht", "Requiem", "Pilger", "Vigil", "Askese", "Segen"],
+	"konfoederation": {
+		"motto": "Tausend Klingen schneiden tiefer als ein Schwert.",
+		"style": "Schwärme leichter Schiffe. Viel Feuerkraft, wenig Schutz.", "bonus_text": "15 % schnellerer Schiffbau",
+		"bonus": {"werft": 0.15}, "aggression": 0.8, "systems": "Kharon",
+		"start": ["schlachtschiff", "kreuzer", "kreuzer", "torpedo", "torpedo", "hilfe", "traeger", "fregatte", "fregatte", "fregatte", "fregatte", "fregatte"],
+		"names": ["Styx", "Acheron", "Lethe", "Phobos", "Deimos", "Eris", "Nyx", "Hydra", "Kokytos", "Tartaros", "Erebos", "Thanatos", "Moros",
+			"Keres", "Nemesis", "Hekate", "Typhon", "Charybdis", "Skylla", "Orkus", "Hornisse", "Stachel", "Skorpion", "Viper", "Klinge", "Dorn",
+			"Splitter", "Natter", "Sichel", "Reißzahn", "Funke", "Hagel", "Egel", "Wespe", "Schrapnell", "Dolch", "Harpune", "Kralle", "Zorn", "Glut"],
 	},
 }
+## Verhältnis der Reiche zu Beginn: krieg oder frieden.
+const START_STATUS := "krieg"
 const PIRATE_NAMES: Array[String] = ["Schwarzer Peter", "Galgenvogel", "Rattenkönig", "Blutmond", "Freibeuter", "Knochenmühle",
 	"Halsabschneider", "Witwenmacher", "Totengräber", "Rostlaube", "Langfinger", "Wolfsrudel"]
 
@@ -50,110 +47,112 @@ const SYSTEM_NAMES: Array[String] = ["Wega", "Altair", "Rigel", "Deneb", "Antare
 	"Achernar", "Canopus", "Nashira", "Sadalsud", "Zosma", "Tarazed", "Alphard", "Menkar", "Kochab", "Electra", "Maia", "Merope",
 	"Taygeta", "Izar", "Gienah", "Kraz", "Nusakan", "Unuk", "Sabik", "Yed", "Rasalas", "Porrima", "Vindemia", "Syrma"]
 
-## Orte, um die ein System liegt. out: Ertrag je Tag auf Stufe 1, max: höchste Stufe, info: Besonderheit.
+## Orte, um die ein System liegt. out: Ertrag je Runde auf Stufe 1, max: höchste Stufe, info: Besonderheit.
 ## Alles ab "asteroiden" ist kein Planet, siehe BODIES.
 const PLANETS := {
-	"terran": {"label": "Erdähnlich", "out": {"credits": 1.7, "metall": 0.7, "forschung": 0.6}, "max": 5, "info": ""},
-	"ozean": {"label": "Ozeanwelt", "out": {"credits": 1.4, "metall": 0.3, "forschung": 1.0}, "max": 5, "info": ""},
-	"wueste": {"label": "Wüstenwelt", "out": {"credits": 0.8, "metall": 1.4, "forschung": 0.3}, "max": 5, "info": ""},
-	"eis": {"label": "Eiswelt", "out": {"credits": 0.5, "metall": 0.8, "forschung": 1.2}, "max": 5, "info": ""},
-	"vulkan": {"label": "Vulkanwelt", "out": {"credits": 0.4, "metall": 2.0, "forschung": 0.4}, "max": 5, "info": ""},
-	"gas": {"label": "Gasriese", "out": {"credits": 1.9, "metall": 0.8, "forschung": 0.5}, "max": 5, "info": ""},
-	"asteroiden": {"label": "Asteroidenfeld", "out": {"credits": 0.6, "metall": 3.0, "forschung": 0.1}, "max": 3,
+	"terran": {"label": "Erdähnlich", "out": {"credits": 51.0, "metall": 21.0, "forschung": 18.0}, "max": 5, "info": ""},
+	"ozean": {"label": "Ozeanwelt", "out": {"credits": 42.0, "metall": 9.0, "forschung": 30.0}, "max": 5, "info": ""},
+	"wueste": {"label": "Wüstenwelt", "out": {"credits": 24.0, "metall": 42.0, "forschung": 9.0}, "max": 5, "info": ""},
+	"eis": {"label": "Eiswelt", "out": {"credits": 15.0, "metall": 24.0, "forschung": 36.0}, "max": 5, "info": ""},
+	"vulkan": {"label": "Vulkanwelt", "out": {"credits": 12.0, "metall": 60.0, "forschung": 12.0}, "max": 5, "info": ""},
+	"gas": {"label": "Gasriese", "out": {"credits": 57.0, "metall": 24.0, "forschung": 15.0}, "max": 5, "info": ""},
+	"asteroiden": {"label": "Asteroidenfeld", "out": {"credits": 18.0, "metall": 90.0, "forschung": 3.0}, "max": 3,
 		"info": "Deckung: Wer hier verteidigt, hat 15 % mehr Rumpf."},
-	"nebel": {"label": "Nebel", "out": {"credits": 0.3, "metall": 0.4, "forschung": 2.0}, "max": 3,
+	"nebel": {"label": "Nebel", "out": {"credits": 9.0, "metall": 12.0, "forschung": 60.0}, "max": 3,
 		"info": "Flotten im Nebel sieht nur, wer selbst hier ist. In der Schlacht sind alle Schilde 25 % schwächer."},
-	"truemmer": {"label": "Trümmerfeld", "out": {"credits": 1.0, "metall": 1.6, "forschung": 0.8}, "max": 3,
+	"truemmer": {"label": "Trümmerfeld", "out": {"credits": 30.0, "metall": 48.0, "forschung": 24.0}, "max": 3,
 		"info": "Wracks einer alten Schlacht. Wer es zuerst einnimmt, birgt 300 Metall und 200 Credits."},
-	"schwarzesloch": {"label": "Schwarzes Loch", "out": {"credits": 0.0, "metall": 0.0, "forschung": 3.2}, "max": 3,
+	"schwarzesloch": {"label": "Schwarzes Loch", "out": {"credits": 0.0, "metall": 0.0, "forschung": 96.0}, "max": 3,
 		"info": "Kein Ort zum Leben, aber der beste für Forschung."},
 }
 const PLANET_ORDER: Array[String] = ["terran", "ozean", "wueste", "eis", "vulkan", "gas"]
 const BODIES: Array[String] = ["asteroiden", "asteroiden", "nebel", "truemmer", "schwarzesloch"]     # Asteroiden sind häufiger
 const BODY_SHARE := 0.32
 const SALVAGE := {"metall": 300.0, "credits": 200.0}
-const CAPITAL_OUT := {"credits": 6.0, "metall": 4.5, "forschung": 4.0}
-const HUB_OUT := {"credits": 3.0}
+const CAPITAL_OUT := {"credits": 180.0, "metall": 135.0, "forschung": 120.0}
+const HUB_OUT := {"credits": 90.0}
 
 ## Stufen eines Ortes. Er entwickelt sich von selbst, mit Gebäuden schneller. Seine Stufe begrenzt die Gebäude.
-const LEVEL_COST: Array[float] = [260.0, 650.0, 1300.0, 2400.0]      # Entwicklungspunkte bis Stufe 2, 3, 4, 5
+const LEVEL_COST: Array[float] = [9.0, 22.0, 44.0, 80.0]      # Entwicklungspunkte bis Stufe 2, 3, 4, 5
 const LEVEL_OUT := 0.25                                               # Ertrag des Ortes je Stufe über 1
 const DEV_BASE := 1.2
 const DEV_PER_BUILDING := 0.3                                        # je Gebäudestufe
 const START_LEVEL := {"capital": 3, "hub": 3, "special": 3}
 
-const HUB_SPEED := 1.5               # Tempo auf Routen, die an einem Knotenpunkt beginnen oder enden
+const HUB_SPEED := 1.5               # so viel weiter kommt man auf Routen, die an einem Knotenpunkt beginnen oder enden
 
 ## Einzigartige Orte. Jeder kommt höchstens einmal vor. perks gelten für das ganze Reich des Besitzers,
 ## out nur hier. buildings steht dort schon.
 const SPECIALS := {
 	"titanwerft": {"label": "Titanwerften", "text": "Schiffe, die hier entstehen, kosten 30 % weniger und sind doppelt so schnell fertig.",
 		"perks": {}, "yard_cost": 0.7, "yard_speed": 2.0, "buildings": {"werft": 3}},
-	"archiv": {"label": "Archiv der Ersten", "text": "+15 % Forschung im ganzen Reich, dazu 3 Forschung je Tag.",
-		"perks": {"forschung": 0.15}, "out": {"forschung": 3.0}, "buildings": {"labor": 1}},
-	"boerse": {"label": "Sternenbörse", "text": "+15 % Credits im ganzen Reich, dazu 3 Credits je Tag.",
-		"perks": {"credits": 0.15}, "out": {"credits": 3.0}, "buildings": {"handel": 1}},
-	"urmine": {"label": "Urmine", "text": "+15 % Metall im ganzen Reich, dazu 4 Metall je Tag.",
-		"perks": {"metall": 0.15}, "out": {"metall": 4.0}, "buildings": {"mine": 1}},
+	"archiv": {"label": "Archiv der Ersten", "text": "+15 % Forschung im ganzen Reich, dazu 90 Forschung je Runde.",
+		"perks": {"forschung": 0.15}, "out": {"forschung": 90.0}, "buildings": {"labor": 1}},
+	"boerse": {"label": "Sternenbörse", "text": "+15 % Credits im ganzen Reich, dazu 90 Credits je Runde.",
+		"perks": {"credits": 0.15}, "out": {"credits": 90.0}, "buildings": {"handel": 1}},
+	"urmine": {"label": "Urmine", "text": "+15 % Metall im ganzen Reich, dazu 120 Metall je Runde.",
+		"perks": {"metall": 0.15}, "out": {"metall": 120.0}, "buildings": {"mine": 1}},
 	"kristall": {"label": "Fokuskristalle", "text": "+10 % Waffenschaden für alle deine Schiffe.", "perks": {"waffen": 0.10}, "buildings": {}},
 	"schildwelt": {"label": "Schildwelt", "text": "+12 % Schilde für alle deine Schiffe. Eine Eroberung dauert doppelt so lang.",
 		"perks": {"schilde": 0.12}, "siege": 2.0, "buildings": {"festung": 2}},
 	"lazarus": {"label": "Lazarus-Docks", "text": "Deine Flotten reparieren im eigenen Gebiet dreimal so schnell.", "perks": {"reparatur": 2.0}, "buildings": {"werft": 1}},
 	"auge": {"label": "Auge der Leere", "text": "Du siehst alle Flotten der Galaxie, auch im Nebel.", "perks": {"sicht": 1.0}, "buildings": {}},
-	"sprungtor": {"label": "Altes Sprungtor", "text": "Alle deine Flotten reisen 20 % schneller.", "perks": {"tempo": 0.20}, "buildings": {}},
-	"freihafen": {"label": "Freihafen", "text": "Alle 90 Tage schließt sich dir hier kostenlos ein Söldnerschiff an.", "perks": {}, "recruit": 90, "buildings": {"werft": 1}},
+	"sprungtor": {"label": "Altes Sprungtor", "text": "Alle deine Flotten kommen je Runde 20 % weiter.", "perks": {"tempo": 0.20}, "buildings": {}},
+	"freihafen": {"label": "Freihafen", "text": "Alle drei Runden schließt sich dir hier kostenlos ein Söldnerschiff an.", "perks": {}, "recruit": 3, "buildings": {"werft": 1}},
 }
 const SPECIAL_COUNT: Array[int] = [5, 8, 10]                          # je Kartengröße, die Titanwerften sind immer dabei
 
-## Gebäude: je Stufe out dazu. Kosten gelten für Stufe 1 und steigen je Stufe.
+## Gebäude: je Stufe out dazu. Kosten gelten für Stufe 1 und steigen je Stufe. turns: Runden für die erste Stufe.
 const BUILDINGS := {
-	"mine": {"label": "Bergwerk", "cost": {"credits": 110, "metall": 40}, "days": 40, "out": {"metall": 1.0}, "text": "+1 Metall je Tag und Stufe"},
-	"handel": {"label": "Handelszentrum", "cost": {"credits": 100, "metall": 70}, "days": 40, "out": {"credits": 1.2}, "text": "+1,2 Credits je Tag und Stufe"},
-	"labor": {"label": "Forschungslabor", "cost": {"credits": 150, "metall": 60}, "days": 50, "out": {"forschung": 1.0}, "text": "+1 Forschung je Tag und Stufe"},
-	"siedlung": {"label": "Siedlungen", "cost": {"credits": 90, "metall": 60}, "days": 40, "out": {"credits": 0.3}, "text": "Der Ort entwickelt sich schneller: +0,8 Entwicklung und +0,3 Credits je Tag und Stufe"},
-	"werft": {"label": "Werft", "cost": {"credits": 180, "metall": 160}, "days": 60, "out": {}, "text": "Baut und repariert Schiffe. Höhere Stufen bauen größere Schiffe und arbeiten schneller"},
-	"festung": {"label": "Verteidigung", "cost": {"credits": 120, "metall": 140}, "days": 50, "out": {}, "text": "Beschießt Belagerer und verlängert die Eroberung"},
+	"mine": {"label": "Bergwerk", "cost": {"credits": 110, "metall": 40}, "turns": 1, "out": {"metall": 30.0}, "text": "+30 Metall je Runde und Stufe"},
+	"handel": {"label": "Handelszentrum", "cost": {"credits": 100, "metall": 70}, "turns": 1, "out": {"credits": 36.0}, "text": "+36 Credits je Runde und Stufe"},
+	"labor": {"label": "Forschungslabor", "cost": {"credits": 150, "metall": 60}, "turns": 2, "out": {"forschung": 30.0}, "text": "+30 Forschung je Runde und Stufe"},
+	"siedlung": {"label": "Siedlungen", "cost": {"credits": 90, "metall": 60}, "turns": 1, "out": {"credits": 9.0}, "text": "Der Ort entwickelt sich viel schneller, dazu +9 Credits je Runde und Stufe"},
+	"werft": {"label": "Werft", "cost": {"credits": 180, "metall": 160}, "turns": 2, "out": {}, "text": "Baut und repariert Schiffe. Höhere Stufen bauen größere Schiffe und schaffen mehr je Runde"},
+	"festung": {"label": "Verteidigung", "cost": {"credits": 120, "metall": 140}, "turns": 2, "out": {}, "text": "Beschießt Belagerer und verlängert die Eroberung"},
 }
 const BUILDING_ORDER: Array[String] = ["siedlung", "mine", "handel", "labor", "werft", "festung"]
 const MAX_LEVEL := 5
 const DEV_PER_SETTLEMENT := 0.8
 
-## speed: Karteneinheiten je Tag, yard: nötige Werftstufe.
+## work: Bauaufwand, siehe YARD_WORK. range: Karteneinheiten je Runde, yard: nötige Werftstufe.
 ## score: Kriegspunkte für den Gegner bei Verlust. support: Kampfwert der Fähigkeiten, der nicht in den Geschützen steckt.
+## Ein Schiff der Republik ist etwa so viel wert wie zwei der Konföderation in derselben Rolle.
 const SHIPS := {
-	"fregatte": {"cost": {"credits": 95, "metall": 80}, "days": 20, "upkeep": 0.35, "speed": 15.0, "yard": 1, "score": 0.6, "support": 0.0},
-	"torpedoschiff": {"cost": {"credits": 150, "metall": 140}, "days": 30, "upkeep": 0.6, "speed": 13.0, "yard": 1, "score": 1.0, "support": 0.0},
-	"reparaturschiff": {"cost": {"credits": 160, "metall": 130}, "days": 30, "upkeep": 0.65, "speed": 13.0, "yard": 2, "score": 1.1, "support": 45.0},
-	"kreuzer": {"cost": {"credits": 225, "metall": 210}, "days": 40, "upkeep": 0.9, "speed": 12.0, "yard": 2, "score": 1.5, "support": 0.0},
-	"traeger": {"cost": {"credits": 390, "metall": 350}, "days": 60, "upkeep": 1.5, "speed": 10.0, "yard": 3, "score": 2.7, "support": 110.0},
-	"schlachtschiff": {"cost": {"credits": 620, "metall": 590}, "days": 85, "upkeep": 2.3, "speed": 9.0, "yard": 3, "score": 4.2, "support": 35.0},
+	"r_fregatte": {"cost": {"credits": 135, "metall": 115}, "work": 28.0, "upkeep": 15.0, "range": 180.0, "yard": 1, "score": 0.9, "support": 0.0},
+	"r_rakete": {"cost": {"credits": 210, "metall": 195}, "work": 40.0, "upkeep": 25.0, "range": 165.0, "yard": 1, "score": 1.4, "support": 0.0},
+	"r_lazarett": {"cost": {"credits": 225, "metall": 180}, "work": 40.0, "upkeep": 27.0, "range": 165.0, "yard": 2, "score": 1.5, "support": 60.0},
+	"r_kreuzer": {"cost": {"credits": 315, "metall": 295}, "work": 55.0, "upkeep": 38.0, "range": 155.0, "yard": 2, "score": 2.1, "support": 0.0},
+	"r_traeger": {"cost": {"credits": 545, "metall": 490}, "work": 84.0, "upkeep": 63.0, "range": 135.0, "yard": 3, "score": 3.8, "support": 150.0},
+	"r_schlacht": {"cost": {"credits": 870, "metall": 825}, "work": 115.0, "upkeep": 96.0, "range": 120.0, "yard": 3, "score": 5.9, "support": 45.0},
+	"k_jagd": {"cost": {"credits": 65, "metall": 55}, "work": 14.0, "upkeep": 7.0, "range": 215.0, "yard": 1, "score": 0.4, "support": 0.0},
+	"k_torpedo": {"cost": {"credits": 105, "metall": 95}, "work": 20.0, "upkeep": 12.0, "range": 200.0, "yard": 1, "score": 0.7, "support": 0.0},
+	"k_stoer": {"cost": {"credits": 110, "metall": 90}, "work": 20.0, "upkeep": 13.0, "range": 190.0, "yard": 2, "score": 0.8, "support": 30.0},
+	"k_zerstoerer": {"cost": {"credits": 155, "metall": 145}, "work": 28.0, "upkeep": 19.0, "range": 180.0, "yard": 2, "score": 1.1, "support": 0.0},
+	"k_traeger": {"cost": {"credits": 270, "metall": 240}, "work": 42.0, "upkeep": 31.0, "range": 155.0, "yard": 3, "score": 1.9, "support": 75.0},
+	"k_lanze": {"cost": {"credits": 430, "metall": 410}, "work": 58.0, "upkeep": 48.0, "range": 145.0, "yard": 3, "score": 2.9, "support": 20.0},
 }
-const SHIP_ORDER: Array[String] = ["fregatte", "torpedoschiff", "reparaturschiff", "kreuzer", "traeger", "schlachtschiff"]
+const YARD_WORK := 30.0              # schafft eine Werft der Stufe 1 je Runde
 
 const TECH_COST: Array[float] = [800.0, 2200.0, 5000.0, 10000.0]
-const SHIP_TECH_COST: Array[float] = [1.0, 1.4, 2.6, 5.0]             # mal unlock der Linie
+const SHIP_TECH_COST: Array[float] = [1.0, 1.4, 2.6, 5.0]             # mal unlock der Rolle
+const SHIP_TECH_STEP := 0.10
+## Schiffsforschung je Rolle. needs: Diese Rolle muss vorher frei sein.
+const SHIP_TECHS := {
+	"fregatte": {"unlock": 500.0}, "torpedo": {"unlock": 500.0}, "hilfe": {"unlock": 600.0}, "kreuzer": {"unlock": 800.0},
+	"traeger": {"unlock": 1700.0, "needs": "kreuzer"}, "schlachtschiff": {"unlock": 2600.0, "needs": "kreuzer"},
+}
 ## Jede Linie hat vier Stufen, jede Stufe zählt step dazu. Bei Schiffen (ship) schaltet Stufe 1 die Klasse frei,
 ## danach zählt jede Stufe step auf Rumpf, Schilde und Waffen dieser Klasse. needs: diese Klasse muss frei sein.
-const TECHS := {
-	"s_fregatte": {"label": "Fregatte", "group": "Schiffe", "ship": "fregatte", "unlock": 500.0, "step": 0.10, "text": "Fregatten: +10 % Rumpf, Schilde und Waffen",
-		"names": ["Fregatte", "Fregatte Mk II", "Fregatte Mk III", "Fregatte Mk IV"]},
-	"s_torpedoschiff": {"label": "Torpedoschiff", "group": "Schiffe", "ship": "torpedoschiff", "unlock": 500.0, "step": 0.10, "text": "Torpedoschiffe: +10 % Rumpf, Schilde und Waffen",
-		"names": ["Torpedoschiff", "Torpedoschiff Mk II", "Torpedoschiff Mk III", "Torpedoschiff Mk IV"]},
-	"s_reparaturschiff": {"label": "Reparaturschiff", "group": "Schiffe", "ship": "reparaturschiff", "unlock": 600.0, "step": 0.10, "text": "Reparaturschiffe: +10 % Rumpf, Schilde und Waffen",
-		"names": ["Reparaturschiff", "Reparaturschiff Mk II", "Reparaturschiff Mk III", "Reparaturschiff Mk IV"]},
-	"s_kreuzer": {"label": "Kreuzer", "group": "Schiffe", "ship": "kreuzer", "unlock": 800.0, "step": 0.10, "text": "Kreuzer: +10 % Rumpf, Schilde und Waffen",
-		"names": ["Kreuzer", "Kreuzer Mk II", "Kreuzer Mk III", "Kreuzer Mk IV"]},
-	"s_traeger": {"label": "Hangarschiff", "group": "Schiffe", "ship": "traeger", "needs": "kreuzer", "unlock": 1700.0, "step": 0.10, "text": "Hangarschiffe: +10 % Rumpf, Schilde und Waffen",
-		"names": ["Hangarschiff", "Hangarschiff Mk II", "Hangarschiff Mk III", "Hangarschiff Mk IV"]},
-	"s_schlachtschiff": {"label": "Schlachtschiff", "group": "Schiffe", "ship": "schlachtschiff", "needs": "kreuzer", "unlock": 2600.0, "step": 0.10, "text": "Schlachtschiffe: +10 % Rumpf, Schilde und Waffen",
-		"names": ["Schlachtschiff", "Schlachtschiff Mk II", "Schlachtschiff Mk III", "Schlachtschiff Mk IV"]},
+static var TECHS := _all_techs()
+const BASE_TECHS := {
 	"waffen": {"label": "Waffen", "group": "Militär", "step": 0.08, "text": "+8 % Waffenschaden",
 		"names": ["Fokussierte Laser", "Schwere Railguns", "Plasmaköpfe", "Partikellanzen"]},
 	"panzerung": {"label": "Panzerung", "group": "Militär", "step": 0.08, "text": "+8 % Rumpf",
 		"names": ["Verbundplatten", "Reaktivpanzer", "Nanokeramik", "Neutronenstahl"]},
 	"schilde": {"label": "Schilde", "group": "Militär", "step": 0.08, "text": "+8 % Schilde",
 		"names": ["Phasenschild", "Doppelgenerator", "Harmonischer Schild", "Raumfalte"]},
-	"antrieb": {"label": "Antrieb", "group": "Militär", "step": 0.10, "text": "+10 % Tempo auf der Karte, +4 % in der Schlacht",
+	"antrieb": {"label": "Antrieb", "group": "Militär", "step": 0.10, "text": "+10 % Reichweite auf der Karte, +4 % Tempo in der Schlacht",
 		"names": ["Fusionsantrieb", "Hyperspulen", "Sprungkompass", "Transitkerne"]},
 	"flottenbau": {"label": "Flottenbau", "group": "Militär", "step": 0.08, "text": "8 % schnellerer Schiffbau",
 		"names": ["Modulbauweise", "Vorfertigung", "Orbitaldocks", "Autowerften"]},
@@ -170,6 +169,31 @@ const CAPTAIN_FIRST: Array[String] = ["Aiko", "Bastian", "Celia", "Dmitri", "Edd
 	"Nadia", "Oskar", "Priya", "Ruben", "Selma", "Tarek", "Ute", "Viktor", "Wanda", "Yusuf", "Zoe", "Anselm"]
 const CAPTAIN_LAST: Array[String] = ["Adler", "Bianchi", "Castell", "Dahl", "Eriksen", "Falk", "Grigori", "Hadid", "Ito", "Jansen", "Kaya", "Lorenz",
 	"Mbeki", "Novak", "Ortega", "Petrov", "Quist", "Rahimi", "Sorensen", "Tamm", "Ulrich", "Vance", "Winter", "Zielinski"]
+
+
+## Linien für jede Schiffsklasse ("s_<klasse>") und danach die allgemeinen.
+static func _all_techs() -> Dictionary:
+	var out := {}
+	for id: String in EMPIRES:
+		for cls: String in ShipDB.FACTIONS[id].classes:
+			var role: Dictionary = SHIP_TECHS[ShipDB.CLASSES[cls].role]
+			var label: String = ShipDB.CLASSES[cls].label
+			var line := {"label": label, "group": "Schiffe", "ship": cls, "unlock": role.unlock, "step": SHIP_TECH_STEP,
+				"text": "+%d %% Rumpf, Schilde und Waffen" % int(SHIP_TECH_STEP * 100.0), "names": [label, label + " Mk II", label + " Mk III", label + " Mk IV"]}
+			if role.has("needs"):
+				line.needs = ShipDB.class_of(id, role.needs)
+			out["s_" + cls] = line
+	out.merge(BASE_TECHS)
+	return out
+
+
+## Was dieses Reich erforschen kann.
+static func tech_lines(id: String) -> Array:
+	return TECHS.keys().filter(func(l: String) -> bool: return not TECHS[l].has("ship") or TECHS[l].ship in ShipDB.FACTIONS[id].classes)
+
+
+static func max_ships(owner: String) -> int:
+	return ShipDB.FACTIONS[owner].fleet_max
 
 
 static func tech_cost(line: String, level: int) -> float:
@@ -196,10 +220,17 @@ static func cost_text(cost: Dictionary) -> String:
 	return ", ".join(parts)
 
 
-## 1. Januar START_YEAR ist Tag 0. Jeder Monat hat 30 Tage.
-static func date_text(day: float) -> String:
-	var d := int(day)
-	return "%d.%d.%d" % [d % 30 + 1, (d / 30) % 12 + 1, START_YEAR + d / 360]
+static func building_turns(id: String, level: int) -> int:
+	return int(BUILDINGS[id].turns) + (level - 1) / 2
+
+
+## Runde 1 ist der Januar START_YEAR.
+static func date_text(turn: int) -> String:
+	return "%s %d" % [MONTHS[(turn - 1) % 12], START_YEAR + (turn - 1) / 12]
+
+
+static func turns_text(n: int) -> String:
+	return "1 Runde" if n == 1 else "%d Runden" % n
 
 
 static func empire_name(id: String) -> String:
