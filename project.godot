@@ -1,0 +1,30 @@
+config_version=5
+
+[application]
+
+config/name="Projekt R"
+config/description="Action-RTS im Weltraum: Schlacht-Prototyp"
+config/version="0.1.0"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
+config/icon="res://icon.svg"
+boot_splash/bg_color=Color(0.01, 0.015, 0.03, 1)
+boot_splash/show_image=false
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/mode=3
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[gui]
+
+theme/custom_font="res://fonts/Exo2.ttf"
+
+[rendering]
+
+anti_aliasing/quality/msaa_3d=1
+lights_and_shadows/directional_shadow/size=4096
+textures/default_filters/anisotropic_filtering_level=3

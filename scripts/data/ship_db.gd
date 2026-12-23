@@ -1,0 +1,87 @@
+class_name ShipDB
+## Alle Schiffswerte an einer Stelle. Zum Ausbalancieren nur hier drehen.
+
+const SUBS: Array[String] = ["waffen", "schilde", "antrieb", "reaktor"]
+const SUB_LABEL := {
+	"": "Rumpf",
+	"waffen": "Waffenleitstand",
+	"schilde": "Schildgenerator",
+	"antrieb": "Antrieb",
+	"reaktor": "Reaktor",
+}
+const FACING_LABEL: Array[String] = ["Bug", "Steuerbord", "Heck", "Backbord"]
+
+const FACTIONS := {
+	"union": {
+		"label": "Terranische Union",
+		"ui": Color(0.45, 0.78, 1.0),
+		"bolt": Color(0.25, 0.65, 1.0),
+		"hull": Color(0.50, 0.53, 0.56),
+		"stripe": Color(0.07, 0.20, 0.42),
+		"window": Color(1.0, 0.82, 0.55),
+		"engine": Color(0.35, 0.65, 1.0),
+	},
+	"dominion": {
+		"label": "Kharon-Dominion",
+		"ui": Color(1.0, 0.42, 0.32),
+		"bolt": Color(1.0, 0.22, 0.08),
+		"hull": Color(0.27, 0.235, 0.22),
+		"stripe": Color(0.38, 0.05, 0.03),
+		"window": Color(1.0, 0.35, 0.18),
+		"engine": Color(1.0, 0.42, 0.15),
+	},
+}
+
+const CLASSES := {
+	"fregatte": {
+		"label": "Fregatte", "short": "FR", "length": 190.0,
+		"hull": 2300.0, "shield": 850.0, "regen": 9.0,
+		"speed": 95.0, "turn": 16.0, "accel": 18.0,
+		"range": 1300.0, "laser": 6, "kanone": 0, "torpedo": 1,
+	},
+	"kreuzer": {
+		"label": "Kreuzer", "short": "KR", "length": 360.0,
+		"hull": 4400.0, "shield": 1350.0, "regen": 14.0,
+		"speed": 62.0, "turn": 9.0, "accel": 9.0,
+		"range": 1550.0, "laser": 8, "kanone": 4, "torpedo": 1,
+	},
+	"schlachtschiff": {
+		"label": "Schlachtschiff", "short": "SS", "length": 640.0,
+		"hull": 11000.0, "shield": 2900.0, "regen": 24.0,
+		"speed": 44.0, "turn": 6.0, "accel": 6.0,
+		"range": 1750.0, "laser": 14, "kanone": 8, "torpedo": 3,
+	},
+}
+
+const WEAPONS := {
+	"laser": {"dmg": 11.0, "reload": 1.3, "range": 1900.0, "speed": 1500.0, "acc": 0.72, "size": 1.0},
+	"kanone": {"dmg": 62.0, "reload": 5.0, "range": 2500.0, "speed": 1150.0, "acc": 0.62, "size": 2.3},
+	"torpedo": {"dmg": 210.0, "reload": 26.0, "range": 2800.0, "speed": 330.0, "acc": 0.95, "size": 2.0},
+}
+
+## Aufstellung der Prototyp-Schlacht. Die spätere Galaxiekarte übergibt hier ihre Flotten.
+const PLAYER_FLEET := [
+	{"name": "Morgenstern", "class": "schlachtschiff", "captain": "", "pos": Vector3(0, 0, 2700)},
+	{"name": "Hammerfest", "class": "kreuzer", "captain": "brandt", "pos": Vector3(-750, 0, 2450)},
+	{"name": "Aurora", "class": "kreuzer", "captain": "okafor", "pos": Vector3(750, 0, 2450)},
+	{"name": "Falke", "class": "fregatte", "captain": "varga", "pos": Vector3(-1350, 0, 2150)},
+	{"name": "Irrlicht", "class": "fregatte", "captain": "lindqvist", "pos": Vector3(1350, 0, 2150)},
+	{"name": "Komet", "class": "fregatte", "captain": "reyes", "pos": Vector3(0, 0, 1950)},
+]
+const ENEMY_FLEET := [
+	{"name": "Styx", "class": "schlachtschiff", "pos": Vector3(0, 0, -3000)},
+	{"name": "Acheron", "class": "kreuzer", "pos": Vector3(-850, 0, -2700)},
+	{"name": "Lethe", "class": "kreuzer", "pos": Vector3(850, 0, -2700)},
+	{"name": "Phobos", "class": "fregatte", "pos": Vector3(-1600, 0, -2300)},
+	{"name": "Deimos", "class": "fregatte", "pos": Vector3(1600, 0, -2300)},
+	{"name": "Eris", "class": "fregatte", "pos": Vector3(-650, 0, -2050)},
+	{"name": "Nyx", "class": "fregatte", "pos": Vector3(650, 0, -2050)},
+]
+
+const DIFFICULTY: Array[String] = ["Leicht", "Mittel", "Schwer"]
+## Zusätzliche Feindschiffe je Schwierigkeit.
+const ENEMY_EXTRA := [
+	[],
+	[{"name": "Hydra", "class": "fregatte", "pos": Vector3(0, 0, -2350)}],
+	[{"name": "Kokytos", "class": "kreuzer", "pos": Vector3(0, 0, -2350)}],
+]
