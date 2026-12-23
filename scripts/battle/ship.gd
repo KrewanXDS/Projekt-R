@@ -518,7 +518,7 @@ func _order_course(top: float) -> Array:
 			var e := battle.nearest_enemy(lead) if lead else null
 			if lead == null or e == null:
 				return _attack_course(pref, top)
-			var goal := lead.position + (e.position - lead.position).normalized() * 520.0
+			var goal := lead.position + (e.position - lead.position).normalized() * (260.0 + lead.length * 0.5)
 			var d := position.distance_to(goal)
 			if d < 160.0:
 				return [_broadside_dir(e, pref), minf(top, lead.speed + 5.0)]

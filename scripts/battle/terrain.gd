@@ -4,9 +4,11 @@ extends Node3D
 ## große Schiffe, Nebel verbirgt Schiffe und stört ihre Schilde, ein Schwarzes Loch zieht an allem.
 
 const LABEL := {"offen": "Offener Raum", "asteroiden": "Asteroidenfeld", "nebel": "Nebel", "truemmer": "Trümmerfeld", "schwarzes_loch": "Schwarzes Loch"}
-const FIELD_SLOW_FROM := 300.0        # ab dieser Schiffslänge bremst ein Feld
+const FIELD_SLOW_FROM := 320.0        # ab dieser Schiffslänge bremst ein Feld
 const NEBULA_SIGHT := 950.0           # auf diese Nähe sieht man auch im Nebel
 const HOLE_REACH := 2100.0
+
+const ROCK := 0.7                     # Felsen bleiben kleiner als große Schiffe
 
 var kind := "offen"
 var rocks: Array[Dictionary] = []     # {pos, r}: feste Hindernisse
@@ -54,7 +56,7 @@ func build(k: String, seed_value: int) -> void:
 
 
 func _rock(pos: Vector3, r: float) -> void:
-	rocks.append({"pos": pos, "r": r, "wreck": false})
+	rocks.append({"pos": pos, "r": r * ROCK, "wreck": false})
 
 
 ## Ein Wrack ist lang und schmal, für die Regeln genügen drei Kugeln hintereinander.
@@ -209,6 +211,7 @@ func show_all() -> void:
 		m.rotation = Vector3(rng.randf() * TAU, rng.randf() * TAU, 0)
 		m.scale = Vector3.ONE * o.r
 		add_child(m)
+		_show_splinters(o, stone)
 		_turning.append([m, Vector3(rng.randf_range(-1, 1), 1, rng.randf_range(-1, 1)).normalized(), rng.randf_range(-0.02, 0.02)])
 	for z in zones:
 		if z.kind == "feld":
@@ -258,6 +261,26 @@ static func _stone_mesh(s: int, seg: int, rings: int) -> Mesh:
 				st.add_index(k)
 	st.generate_normals()
 	return st.commit()
+
+
+## Splitter um jeden großen Felsen. Nur Bild, sie halten niemanden auf.
+func _show_splinters(o: Dictionary, stone: Material) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _pebble
+	mm.instance_count = 26
+	for i in 26:
+		var a := rng.randf() * TAU
+		var d: float = o.r * rng.randf_range(1.05, 2.1)
+		var s: float = o.r * (0.02 + 0.16 * pow(rng.randf(), 3.0))
+		var b := Basis.from_euler(Vector3(rng.randf(), rng.randf(), rng.randf()) * TAU).scaled(Vector3.ONE * s)
+		mm.set_instance_transform(i, Transform3D(b, Vector3(cos(a) * d, rng.randf_range(-0.6, 0.6) * o.r, sin(a) * d)))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = stone
+	mi.position = o.pos
+	add_child(mi)
+	_turning.append([mi, Vector3.UP, 0.01])
 
 
 func _show_field(z: Dictionary, stone: Material) -> void:
@@ -320,7 +343,7 @@ func _show_wreck(o: Dictionary) -> void:
 	m.material_override = mat
 	m.position = o.pos
 	m.rotation = Vector3(rng.randf_range(-0.12, 0.12), o.yaw, rng.randf_range(0.5, 2.4))
-	m.scale = Vector3(1.5, 1.5, 1.05)
+	m.scale = Vector3.ONE * (780.0 / float(ShipDB.CLASSES[ShipDB.class_of(f, "schlachtschiff")].length))
 	add_child(m)
 
 

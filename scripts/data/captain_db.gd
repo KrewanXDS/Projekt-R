@@ -53,7 +53,7 @@ const CAPTAINS := {
 		},
 	},
 	"varga": {
-		"faction": "konfoederation", "name": "Vulkan-12", "home": "Falke", "trait": "Kampfmaschine ohne Bremse", "mut": 0.95, "vorsicht": 0.05, "loyal": 0.45,
+		"faction": "konfoederation", "name": "Vulkan-12", "home": "Falke", "trait": "Kampfmaschine", "mut": 0.95, "vorsicht": 0.05, "loyal": 0.45,
 		"color": Color(1.0, 0.75, 0.35),
 		"lines": {
 			"hello": ["Vulkan-12 auf Betriebstemperatur! Sagen Sie, dass es losgeht!"],
@@ -206,7 +206,7 @@ const CAPTAINS := {
 		},
 	},
 	"dorn": {
-		"faction": "konfoederation", "name": "Rost-88", "home": "Lethe", "trait": "Altes Modell mit Galgenhumor", "mut": 0.6, "vorsicht": 0.25, "loyal": 0.75,
+		"faction": "konfoederation", "name": "Rost-88", "home": "Lethe", "trait": "Galgenhumorist", "mut": 0.6, "vorsicht": 0.25, "loyal": 0.75,
 		"color": Color(0.95, 0.85, 0.7),
 		"lines": {
 			"hello": ["Rost-88 hier. Laufen wir noch?"],
@@ -230,7 +230,7 @@ const CAPTAINS := {
 		},
 	},
 	"kest": {
-		"faction": "konfoederation", "name": "Kontor-517", "home": "Phobos", "trait": "Umgebaute Handelsmaschine", "mut": 0.5, "vorsicht": 0.65, "loyal": 0.4,
+		"faction": "konfoederation", "name": "Kontor-517", "home": "Phobos", "trait": "Handelsmaschine", "mut": 0.5, "vorsicht": 0.65, "loyal": 0.4,
 		"color": Color(0.75, 1.0, 0.6),
 		"lines": {
 			"hello": ["Kontor-517. Was springt dabei heraus?"],

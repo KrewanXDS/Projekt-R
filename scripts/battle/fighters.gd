@@ -3,6 +3,7 @@ extends Node3D
 ## Zeichnet alle Jäger und Bomber. Je Fraktion und Typ ein MultiMesh.
 
 const MAX := 140
+const SIZE := 0.6                # Jäger sind etwa neun Meter lang
 
 var battle: Battle
 var sets := {}
@@ -38,7 +39,7 @@ func render() -> void:
 				up = (Vector3.UP + c.away).normalized()       # legt sich in die Kurve
 			if absf(dir.dot(up)) > 0.98:
 				up = Vector3.BACK
-			mm.set_instance_transform(n, Transform3D(Basis.looking_at(dir, up), c.pos))
+			mm.set_instance_transform(n, Transform3D(Basis.looking_at(dir, up).scaled(Vector3.ONE * SIZE), c.pos))
 			n += 1
 		used[key] = n
 	for key: String in sets:

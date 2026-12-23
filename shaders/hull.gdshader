@@ -5,6 +5,7 @@ uniform vec3 base_color : source_color = vec3(0.5);
 uniform vec3 stripe_color : source_color = vec3(0.1, 0.2, 0.4);
 uniform vec3 window_color : source_color = vec3(1.0, 0.8, 0.5);
 uniform float ship_length = 600.0;
+uniform float detail = 0.7;       // Größe der Platten und Fenster
 uniform float damage = 0.0;      // 0 heil, 1 Wrack
 uniform float powered = 1.0;
 uniform sampler2D grime : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -49,7 +50,10 @@ void fragment() {
 	else if (an.x > an.z) { uv = op.zy; side_face = 1.0; tu = vec3(0, 0, 1); tv = vec3(0, 1, 0); }
 	else { uv = op.xy; side_face = 0.7; tu = vec3(1, 0, 0); tv = vec3(0, 1, 0); }
 
-	float px = max(length(dFdx(op)), length(dFdy(op)));
+	// Feinere Teilung lässt die Schiffe so groß wirken, wie sie sind.
+	vec2 wuv = uv;
+	uv /= detail;
+	float px = max(length(dFdx(op)), length(dFdy(op))) / detail;
 	vec3 big = plates(uv, vec2(34.0, 17.0), 3.0);
 	vec3 mid = plates(uv + 5.3, vec2(11.0, 6.0), 11.0);
 	vec3 small = plates(uv + 1.7, vec2(3.4, 2.1), 23.0);
@@ -60,8 +64,8 @@ void fragment() {
 	float ls = (1.0 - smoothstep(0.03, 0.09 + px, small.x)) * near_small * step(0.55, mid.y);
 	float seam = max(lb, max(lm * 0.8, ls * 0.6));
 
-	float g1 = texture(grime, uv * 0.0042).r;
-	float g2 = texture(grime, uv * vec2(0.012, 0.045)).r;
+	float g1 = texture(grime, wuv * 0.0042).r;
+	float g2 = texture(grime, wuv * vec2(0.012, 0.045)).r;
 	float g3 = texture(grime, uv * 0.11).r;
 
 	vec3 col = base_color;

@@ -61,11 +61,13 @@ const FACTIONS := {
 const ROLES: Array[String] = ["fregatte", "torpedo", "hilfe", "kreuzer", "traeger", "schlachtschiff"]
 
 ## laser und kanone feuern von selbst (Standardangriff). abilities löst der Kapitän oder der Spieler aus.
+## length: Größenverhältnisse nach dem Vorbild von Empire at War. Ein Großkampfschiff ist gut zehnmal so lang wie
+## eine Korvette und über hundertmal so lang wie ein Jäger.
 ## power: Faktor auf jeden Schaden. pd ist die Flugabwehr gegen Jäger.
 ## Richtwert: Ein Schiff der Republik ist so viel wert wie zwei der Konföderation in derselben Rolle.
 const CLASSES := {
 	"r_fregatte": {
-		"label": "Geleitfregatte", "role": "fregatte", "faction": "republik", "length": 260.0,
+		"label": "Geleitfregatte", "role": "fregatte", "faction": "republik", "length": 210.0,
 		"info": "Zäher Begleiter, schießt Staffeln und Torpedos ab",
 		"hull": 4900.0, "shield": 1900.0, "regen": 18.0, "power": 1.0,
 		"speed": 82.0, "turn": 13.0, "accel": 13.0,
@@ -73,7 +75,7 @@ const CLASSES := {
 		"abilities": ["sperrfeuer"],
 	},
 	"r_rakete": {
-		"label": "Raketenkreuzer", "role": "torpedo", "faction": "republik", "length": 340.0,
+		"label": "Raketenkreuzer", "role": "torpedo", "faction": "republik", "length": 330.0,
 		"info": "Schwere Torpedosalven aus großer Entfernung",
 		"hull": 5750.0, "shield": 2100.0, "regen": 18.0, "power": 1.0,
 		"speed": 64.0, "turn": 9.0, "accel": 9.0,
@@ -89,7 +91,7 @@ const CLASSES := {
 		"abilities": ["reparatur"],
 	},
 	"r_kreuzer": {
-		"label": "Panzerkreuzer", "role": "kreuzer", "faction": "republik", "length": 480.0,
+		"label": "Panzerkreuzer", "role": "kreuzer", "faction": "republik", "length": 600.0,
 		"info": "Hält die Linie und schützt seine Nachbarn",
 		"hull": 9500.0, "shield": 3000.0, "regen": 24.0, "power": 1.0,
 		"speed": 52.0, "turn": 7.0, "accel": 7.0,
@@ -97,7 +99,7 @@ const CLASSES := {
 		"abilities": ["schildwall", "feuersturm"],
 	},
 	"r_traeger": {
-		"label": "Flottenträger", "role": "traeger", "faction": "republik", "length": 640.0,
+		"label": "Flottenträger", "role": "traeger", "faction": "republik", "length": 860.0,
 		"info": "Startet Jäger und schwere Bomber",
 		"hull": 11250.0, "shield": 3400.0, "regen": 26.0, "power": 1.0,
 		"speed": 44.0, "turn": 5.5, "accel": 5.5,
@@ -105,7 +107,7 @@ const CLASSES := {
 		"abilities": ["jaeger", "bomber", "schildschub"],
 	},
 	"r_schlacht": {
-		"label": "Großkampfschiff", "role": "schlachtschiff", "faction": "republik", "length": 860.0,
+		"label": "Großkampfschiff", "role": "schlachtschiff", "faction": "republik", "length": 1120.0,
 		"info": "Schwimmende Festung, das Rückgrat jeder Flotte",
 		"hull": 21900.0, "shield": 5500.0, "regen": 41.0, "power": 1.0,
 		"speed": 36.0, "turn": 4.6, "accel": 4.6,
@@ -113,49 +115,49 @@ const CLASSES := {
 		"abilities": ["jaeger", "torpedos", "schildwall"],
 	},
 	"k_jagd": {
-		"label": "Jagdkorvette", "role": "fregatte", "faction": "konfoederation", "length": 135.0,
+		"label": "Jagdkorvette", "role": "fregatte", "faction": "konfoederation", "length": 95.0,
 		"info": "Sehr schnell, greift am Heck an",
-		"hull": 2860.0, "shield": 840.0, "regen": 10.0, "power": 2.15,
+		"hull": 2860.0, "shield": 840.0, "regen": 10.0, "power": 2.0,
 		"speed": 125.0, "turn": 23.0, "accel": 30.0,
 		"range": 1200.0, "laser": 6, "kanone": 0, "torpedo": 0, "pd": 16.0,
 		"abilities": ["turbo"],
 	},
 	"k_torpedo": {
-		"label": "Torpedoboot", "role": "torpedo", "faction": "konfoederation", "length": 170.0,
+		"label": "Torpedoboot", "role": "torpedo", "faction": "konfoederation", "length": 120.0,
 		"info": "Zwei große Rohre und kaum etwas darum herum",
-		"hull": 3080.0, "shield": 840.0, "regen": 10.0, "power": 2.15,
+		"hull": 3080.0, "shield": 840.0, "regen": 10.0, "power": 2.0,
 		"speed": 98.0, "turn": 16.0, "accel": 18.0,
 		"range": 2000.0, "laser": 2, "kanone": 0, "torpedo": 4, "pd": 5.0,
 		"abilities": ["torpedos"],
 	},
 	"k_stoer": {
-		"label": "Störschiff", "role": "hilfe", "faction": "konfoederation", "length": 190.0,
+		"label": "Störschiff", "role": "hilfe", "faction": "konfoederation", "length": 165.0,
 		"info": "Lähmt Schilde und Geschütze der Feinde in der Nähe",
-		"hull": 3470.0, "shield": 1290.0, "regen": 14.0, "power": 2.15,
+		"hull": 3470.0, "shield": 1290.0, "regen": 14.0, "power": 2.0,
 		"speed": 96.0, "turn": 15.0, "accel": 17.0,
 		"range": 1100.0, "laser": 4, "kanone": 0, "torpedo": 0, "pd": 9.0,
 		"abilities": ["stoerfeld"],
 	},
 	"k_zerstoerer": {
-		"label": "Zerstörer", "role": "kreuzer", "faction": "konfoederation", "length": 260.0,
+		"label": "Zerstörer", "role": "kreuzer", "faction": "konfoederation", "length": 310.0,
 		"info": "Überlädt seine Geschütze auf Kosten der Schilde",
-		"hull": 5320.0, "shield": 1400.0, "regen": 13.0, "power": 2.15,
+		"hull": 5320.0, "shield": 1400.0, "regen": 13.0, "power": 2.0,
 		"speed": 78.0, "turn": 12.0, "accel": 13.0,
 		"range": 1500.0, "laser": 6, "kanone": 4, "torpedo": 0, "pd": 9.0,
 		"abilities": ["ueberladung"],
 	},
 	"k_traeger": {
-		"label": "Schwarmträger", "role": "traeger", "faction": "konfoederation", "length": 350.0,
+		"label": "Schwarmträger", "role": "traeger", "faction": "konfoederation", "length": 520.0,
 		"info": "Offenes Gerüst voller Drohnen",
-		"hull": 6380.0, "shield": 1570.0, "regen": 14.0, "power": 2.15,
+		"hull": 6380.0, "shield": 1570.0, "regen": 14.0, "power": 2.0,
 		"speed": 64.0, "turn": 9.0, "accel": 9.0,
 		"range": 2500.0, "laser": 4, "kanone": 0, "torpedo": 0, "pd": 12.0,
 		"abilities": ["drohnen"],
 	},
 	"k_lanze": {
-		"label": "Lanzenkreuzer", "role": "schlachtschiff", "faction": "konfoederation", "length": 450.0,
+		"label": "Lanzenkreuzer", "role": "schlachtschiff", "faction": "konfoederation", "length": 680.0,
 		"info": "Ein Schiff, gebaut um ein einziges Geschütz",
-		"hull": 12320.0, "shield": 2690.0, "regen": 19.0, "power": 2.15,
+		"hull": 12320.0, "shield": 2690.0, "regen": 19.0, "power": 2.0,
 		"speed": 56.0, "turn": 8.0, "accel": 8.0,
 		"range": 2000.0, "laser": 8, "kanone": 4, "torpedo": 0, "pd": 12.0,
 		"abilities": ["lanze", "ueberladung"],

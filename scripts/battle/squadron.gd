@@ -69,7 +69,7 @@ func step(dt: float) -> void:
 	for i in range(crafts.size() - 1, -1, -1):
 		var c := crafts[i]
 		if c.hp <= 0.0:
-			battle.fx.explosion(c.pos, 13.0, false)
+			battle.fx.explosion(c.pos, 9.0, false)
 			crafts.remove_at(i)
 			continue
 		if c.delay > 0.0:
@@ -171,7 +171,7 @@ func _fly(c: Craft, i: int, dt: float) -> void:
 	# Abstand zu den Nachbarn, damit die Staffel nicht zu einem Punkt wird.
 	var next := crafts[(i + 1) % crafts.size()]
 	var gap := c.pos - next.pos
-	if next != c and gap.length() < 45.0:
+	if next != c and gap.length() < 30.0:
 		want = (want + gap.normalized() * 0.6 + Vector3(0, 0.05 * (i % 3 - 1), 0)).normalized()
 	var dir := c.vel.normalized()
 	if want.dot(dir) < -0.98:
