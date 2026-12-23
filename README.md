@@ -80,7 +80,7 @@ Linksklick und schickst sie mit Rechtsklick los. Rechts gedrückt ziehen gibt vo
 
 Im Hauptmenü wählst du für die freie Schlacht deine Seite:
 
-| | Republik (Menschen und Aliens) | Konföderation |
+| | Republik (Menschen und Aliens) | Konföderation (Roboter im Dienst ihrer menschlichen Erbauer) |
 | --- | --- | --- |
 | Art | wenige große Schiffe, starke Schilde und Rümpfe | doppelt so viele Schiffe, doppelter Schaden, wenig Schutz |
 | Klein | Geleitfregatte | Jagdkorvette, Torpedoboot |
