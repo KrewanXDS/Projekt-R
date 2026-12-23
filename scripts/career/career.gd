@@ -44,6 +44,11 @@ func role(m: Dictionary) -> String:
 	return m.get("role", CareerDB.RANKS[m.rank].role)
 
 
+## Missionstext, je Fraktion anders erzählt.
+func text(m: Dictionary) -> String:
+	return fill(CareerDB.SIDES[faction].texte.get(m.id, m.text), m)
+
+
 func fill(text: String, m: Dictionary) -> String:
 	var side: Dictionary = CareerDB.SIDES[faction]
 	var foe := str(ShipDB.FACTIONS[enemy_of(m)].label)
@@ -126,11 +131,12 @@ func setup(m: Dictionary = current()) -> Dictionary:
 	if r != "admiral" and mine != 0:
 		own[0]["mods"] = {"dmg": 0.8, "speed": 1.0, "hull": dmg * 1.5, "shield": 1.4}
 	var told := 0
+	var crew: Array = CaptainDB.of(faction)
 	for i in range(1, own.size()):
 		if i == mine:
 			continue
-		if told < (5 if r == "admiral" else 2):
-			own[i].captain = CareerDB.PERSONAS[told]
+		if told < mini(crew.size(), 5 if r == "admiral" else 2):
+			own[i].captain = crew[told]
 			own[i].trust = 0.6 + 0.06 * int(skills.fuehrung)
 			told += 1
 	var hard: int = Settings.value("spiel/gegner")
@@ -146,7 +152,7 @@ func setup(m: Dictionary = current()) -> Dictionary:
 		"player": {"faction": faction, "mods": mods, "ships": own},
 		"enemy": {"faction": foe, "mods": {"dmg": edge, "speed": 1.0, "hull": edge, "shield": edge}, "ships": foes},
 		"career": {"mission": m, "role": r, "gun": CareerDB.RANKS[m.rank].gun, "mine": mine, "skills": skills.duplicate(), "name": name,
-			"rank": CareerDB.RANKS[m.rank].label, "text": fill(m.text, m), "admiral": side.admiral, "color": side.color}}
+			"rank": CareerDB.RANKS[m.rank].label, "text": text(m), "admiral": side.admiral, "color": side.color}}
 
 
 # --- Speichern -------------------------------------------------------------------
