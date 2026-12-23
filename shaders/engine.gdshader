@@ -6,7 +6,7 @@ uniform float power = 1.0;
 
 void fragment() {
 	// UV.y läuft von der Düse (0) zur Flammenspitze (1).
-	float t = UV.y;
+	float t = clamp(UV.y, 0.0, 1.0);
 	float flick = 0.92 + 0.08 * sin(TIME * 41.0 + UV.x * 12.0);
 	float rim = pow(abs(dot(normalize(NORMAL), VIEW)), 1.6);
 	float a = pow(1.0 - t, 2.2) * rim * power * flick;

@@ -1,14 +1,19 @@
 class_name ShipDB
 ## Alle Schiffswerte an einer Stelle. Zum Ausbalancieren nur hier drehen.
 
-const SUBS: Array[String] = ["waffen", "schilde", "antrieb", "reaktor"]
-const SUB_LABEL := {
-	"": "Rumpf",
-	"waffen": "Waffenleitstand",
-	"schilde": "Schildgenerator",
-	"antrieb": "Antrieb",
-	"reaktor": "Reaktor",
+## Angreifbare Teile ab mittlerer Größe. share: Haltbarkeit als Anteil am Rumpf, bei Triebwerken zusammen.
+const PARTS := {
+	"kanone": {"label": "Geschützturm", "many": "Geschütztürme", "share": 0.035},
+	"laser": {"label": "Blasterturm", "many": "Blastertürme", "share": 0.018},
+	"torpedo": {"label": "Torpedorohre", "many": "Torpedorohre", "share": 0.07},
+	"hangar": {"label": "Hangar", "many": "Hangar", "share": 0.09},
+	"schild": {"label": "Schildgenerator", "many": "Schildgeneratoren", "share": 0.065},
+	"triebwerk": {"label": "Triebwerk", "many": "Triebwerke", "share": 0.17},
+	"reaktor": {"label": "Reaktor", "many": "Reaktor", "share": 0.11},
 }
+const PARTS_FROM := 240.0             # ab dieser Schiffslänge gibt es einzelne Teile
+## Rumpfschaden je getroffener Seite: Bug, Steuerbord, Heck, Backbord.
+const ARMOR: Array[float] = [0.75, 1.0, 1.6, 1.0]
 const FACING_LABEL: Array[String] = ["Bug", "Steuerbord", "Heck", "Backbord"]
 
 const FACTIONS := {
@@ -114,15 +119,15 @@ const ABILITIES := {
 	"reparatur": {"label": "Reparaturfeld", "info": "Heilt Schiffe in der Nähe", "cd": 34.0, "dur": 12.0},
 	"feuersturm": {"label": "Feuersturm", "info": "Doppelte Feuerrate", "cd": 38.0, "dur": 9.0},
 	"schildschub": {"label": "Schildschub", "info": "Lädt alle Schilde auf", "cd": 45.0, "dur": 0.0},
-	"jaeger": {"label": "Jägerstaffel", "info": "Startet Jäger auf das Ziel", "cd": 5.0, "dur": 0.0},
-	"bomber": {"label": "Bomberstaffel", "info": "Startet Bomber auf das Ziel", "cd": 5.0, "dur": 0.0},
+	"jaeger": {"label": "Jägerstaffel", "info": "Startet Jäger, noch einmal ruft sie zurück", "cd": 1.5, "dur": 0.0},
+	"bomber": {"label": "Bomberstaffel", "info": "Startet Bomber, noch einmal ruft sie zurück", "cd": 1.5, "dur": 0.0},
 }
 const REPAIR_RANGE := 1000.0
 
-## Staffeln der Hangars. rebuild: Sekunden, bis ein verlorenes Schiff ersetzt ist.
+## Staffeln der Hangars. repair: Sekunden im Hangar je verlorenem Schiff.
 const SQUADRONS := {
-	"jaeger": {"count": 8, "hp": 42.0, "speed": 250.0, "turn": 2.1, "reload": 0.55, "range": 620.0, "weapon": "jaeger", "rebuild": 5.0},
-	"bomber": {"count": 5, "hp": 75.0, "speed": 175.0, "turn": 1.4, "reload": 1.0, "range": 760.0, "weapon": "bombe", "rebuild": 8.0},
+	"jaeger": {"count": 8, "hp": 42.0, "speed": 250.0, "turn": 2.1, "reload": 0.55, "range": 620.0, "weapon": "jaeger", "repair": 3.0},
+	"bomber": {"count": 5, "hp": 75.0, "speed": 175.0, "turn": 1.4, "reload": 1.0, "range": 760.0, "weapon": "bombe", "repair": 5.0},
 }
 
 const WEAPONS := {
@@ -133,7 +138,7 @@ const WEAPONS := {
 	"bombe": {"dmg": 95.0, "reload": 0.0, "range": 900.0, "speed": 430.0, "acc": 0.92, "size": 1.3},
 }
 
-## Aufstellung der Prototyp-Schlacht. Die spätere Galaxiekarte übergibt hier ihre Flotten.
+## Aufstellung der Prototyp-Schlacht. Die Galaxiekarte übergibt eigene Flotten.
 const PLAYER_FLEET := [
 	{"name": "Morgenstern", "class": "schlachtschiff", "captain": "", "pos": Vector3(0, 0, 2700)},
 	{"name": "Hammerfest", "class": "kreuzer", "captain": "brandt", "pos": Vector3(-750, 0, 2450)},
@@ -155,9 +160,13 @@ const DIFFICULTY: Array[String] = ["Leicht", "Mittel", "Schwer"]
 ## Zusätzliche Feindschiffe je Schwierigkeit.
 const ENEMY_EXTRA := [
 	[],
-	[{"name": "Nyx", "class": "reparaturschiff", "pos": Vector3(450, 0, -3300)},
-		{"name": "Ker", "class": "torpedoschiff", "pos": Vector3(-1100, 0, -2500)}],
+	[{"name": "Ker", "class": "torpedoschiff", "pos": Vector3(-1100, 0, -2500)}],
 	[{"name": "Nyx", "class": "reparaturschiff", "pos": Vector3(450, 0, -3300)},
 		{"name": "Ker", "class": "torpedoschiff", "pos": Vector3(-1100, 0, -2500)},
-		{"name": "Kokytos", "class": "kreuzer", "pos": Vector3(0, 0, -2350)}],
+		{"name": "Hydra", "class": "fregatte", "pos": Vector3(0, 0, -2350)}],
 ]
+
+## Große Schlachten: So viele Schiffe je Seite sind höchstens gleichzeitig im Feld, der Rest springt nach.
+const MAX_FIELD := 16
+const FLEET_SIZE := [["Klein", 0], ["Groß", 20], ["Riesig", 50]]
+const FILLER: Array[String] = ["fregatte", "kreuzer", "torpedoschiff", "fregatte", "reparaturschiff", "kreuzer", "traeger", "fregatte"]

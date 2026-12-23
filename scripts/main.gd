@@ -6,7 +6,6 @@ signal left(result: Dictionary)        # zurück zur Brücke, result ist bei Ein
 
 enum Mode { MENU, DEPLOY, BATTLE, END }
 
-const ZONE := Rect2(-2600, 1500, 5200, 2100)
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0, 0.5]
 ## Positionen relativ zum Flaggschiff, in der Reihenfolge der Kapitäne.
 const FORMATIONS := [
@@ -25,6 +24,8 @@ var bird: BirdCamera
 var hud: Hud
 var quality := 2
 var difficulty := 1
+var fleet := 0                        # Index in ShipDB.FLEET_SIZE
+var ground := 0                       # 0 zufällig, sonst Gelände aus Terrain.LABEL
 var show_help := false
 var menu_open := false
 var paused := false
@@ -32,6 +33,8 @@ var speed := 1.0
 var bird_view := false
 var selection: Array[Ship] = []
 var flag_selected := false
+var wings: Array[Squadron] = []       # gewählte Staffeln
+var order_from := Vector2.INF         # Rechtsklick gedrückt, Ziehen gibt die Blickrichtung an
 var looking := false
 var box_from := Vector2.INF
 var deploy_ship: Ship
@@ -45,7 +48,7 @@ var menu_time := 0.0
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--autotest"):
-			AutoTest.simulate(self, int(a.get_slice("=", 1)), int(a.get_slice("=", 2)))
+			AutoTest.simulate(self, int(a.get_slice("=", 1)), int(a.get_slice("=", 2)), int(a.get_slice("=", 3)))
 			return
 	randomize()
 	space = Space.new()
@@ -89,13 +92,17 @@ func _new_battle() -> void:
 	battle = Battle.new()
 	battle.difficulty = difficulty
 	battle.campaign = campaign
+	battle.fleet_size = ShipDB.FLEET_SIZE[fleet][1]
+	battle.terrain_kind = "" if ground == 0 else Terrain.LABEL.keys()[ground - 1]
 	add_child(battle)
 	battle.create_fleets()
 	battle.radio.connect(hud.add_log)
 	battle.finished.connect(_on_finished)
+	battle.flagship_changed.connect(_board_flagship)
 	battle.flagship_hit.connect(func(a: float) -> void: hud.flash = minf(1.0, hud.flash + a / 200.0))
 	hud.log_lines.clear()
 	selection.clear()
+	wings.clear()
 	flag_selected = false
 	paused = false
 	menu_open = false
@@ -125,9 +132,7 @@ func start_deploy() -> void:
 func start_battle() -> void:
 	mode = Mode.BATTLE
 	battle.start()
-	bridge = Bridge.new()
-	battle.flagship.add_child(bridge)
-	bridge.setup(battle)
+	_build_bridge(true)
 	if battle.sound.hum:
 		battle.sound.hum.play()
 	bird.zoom = 3600.0
@@ -135,6 +140,22 @@ func start_battle() -> void:
 	bird.focus = battle.flagship.position + Vector3(0, 0, -900)
 	bird.snap()
 	set_bird(false)
+
+
+func _build_bridge(seated: bool) -> void:
+	bridge = Bridge.new()
+	bridge.seated = seated
+	battle.flagship.add_child(bridge)
+	bridge.setup(battle)
+
+
+## Das alte Flaggschiff ist verloren, die Brücke zieht auf das neue um.
+func _board_flagship() -> void:
+	bridge.queue_free()
+	_build_bridge(true)
+	selection.erase(battle.flagship)
+	hud.flash = 1.0
+	set_bird(bird_view)
 
 
 func set_bird(on: bool) -> void:
@@ -166,8 +187,25 @@ func mouse_free() -> bool:
 
 
 func _mouse() -> void:
-	looking = false
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	order_from = Vector2.INF
+	looking = walking() and not menu_open and not show_help
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if looking else Input.MOUSE_MODE_VISIBLE
+
+
+## Steht der Spieler gerade auf der Brücke herum?
+func walking() -> bool:
+	return mode == Mode.BATTLE and not bird_view and bridge != null and not bridge.seated
+
+
+func toggle_seat() -> void:
+	if bird_view:
+		set_bird(false)
+	if bridge.seated:
+		battle.comms.close()
+		bridge.stand()
+	else:
+		bridge.sit()
+	_mouse()
 
 
 func camera() -> Camera3D:
@@ -198,7 +236,7 @@ func _result() -> Dictionary:
 	for s in battle.ships:
 		hulls[s.info.id] = 0.0 if s.state == Ship.St.DEAD else maxf(0.02, s.hull / s.max_hull)
 		if s.side == 0:
-			crew[s.info.id] = {"kills": s.kills, "trust": s.captain.trust if s.captain else 1.0}
+			crew[s.info.id] = {"kills": s.kills, "trust": s.captain.trust if s.captain else float(s.info.get("trust", 1.0))}
 	return {"won": victory, "hulls": hulls, "crew": crew}
 
 
@@ -213,6 +251,16 @@ func cycle_difficulty() -> void:
 	_save_settings()
 	if mode == Mode.MENU:
 		_new_battle()
+
+
+func cycle_fleet() -> void:
+	fleet = (fleet + 1) % ShipDB.FLEET_SIZE.size()
+	_new_battle()
+
+
+func cycle_ground() -> void:
+	ground = (ground + 1) % (Terrain.LABEL.size() + 1)
+	_new_battle()
 
 
 func cycle_speed() -> void:
@@ -261,12 +309,15 @@ func _process(delta: float) -> void:
 				bird.step(dt)
 			elif battle.flagship.alive():
 				_show_speaker()
+				if walking() and not halted:
+					bridge.walk(dt)
 			if battle.flagship.alive():
 				bridge.step(dt if not halted else 0.0)
 			elif not bird_view:
 				set_bird(true)
 				bird.zoom = 2200.0
 			selection = selection.filter(func(s: Ship) -> bool: return s.alive() or s.state == Ship.St.RESERVE)
+			wings = wings.filter(func(q: Squadron) -> bool: return not q.crafts.is_empty())
 	battle.projectiles.render()
 	battle.fighters.render()
 	battle.fx.render()
@@ -361,15 +412,51 @@ func _digit(n: int, shift: bool) -> void:
 ## Klick auf einen Kapitän oder ein Crewmitglied in der Leiste.
 func contact(n: int) -> void:
 	if bird_view:
-		select_ship(n - 1, Input.is_key_pressed(KEY_SHIFT))
+		if n >= 10:
+			_pick_wing(n - 10)
+		else:
+			select_ship(n - 1, Input.is_key_pressed(KEY_SHIFT))
 	else:
 		battle.comms.open(n)
+
+
+func _pick_wing(i: int) -> void:
+	var list := battle.own_squadrons()
+	if i < list.size():
+		selection.clear()
+		flag_selected = false
+		wings.assign([list[i]])
+
+
+## Taste 0: die nächste eigene Staffel.
+func _next_wing() -> void:
+	var list := battle.own_squadrons()
+	if list.is_empty():
+		battle.crew("funk", "Keine Staffel im Flug.")
+		return
+	if bird_view:
+		_pick_wing((list.find(wings[0]) + 1) % list.size() if not wings.is_empty() else 0)
+	else:
+		var c := battle.comms.contact
+		battle.comms.open(10 + ((c - 9) % list.size() if c >= 10 else 0))
+
+
+## Feuer auf ein Teil des Ziels: gewählte Schiffe, sonst das Flaggschiff.
+func aim_part(kind: String, id := "") -> void:
+	var t := battle.flagship.target
+	if t == null or not t.alive():
+		return
+	battle.order_parts(selection, t, kind, id)
+	if selection.is_empty() or flag_selected or not bird_view:
+		battle.flagship.give_part_order(kind, id)
 
 
 func _key_battle(a: String) -> void:
 	match a:
 		"pause": paused = not paused
 		"ansicht": set_bird(not bird_view)
+		"sitz": toggle_seat()
+		"staffel": _next_wing()
 		"ja":
 			if battle.comms.contact == 0: battle.answer(true)
 		"nein":
@@ -408,6 +495,7 @@ func select_ship(i: int, add := false) -> void:
 	var s := battle.captains[i].ship
 	if not add:
 		selection.clear()
+		wings.clear()
 		flag_selected = false
 	if s.alive() or s.state == Ship.St.RESERVE:
 		if s in selection:
@@ -423,6 +511,10 @@ func order_selection(type: String) -> void:
 	if type == "flanke" and (t == null or not t.alive()):
 		t = battle.best_target()
 	battle.order_ships(selection, type, t if type == "flanke" else null)
+	if flag_selected and type in ["halten", "deckung"]:
+		battle.flagship.helm = "halt"
+		if type == "deckung":
+			battle.comms._helm_cover()
 
 
 ## Schiff unter einem Bildpunkt, mit etwas Toleranz.
@@ -432,7 +524,7 @@ func ship_at(p: Vector2, tolerance := 34.0) -> Ship:
 	var best: Ship = null
 	var bd := INF
 	for s in battle.ships:
-		if not s.visible or not s.alive() or cam.is_position_behind(s.position) or (s.is_flagship and not bird_view):
+		if not s.visible or not s.alive() or cam.is_position_behind(s.position) or (s.is_flagship and not bird_view) or (s.hidden and s.side == 1):
 			continue
 		var d := cam.unproject_position(s.position).distance_to(p)
 		var px := s.length * 0.5 * h / (cam.global_position.distance_to(s.position) * 2.0 * tan(deg_to_rad(cam.fov) * 0.5))
@@ -459,7 +551,7 @@ func _mouse_button(e: InputEventMouseButton) -> void:
 	elif mode == Mode.BATTLE:
 		if bird_view:
 			_bird_mouse(e)
-		elif e.button_index == MOUSE_BUTTON_RIGHT:
+		elif e.button_index == MOUSE_BUTTON_RIGHT and bridge.seated:
 			looking = e.pressed
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if looking else Input.MOUSE_MODE_VISIBLE
 
@@ -472,36 +564,74 @@ func _bird_mouse(e: InputEventMouseButton) -> void:
 			var r := Rect2(box_from, e.position - box_from).abs()
 			box_from = Vector2.INF
 			_select_box(r, e.shift_pressed)
-	elif e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
-		var s := ship_at(e.position)
-		var f := battle.flagship
-		if selection.is_empty() and not flag_selected:      # nichts gewählt: gilt für die ganze Flotte
-			for c in battle.captains:
-				if c.ship.state == Ship.St.ACTIVE:
-					selection.append(c.ship)
-			flag_selected = true
-		if s and s.side == 1:
-			battle.order_ships(selection, "angriff", s)
-			if flag_selected and f.alive():
-				battle.set_target(s)
-				f.helm = "auto"
-		elif s == null:
-			var p := bird.ground(e.position)
-			battle.order_ships(selection, "bewegen", null, p)
-			if flag_selected and f.alive():
-				f.helm_pos = p
-				f.helm = "position"
-				battle.crew("steuer", "Neuer Kurs liegt an.")
+	elif e.button_index == MOUSE_BUTTON_RIGHT:
+		if e.pressed:
+			order_from = e.position
+		elif order_from != Vector2.INF:
+			_bird_order(order_from, e.position)
+			order_from = Vector2.INF
+
+
+## Rechtsklick: angreifen oder bewegen. Beim Ziehen zeigt der Bug am Ende in die gezogene Richtung.
+func _bird_order(from: Vector2, to: Vector2) -> void:
+	var s := ship_at(from)
+	var f := battle.flagship
+	var p := bird.ground(from)
+	if not wings.is_empty():
+		for q in wings:
+			if s:
+				battle.order_squadron(q, "angriff" if s.side == 1 else "schutz", s)
+			else:
+				battle.order_squadron(q, "punkt", null, p)
+	if selection.is_empty() and not flag_selected:
+		if not wings.is_empty():
+			return
+		for c in battle.captains:                    # nichts gewählt: gilt für die ganze Flotte
+			if c.ship.state == Ship.St.ACTIVE:
+				selection.append(c.ship)
+		flag_selected = true
+	if s and s.side == 1:
+		battle.order_ships(selection, "angriff", s)
+		if flag_selected and f.alive():
+			battle.set_target(s)
+			f.helm = "auto"
+			battle.order_escorts(f, "angriff", s)
+	elif s == null:
+		var yaw := INF
+		if from.distance_to(to) > 30.0:
+			var d := bird.ground(to) - p
+			yaw = atan2(-d.x, -d.z)
+		battle.order_ships(selection, "bewegen", null, p, true, yaw)
+		if flag_selected and f.alive():
+			f.helm_pos = p
+			f.helm_yaw = yaw
+			f.helm = "position"
+			battle.order_escorts(f, "folgen")
+			battle.crew("steuer", "Neuer Kurs liegt an.")
+
+
+## Begleiter gehören zu ihrem Kapitän, ein Klick auf sie wählt den Verband.
+func _head(s: Ship) -> Ship:
+	return s.lead if s.side == 0 and s.lead and s.lead.alive() else s
 
 
 func _select_box(r: Rect2, add: bool) -> void:
 	if not add:
 		selection.clear()
+		wings.clear()
 		flag_selected = false
+	for q in battle.own_squadrons():
+		var at := bird.unproject_position(q.center) + Vector2(0, -28)
+		if r.has_point(at) if r.size.length() >= 12.0 else at.distance_to(r.position) < 26.0:
+			if q not in wings:
+				wings.append(q)
+			if r.size.length() < 12.0:
+				return
 	if r.size.length() < 12.0:
 		var s := ship_at(r.position)
 		if s == null:
 			return
+		s = _head(s)
 		if s.side == 1:
 			battle.set_target(s)
 		elif s.is_flagship:
@@ -511,13 +641,26 @@ func _select_box(r: Rect2, add: bool) -> void:
 		return
 	for s in battle.ships:
 		if s.side == 0 and s.alive() and not bird.is_position_behind(s.position) and r.has_point(bird.unproject_position(s.position)):
-			if s.is_flagship:
+			var h := _head(s)
+			if h.is_flagship:
 				flag_selected = true
-			elif s not in selection:
-				selection.append(s)
+			elif h not in selection:
+				selection.append(h)
 
 
 # --- Aufstellung --------------------------------------------------------------
+
+## Der Aufmarschraum ist ein Bogen: vorn schmal, hinten breit.
+static func zone_width(z: float) -> float:
+	return 3000.0 * sqrt(maxf(0.0, 1.0 - pow((z - 3900.0) / 2500.0, 2.0)))
+
+
+static func zone_clamp(p: Vector3) -> Vector3:
+	p.z = clampf(p.z, 1480.0, 3650.0)
+	var w := zone_width(p.z)
+	p.x = clampf(p.x, -w, w)
+	return p
+
 
 func _grab(p: Vector2) -> void:
 	deploy_ship = null
@@ -533,6 +676,7 @@ func _grab(p: Vector2) -> void:
 		return
 	var s := ship_at(p, 40.0)
 	if s and s.side == 0:
+		s = _head(s)
 		if s.group != "":
 			deploy_group = s.group
 		else:
@@ -549,19 +693,21 @@ func _drag(p: Vector2) -> void:
 			if d.length() < 1100.0:
 				g += d.normalized() * (1100.0 - d.length())
 		var grp: Dictionary = battle.groups[deploy_group]
-		grp.pos = g
+		grp.pos = battle.terrain.clear_of(g, 260.0)
 		# Zeigt beim Ziehen von selbst zum Feind.
 		var to := Vector3(0, 0, -2500) - g
 		grp.yaw = atan2(-to.x, -to.z)
 	elif deploy_ship:
-		deploy_ship.position.x = clampf(g.x, ZONE.position.x, ZONE.end.x)
-		deploy_ship.position.z = clampf(g.z, ZONE.position.y, ZONE.end.y)
+		g = zone_clamp(battle.terrain.clear_of(g, deploy_ship.length * 0.5))
+		deploy_ship.position.x = g.x
+		deploy_ship.position.z = g.z
 		_push_apart(deploy_ship)
+		battle.place_wing(deploy_ship)
 
 
 func _push_apart(s: Ship) -> void:
 	for o in battle.ships:
-		if o == s or o.side != 0 or o.group != "":
+		if o == s or o.side != 0 or o.group != "" or o.lead or not o.visible:
 			continue
 		var d := s.position - o.position
 		d.y = 0
@@ -572,14 +718,14 @@ func _push_apart(s: Ship) -> void:
 
 
 func assign_group(s: Ship, g: String) -> void:
-	s.group = g
+	for x: Ship in [s] + battle.wing(s):
+		x.group = g
 	deploy_ship = s
 	if g == "":
 		s.rotation.y = 0.0
-		var i := battle.ships.find(s)
-		var p: Vector3 = battle.player_list[i].pos
-		s.position = Vector3(p.x, s.base_y, p.z)
+		s.position = s.home_pos
 		_push_apart(s)
+		battle.place_wing(s)
 
 
 ## Schiffe der Eingriffsgruppen stehen in der Aufstellung an ihrem Sprungpunkt.
@@ -588,7 +734,7 @@ func _place_reserves() -> void:
 		var list := battle.group_ships(id)
 		var g: Dictionary = battle.groups[id]
 		for i in list.size():
-			var x: float = (float(i) - (list.size() - 1) * 0.5) * 480.0
+			var x: float = (float(i) - (list.size() - 1) * 0.5) * 400.0
 			list[i].position = (g.pos as Vector3) + Basis(Vector3.UP, g.yaw).x * x
 			list[i].rotation.y = g.yaw
 
@@ -599,5 +745,8 @@ func apply_formation(i: int) -> void:
 	for k in battle.captains.size():
 		var s := battle.captains[k].ship
 		if s.group == "":
-			var p: Vector3 = f.position + (FORMATIONS[i][1][k] as Vector3)
+			var p: Vector3 = f.position + (FORMATIONS[i][1][k] as Vector3) * (1.0 if battle.wing(s).is_empty() else 1.25)
+			p = zone_clamp(battle.terrain.clear_of(p, s.length * 0.5))
 			s.position = Vector3(p.x, s.base_y, p.z)
+			battle.place_wing(s)
+	battle.place_wing(f)

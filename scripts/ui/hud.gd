@@ -12,8 +12,8 @@ const BAD := Color(1.0, 0.36, 0.28)
 const SHIELD := Color(0.38, 0.72, 1.0)
 
 const ORDER_LABEL := {"angriff": "Greift an", "flanke": "Flankiert", "folgen": "In Formation", "halten": "Hält Position",
-	"decken": "Deckt Flaggschiff", "bewegen": "Verlegt", "rueckzug": "Zieht sich zurück"}
-const HELM_LABEL := {"auto": "Angriffskurs", "abstand": "Hält Abstand", "schilde": "Stärkste Seite zum Feind", "halt": "Maschinen stopp", "position": "Kurs auf Punkt"}
+	"decken": "Schützt Flaggschiff", "deckung": "In Deckung", "bewegen": "Verlegt", "rueckzug": "Zieht sich zurück"}
+const HELM_LABEL := {"auto": "Angriffskurs", "heck": "Setzt sich ans Heck", "deckung": "In Deckung", "abstand": "Hält Abstand", "schilde": "Stärkste Seite zum Feind", "halt": "Maschinen stopp", "position": "Kurs auf Punkt"}
 const CREW_SHORT := {6: "Steuer", 7: "Waffen", 8: "Sensorik", 9: "Alle Schiffe"}
 
 var main: Main
@@ -155,8 +155,10 @@ func _menu() -> void:
 	button(Rect2(90, y, 420, 62), "Schlacht beginnen", main.start_deploy, false, 26)
 	button(Rect2(90, y + 82, 420, 54), "Grafik: %s" % Space.QUALITY[main.quality], main.cycle_quality)
 	button(Rect2(90, y + 152, 420, 54), "Gegner: %s" % ShipDB.DIFFICULTY[main.difficulty], main.cycle_difficulty)
-	button(Rect2(90, y + 222, 420, 54), "Tastenübersicht (H)", main.toggle_help)
-	button(Rect2(90, y + 292, 420, 54), "Hauptmenü", main.quit)
+	button(Rect2(90, y + 222, 420, 54), "Flotten: %s" % ShipDB.FLEET_SIZE[main.fleet][0], main.cycle_fleet)
+	button(Rect2(90, y + 292, 420, 54), "Schlachtfeld: %s" % ("Zufällig" if main.ground == 0 else Terrain.LABEL.values()[main.ground - 1]), main.cycle_ground)
+	button(Rect2(90, y + 362, 420, 54), "Tastenübersicht (H)", main.toggle_help)
+	button(Rect2(90, y + 432, 420, 54), "Hauptmenü", main.quit)
 	text(Vector2(90, size.y - 60), RenderingServer.get_video_adapter_name(), 16, DIM)
 
 
@@ -164,20 +166,27 @@ func _deploy() -> void:
 	var b := main.battle
 	var cam := main.bird
 	# Aufstellungszone
-	var z := Main.ZONE
 	var poly := PackedVector2Array()
-	for c: Vector3 in [Vector3(z.position.x, 0, z.position.y), Vector3(z.end.x, 0, z.position.y), Vector3(z.end.x, 0, z.end.y), Vector3(z.position.x, 0, z.end.y)]:
+	var edge: Array[Vector3] = []
+	for k in 25:
+		var z := lerpf(1480.0, 3650.0, k / 24.0)
+		edge.append(Vector3(Main.zone_width(z), 0, z))
+	for k in range(24, -1, -1):
+		edge.append(Vector3(-edge[k].x, 0, edge[k].z))
+	for c in edge:
 		if cam.is_position_behind(c):
 			return
 		poly.append(cam.unproject_position(c))
 	draw_colored_polygon(poly, Color(0.2, 0.55, 1.0, 0.07))
 	poly.append(poly[0])
 	draw_polyline(poly, Color(0.4, 0.75, 1.0, 0.7), 2.0, true)
-	text(poly[3] + Vector2(14, -14), "Aufstellungszone", 18, SHIELD)
+	text(poly[25] + Vector2(14, -14), "Aufmarschraum", 18, SHIELD)
+	_ground_marks()
 	for id: String in b.groups:
 		_jump_marker(id, main.deploy_group == id)
 	for s in b.ships:
-		_ship_marker(s, s == main.deploy_ship)
+		if s.visible:
+			_ship_marker(s, s == main.deploy_ship)
 
 	text(Vector2(0, 62), "AUFSTELLUNG" if main.campaign.is_empty() else str(main.campaign.title).to_upper(), 40, TEXT, bold, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	draw_rect(Rect2(size.x * 0.5 - 570, 72, 1140, 32), Color(BG, 0.7))
@@ -187,7 +196,7 @@ func _deploy() -> void:
 	var x := size.x - 500.0
 	panel(Rect2(x, 130, 470, 98 + b.captains.size() * 92))
 	text(Vector2(x + 20, 164), "Flotte", 24, TEXT, bold)
-	text(Vector2(x + 20, 190), "Zuteilung je Schiff: Linie, Alpha oder Beta", 16, DIM)
+	text(Vector2(x + 20, 190), ("Zuteilung je Schiff: Linie, Alpha oder Beta" if b.supply[0].is_empty() else "%d weitere Schiffe springen als Verstärkung nach" % b.supply[0].size()), 16, DIM)
 	var y := 208.0
 	for i in b.captains.size():
 		var c := b.captains[i]
@@ -195,10 +204,11 @@ func _deploy() -> void:
 		var r := Rect2(x + 10, y, 450, 84)
 		draw_rect(r, Color(0.12, 0.25, 0.4, 0.55) if s == main.deploy_ship else Color(1, 1, 1, 0.03))
 		text(Vector2(x + 22, y + 26), "%d  %s" % [i + 1, s.ship_name], 20, TEXT, bold)
-		text(Vector2(x + 180, y + 26), s.spec.label, 17, DIM)
+		var n := b.wing(s).size()
+		text(Vector2(x + 180, y + 26), s.spec.label + (" +%d" % n if n > 0 else ""), 17, DIM)
 		text(Vector2(x + 22, y + 48), c.data.name, 16, c.data.color)
 		text(Vector2(x + 180, y + 48), c.data["trait"], 16, DIM)
-		portrait(Rect2(x + 376, y + 4, 76, 76), c.id, c.data.color)
+		portrait(Rect2(x + 376, y + 4, 76, 76), c.face, c.data.color)
 		var bx := x + 22
 		for g: Array in [["", "Linie"], ["alpha", "Alpha"], ["beta", "Beta"]]:
 			button(Rect2(bx, y + 55, 92, 25), g[1], main.assign_group.bind(s, g[0]), s.group == g[0], 15)
@@ -244,16 +254,19 @@ func _battle() -> void:
 		for id: String in b.groups:
 			if b.groups[id].state != "da":
 				_jump_marker(id, false)
+		_ground_marks()
 		_order_lines()
 	for s in b.ships:
-		if s.alive() and s.visible:
-			_ship_marker(s, bird and (s in main.selection or (s == b.flagship and main.flag_selected)))
+		if s.alive() and s.visible and not (s.hidden and s.side == 1):
+			var h := s.lead if s.lead else s
+			_ship_marker(s, bird and s.side == 0 and (h in main.selection or (h == b.flagship and main.flag_selected)))
 	for q in b.squadrons:
 		_squad_marker(q)
 	if main.box_from != Vector2.INF:
 		var r := Rect2(main.box_from, get_local_mouse_position() - main.box_from).abs()
 		draw_rect(r, Color(0.4, 0.8, 1.0, 0.10))
 		draw_rect(r, SHIELD, false, 1.0)
+	_part_marks()
 	_fleet_panel()
 	_target_panel()
 	_own_panel()
@@ -264,6 +277,61 @@ func _battle() -> void:
 		_request()
 	_group_panel()
 	_top_line()
+	if main.walking() and b.comms.contact == 0:
+		var near := main.bridge.near_chair()
+		draw_rect(Rect2(size.x * 0.5 - 190, size.y * 0.6 - 24, 380, 34), Color(BG, 0.7))
+		text(Vector2(0, size.y * 0.6), "F: In den Kommandosessel setzen", 20 if near else 17, WARN if near else DIM, bold, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+
+
+## Gelände in der Vogelperspektive: Ränder der Zonen und was sie bewirken.
+func _ground_marks() -> void:
+	var g := main.battle.terrain
+	for z in g.zones:
+		var fog: bool = z.kind == "nebel"
+		_ground_circle(z.pos, z.r, Color(0.72, 0.6, 1.0) if fog else Color(0.85, 0.72, 0.5),
+			"Nebel: verbirgt, Schilde laden nicht" if fog else "Trümmer: bremst große Schiffe")
+	if not g.hole.is_empty():
+		_ground_circle(g.hole.pos, Terrain.HOLE_REACH, Color(1.0, 0.6, 0.3), "Sog des Schwarzen Lochs")
+
+
+func _ground_circle(pos: Vector3, r: float, c: Color, label: String) -> void:
+	var cam := main.bird
+	var pts := PackedVector2Array()
+	for i in 49:
+		var a := TAU * i / 48.0
+		var p := pos + Vector3(cos(a), 0, sin(a)) * r
+		if cam.is_position_behind(p):
+			return
+		pts.append(cam.unproject_position(p))
+	draw_polyline(pts, Color(c, 0.35), 1.5, true)
+	text(pts[12] + Vector2(-200, 20), label, 14, Color(c, 0.8), font, HORIZONTAL_ALIGNMENT_CENTER, 400)
+
+
+## Einzelne Teile des Ziels, sobald es groß genug im Bild ist. Ein Klick nimmt sie aufs Korn.
+func _part_marks() -> void:
+	var f := main.battle.flagship
+	var t := f.target
+	var cam := main.camera()
+	if t == null or not t.alive() or t.hidden or t.parts.is_empty() or cam.is_position_behind(t.position):
+		return
+	if not main.bird_view and _behind_wall(t.position):
+		return
+	var px := t.length * size.y / (cam.global_position.distance_to(t.position) * 2.0 * tan(deg_to_rad(cam.fov) * 0.5))
+	if px < 170.0:
+		return
+	var mouse := get_local_mouse_position()
+	for id: String in t.parts:
+		var part: Dictionary = t.parts[id]
+		if part.hp <= 0.0 or (part.kind == "laser" and px < 330.0):
+			continue
+		var p := cam.unproject_position(t.global_transform * (part.pos as Vector3))
+		var on := f.target_sub == id
+		var c := WARN if on else (BAD if t.weak_known and t.weak_sub == id else hull_color(part.hp / part.max))
+		var near := p.distance_to(mouse) < 13.0 and main.mouse_free()
+		draw_arc(p, 8.0, -PI * 0.5, -PI * 0.5 + TAU * float(part.hp) / float(part.max), 24, c, 3.0 if on or near else 1.6, true)
+		if near or on:
+			text(p + Vector2(14, 5), part.label, 14, c, bold)
+		buttons.append({"rect": Rect2(p - Vector2(12, 12), Vector2(24, 24)), "call": main.aim_part.bind(part.kind, id)})
 
 
 func _squad_marker(q: Squadron) -> void:
@@ -276,6 +344,8 @@ func _squad_marker(q: Squadron) -> void:
 	if not Rect2(Vector2.ZERO, size).has_point(p):
 		return
 	var c: Color = ShipDB.FACTIONS[q.home.faction].ui
+	if q in main.wings and main.bird_view:
+		draw_arc(p + Vector2(0, -28), 21.0, 0, TAU, 32, GOOD, 2.0, true)
 	for i in 3:
 		var o := p + Vector2((i - 1) * 9.0, -30.0 + absf(i - 1) * 5.0)
 		draw_colored_polygon([o + Vector2(0, -5), o + Vector2(4, 4), o + Vector2(-4, 4)], c)
@@ -316,23 +386,26 @@ func _ship_marker(s: Ship, selected: bool) -> void:
 		var sub := b.flagship.target_sub
 		if sub != "":
 			var sp := cam.unproject_position(s.global_transform * s.sub_pos(sub))
-			draw_arc(sp, 9.0, 0, TAU, 24, WARN, 2.0, true)
 			draw_line(sp - Vector2(14, 0), sp + Vector2(14, 0), WARN, 1.0)
 			draw_line(sp - Vector2(0, 14), sp + Vector2(0, 14), WARN, 1.0)
 	var label := s.ship_name
 	var top := p + Vector2(0, -r - 12)
-	text(top + Vector2(-120, -10), label, 16, c, bold, HORIZONTAL_ALIGNMENT_CENTER, 240)
+	if s.hidden:
+		label += " (verborgen)"
+	if s.lead == null or is_target or b.ships.size() < 20:
+		text(top + Vector2(-120, -10), label, 16, c, bold, HORIZONTAL_ALIGNMENT_CENTER, 240)
 	if main.mode == Main.Mode.BATTLE:
 		bar(Rect2(top + Vector2(-32, -5), Vector2(64, 3)), s.shield_ratio(), SHIELD)
 		bar(Rect2(top + Vector2(-32, 0), Vector2(64, 3)), s.hull / s.max_hull, hull_color(s.hull / s.max_hull))
-	else:
+	elif s.lead == null or b.ships.size() < 20:
 		text(top + Vector2(-120, 6), s.spec.label, 13, DIM, font, HORIZONTAL_ALIGNMENT_CENTER, 240)
 
 
 ## Auf der Brücke sieht man nur nach vorn und zur Seite hinaus, hinten ist Wand.
 func _behind_wall(pos: Vector3) -> bool:
 	var f := main.battle.flagship
-	return f.forward().angle_to(pos - f.position) > deg_to_rad(105)
+	var d := (pos - main.camera().global_position).normalized()
+	return f.forward().angle_to(d) > deg_to_rad(105) or d.dot(f.global_basis.y.normalized()) < -0.2   # Boden
 
 
 func _edge_arrow(p: Vector2, c: Color) -> void:
@@ -372,10 +445,11 @@ func _fleet_panel() -> void:
 		var gone := s.state in [Ship.St.DEAD, Ship.St.GONE]
 		var col := DIM if gone else TEXT
 		if not gone:
-			var speaks: bool = not last_speaker.is_empty() and last_speaker.face == c.id and last_speaker.talk > 0.0
-			portrait(Rect2(28, y + 4, 64, 64), c.id, c.data.color, speaks)
+			var speaks: bool = not last_speaker.is_empty() and last_speaker.face == c.face and last_speaker.talk > 0.0
+			portrait(Rect2(28, y + 4, 64, 64), c.face, c.data.color, speaks)
 		text(Vector2(102, y + 24), "%d  %s" % [i + 1, s.ship_name], 18, col, bold)
-		text(Vector2(200, y + 23), s.spec.label, 14, DIM, font, HORIZONTAL_ALIGNMENT_RIGHT, 178)
+		var n := b.wing(s).size()
+		text(Vector2(200, y + 23), s.spec.label + (" +%d" % n if n > 0 else ""), 14, DIM, font, HORIZONTAL_ALIGNMENT_RIGHT, 178)
 		var st := ""
 		match s.state:
 			Ship.St.DEAD: st = "Zerstört"
@@ -395,11 +469,11 @@ func _fleet_panel() -> void:
 			buttons.append({"rect": r, "call": main.contact.bind(i + 1)})
 		y += 78
 	if bird:
-		if not main.selection.is_empty():
+		if not main.selection.is_empty() or main.flag_selected:
 			var x := 24.0
-			for o: Array in [["Flanke", "flanke"], ["Formation", "folgen"], ["Decken", "decken"], ["Halten", "halten"], ["Rückzug", "rueckzug"]]:
-				button(Rect2(x, y, 69, 32), o[0], main.order_selection.bind(o[1]), false, 13)
-				x += 73.75
+			for o: Array in [["Flanke", "flanke"], ["Formation", "folgen"], ["Schützen", "decken"], ["Deckung", "deckung"], ["Halten", "halten"], ["Rückzug", "rueckzug"]]:
+				button(Rect2(x, y, 58, 32), o[0], main.order_selection.bind(o[1]), false, 11)
+				x += 61.2
 		return
 	var x := 24.0
 	for n: int in CREW_SHORT:
@@ -423,23 +497,52 @@ func _target_panel() -> void:
 		text(Vector2(x + 16, 56), "Kein Ziel erfasst", 18, DIM)
 		return
 	var c: Color = ShipDB.FACTIONS[t.faction].ui
-	panel(Rect2(x, 24, 340, 236), Color(c, 0.5))
+	panel(Rect2(x, 24, 340, 280), Color(c, 0.5))
 	text(Vector2(x + 16, 52), t.ship_name, 23, c, bold)
 	text(Vector2(x + 16, 74), "%s · %.1f km" % [t.spec.label, f.distance_to(t) / 100.0], 16, DIM)
 	_shield_cross(Vector2(x + 284, 72), t, 30.0)
 	bar(Rect2(x + 16, 112, 308, 6), t.shield_ratio(), SHIELD)
 	bar(Rect2(x + 16, 123, 308, 6), t.hull / t.max_hull, hull_color(t.hull / t.max_hull))
-	var y := 152.0
-	for sub in ShipDB.SUBS:
-		var on := f.target_sub == sub
-		var weak: bool = t.weak_known and t.weak_sub == sub
-		var label: String = ShipDB.SUB_LABEL[sub]
-		text(Vector2(x + 16, y), ("▸ " if on else "   ") + label, 16, WARN if on else TEXT, bold if on else font)
-		if weak:
-			text(Vector2(x + 172, y), "SCHWACH", 13, BAD, bold)
-		bar(Rect2(x + 244, y - 9, 80, 5), t.subs[sub], hull_color(t.subs[sub]))
+	if t.hidden:
+		text(Vector2(x + 16, 156), "Kontakt im Nebel verloren", 17, WARN, bold)
+		return
+	if t.parts.is_empty():
+		text(Vector2(x + 16, 156), "Kleines Schiff ohne einzelne Teile", 15, DIM)
+		return
+	var y := 137.0
+	for kind: String in ShipDB.PARTS:
+		var st := part_state(t, [kind])
+		if st[1] == 0:
+			continue
+		var on: bool = f.target_kind == kind or (f.target_sub != "" and t.parts[f.target_sub].kind == kind)
+		var r := Rect2(x + 6, y, 328, 22)
+		if on or (r.has_point(get_local_mouse_position()) and main.mouse_free()):
+			draw_rect(r, Color(0.12, 0.28, 0.44, 0.8))
+		var down: bool = st[0] == 0
+		text(Vector2(x + 16, y + 16), ShipDB.PARTS[kind].many, 15, DIM if down else (WARN if on else TEXT), bold if on else font)
+		if t.weak_known and t.parts[t.weak_sub].kind == kind and not down:
+			text(Vector2(x + 154, y + 16), "SCHWACH", 12, BAD, bold)
+		text(Vector2(x + 200, y + 16), "zerstört" if down else ("%d / %d" % [st[0], st[1]] if st[1] > 1 else ""), 14, BAD if down else DIM, font, HORIZONTAL_ALIGNMENT_RIGHT, 56)
+		bar(Rect2(x + 264, y + 9, 60, 5), st[2], hull_color(st[2]))
+		if not down:
+			buttons.append({"rect": r, "call": main.aim_part.bind(kind)})
 		y += 23
-	draw_string(font, Vector2(x + 16, y + 2), "Rumpf wird beschossen" if f.target_sub == "" else "", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, DIM)
+
+
+## Heile Teile, alle Teile und Zustand von 0 bis 1 für diese Arten.
+func part_state(s: Ship, kinds: Array) -> Array:
+	var n := 0
+	var up := 0
+	var hp := 0.0
+	var full := 0.0
+	for id: String in s.parts:
+		var p: Dictionary = s.parts[id]
+		if p.kind in kinds:
+			n += 1
+			up += int(p.hp > 0.0)
+			hp += p.hp
+			full += p.max
+	return [up, n, hp / full if full > 0.0 else 1.0]
 
 
 ## Vier Schildseiten als Kreisbögen, Bug oben.
@@ -468,10 +571,13 @@ func _own_panel() -> void:
 	bar(Rect2(x + 192, y + 69, 130, 8), f.shield_ratio(), SHIELD)
 	text(Vector2(x + 132, y + 100), "Rumpf", 14, DIM)
 	bar(Rect2(x + 192, y + 91, 130, 8), f.hull / f.max_hull, hull_color(f.hull / f.max_hull))
-	for i in ShipDB.SUBS.size():
-		var sub := ShipDB.SUBS[i]
-		text(Vector2(x + 346, y + 28 + i * 24), ShipDB.SUB_LABEL[sub], 15, TEXT if f.subs[sub] > 0.0 else BAD)
-		bar(Rect2(x + 470, y + 20 + i * 24, 54, 6), f.subs[sub], hull_color(f.subs[sub]))
+	var rows := [["Geschütze", ["kanone", "laser"]], ["Schilde", ["schild"]], ["Triebwerke", ["triebwerk"]], ["Reaktor", ["reaktor"]]]
+	for i in rows.size():
+		var st := part_state(f, rows[i][1])
+		text(Vector2(x + 346, y + 28 + i * 24), rows[i][0], 15, TEXT if st[1] == 0 or st[0] > 0 else BAD)
+		if st[1] > 1:
+			text(Vector2(x + 420, y + 28 + i * 24), "%d/%d" % [st[0], st[1]], 13, DIM, font, HORIZONTAL_ALIGNMENT_RIGHT, 46)
+		bar(Rect2(x + 474, y + 20 + i * 24, 50, 6), st[2], hull_color(st[2]))
 	var bx := x + 546
 	if a != f:
 		text(Vector2(bx, y - 8), "Fähigkeiten: %s" % a.ship_name, 15, WARN, bold)
@@ -487,9 +593,19 @@ func _ability_box(r: Rect2, s: Ship, i: int) -> void:
 	var active: bool = s.effects.has(a.id)
 	var note := ""
 	if s.hangar.has(a.id):
-		var out := main.battle.crafts_out(s, a.id)
-		note = "%d im Einsatz" % out if out > 0 else "%d bereit" % int(s.hangar[a.id].count)
-		ready = ready and (out > 0 or s.hangar[a.id].count >= 2)
+		var q := main.battle.squadron_of(s, a.id)
+		var h: Dictionary = s.hangar[a.id]
+		if q:
+			note = "kehrt zurück" if q.returning else "zurückrufen (%d)" % q.crafts.size()
+			active = not q.returning
+		elif s.working("hangar") <= 0.0:
+			note = "Hangar zerstört"
+			ready = false
+		elif h.t > 0.0:
+			note = "Reparatur %d s" % int(ceilf(h.t))
+			ready = false
+		else:
+			note = "%d bereit" % int(h.count)
 	elif active:
 		note = "aktiv, %d s" % int(ceilf(s.effects[a.id]))
 	elif not ready:
@@ -571,7 +687,7 @@ func _dialog() -> void:
 
 func _group_panel() -> void:
 	var b := main.battle
-	var y := 276.0
+	var y := 316.0
 	var x := size.x - 364.0
 	for id: String in b.groups:
 		var n := b.group_ships(id).size()
@@ -587,6 +703,17 @@ func _group_panel() -> void:
 		if g.state == "bereit":
 			buttons.append({"rect": r, "call": b.call_group.bind(id)})
 		y += 55
+	var list := b.own_squadrons()
+	for i in mini(list.size(), 8):
+		var q := list[i]
+		var on: bool = q in main.wings if main.bird_view else b.comms.contact == 10 + i
+		var r := Rect2(x, y, 340, 34)
+		panel(r, GOOD if on else Color(q.color, 0.45))
+		text(Vector2(x + 14, y + 23), "%s  %s" % ["0" if i == 0 else " ", q.call_sign], 15, q.color, bold)
+		text(Vector2(x + 146, y + 23), "%d %s" % [q.crafts.size(), "Jäger" if q.kind == "jaeger" else "Bomber"], 14)
+		text(Vector2(x + 204, y + 23), "Kehrt zurück" if q.returning else Squadron.MODE_LABEL[q.mode], 14, DIM, font, HORIZONTAL_ALIGNMENT_RIGHT, 122)
+		buttons.append({"rect": r, "call": main.contact.bind(10 + i)})
+		y += 39
 
 
 func _top_line() -> void:
@@ -594,9 +721,12 @@ func _top_line() -> void:
 	var own := b.enemies_of(1).size()
 	var foe := b.enemies_of(0).size()
 	var c := size.x * 0.5
-	draw_rect(Rect2(c - 200, 14, 400, 44), Color(BG, 0.6))
-	text(Vector2(c - 330, 44), "%s  %d" % [ShipDB.FACTIONS[b.factions[0]].short, own], 22, ShipDB.FACTIONS[b.factions[0]].ui, bold, HORIZONTAL_ALIGNMENT_RIGHT, 260)
-	text(Vector2(c + 70, 44), "%d  %s" % [foe, ShipDB.FACTIONS[b.factions[1]].short], 22, ShipDB.FACTIONS[b.factions[1]].ui, bold)
+	var more: Array[String] = []
+	for k in 2:
+		more.append(" (+%d)" % b.supply[k].size() if not b.supply[k].is_empty() else "")
+	draw_rect(Rect2(c - 260, 14, 520, 44), Color(BG, 0.6))
+	text(Vector2(c - 330, 44), "%s  %d%s" % [ShipDB.FACTIONS[b.factions[0]].short, own, more[0]], 22, ShipDB.FACTIONS[b.factions[0]].ui, bold, HORIZONTAL_ALIGNMENT_RIGHT, 260)
+	text(Vector2(c + 70, 44), "%d%s  %s" % [foe, more[1], ShipDB.FACTIONS[b.factions[1]].short], 22, ShipDB.FACTIONS[b.factions[1]].ui, bold)
 	text(Vector2(c - 60, 42), "%d:%02d" % [int(b.time) / 60, int(b.time) % 60], 18, DIM, font, HORIZONTAL_ALIGNMENT_CENTER, 120)
 	if main.paused:
 		text(Vector2(0, 104), "PAUSE", 40, WARN, bold, HORIZONTAL_ALIGNMENT_CENTER, size.x)
@@ -616,9 +746,9 @@ func _top_line() -> void:
 			button(Rect2(m + Vector2(0, 454), Vector2(420, 50)), "Hauptmenü", main.quit)
 	elif not main.show_help and b.time < 30.0:
 		if main.bird_view:
-			_hints(["Linksklick: wählen oder Ziel erfassen", "Rechtsklick: bewegen oder angreifen", "V: zurück auf die Brücke"])
+			_hints(["Linksklick: wählen oder Ziel erfassen", "Rechtsklick: bewegen oder angreifen", "Rechts ziehen: Blickrichtung vorgeben", "V: zurück auf die Brücke"])
 		else:
-			_hints(["1 bis 9: jemanden rufen", "Rechte Maustaste halten: umsehen", "V: Vogelperspektive, H: Tasten"])
+			_hints(["1 bis 9: jemanden rufen", "Rechte Maustaste halten: umsehen", "F: aufstehen und hinsetzen", "V: Vogelperspektive, H: Tasten"])
 
 
 func _hints(lines: Array) -> void:
@@ -640,24 +770,35 @@ func _end() -> void:
 	text(Vector2(0, 196), "%s  Dauer %d:%02d" % [main.end_reason, int(b.time) / 60, int(b.time) % 60], 22, DIM, font, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	var x := size.x * 0.5 - 520
 	var y := 262.0
-	panel(Rect2(x, y - 34, 1040, 64 + 40 * 6))
+	panel(Rect2(x, y - 34, 1040, 64 + 40 * 7))
 	for h: Array in [["Schiff", 20], ["Kapitän", 240], ["Zustand", 480], ["Abschüsse", 680], ["Schaden", 800], ["Haltung", 910]]:
 		text(Vector2(x + h[1], y), h[0], 16, DIM)
+	var others := 0
+	var saved := 0
+	var shown := 0
 	for s in b.ships:
 		if s.side != 0:
 			continue
+		if s.info.get("captain", "") == "" and shown > 0 or shown >= 7:
+			others += 1
+			saved += int(s.state != Ship.St.DEAD)
+			continue
+		shown += 1
 		y += 40
 		var st := "Rumpf %d %%" % int(100.0 * s.hull / s.max_hull)
 		if s.state == Ship.St.DEAD: st = "Zerstört"
 		elif s.state == Ship.St.GONE: st = "Entkommen, %d %%" % int(100.0 * s.hull / s.max_hull)
 		elif s.state == Ship.St.RESERVE: st = "Nicht eingesetzt"
 		text(Vector2(x + 20, y), s.ship_name, 20, TEXT, bold)
-		text(Vector2(x + 240, y), s.captain.data.name if s.captain else "Du", 18, s.captain.data.color if s.captain else TEXT)
+		text(Vector2(x + 240, y), s.captain.data.name if s.captain else ("Du" if s == b.flagship else ""), 18, s.captain.data.color if s.captain else TEXT)
 		text(Vector2(x + 480, y), st, 18, BAD if s.state == Ship.St.DEAD else TEXT)
 		text(Vector2(x + 680, y), str(s.kills), 18)
 		text(Vector2(x + 800, y), str(int(s.damage_dealt)), 18)
 		if s.captain and s.state != Ship.St.DEAD:
 			text(Vector2(x + 910, y), "loyal" if s.captain.trust > 0.7 else ("verlässlich" if s.captain.trust > 0.3 else "verstimmt"), 18)
+	if others > 0:
+		y += 40
+		text(Vector2(x + 20, y), "Begleitschiffe: %d von %d überstanden" % [saved, others], 18, DIM)
 	if not main.campaign.is_empty():
 		button(Rect2(size.x * 0.5 - 330, y + 70, 660, 60), "Zurück auf die Brücke (Eingabe)", main.quit, false, 24)
 		return
@@ -668,7 +809,7 @@ func _end() -> void:
 
 func _help() -> void:
 	var w := 1180.0
-	var h := 560.0
+	var h := 640.0
 	var o := (size - Vector2(w, h)) * 0.5
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0.01, 0.03, 0.55))
 	draw_rect(Rect2(o, Vector2(w, h)), Color(0.015, 0.035, 0.07, 0.97))
@@ -686,8 +827,8 @@ func _help() -> void:
 				y += 32
 	var x := o.x + 580
 	y = o.y + 104
-	for part: Array in [["Auf der Brücke", [["1 bis 5", "Kapitän rufen"], ["6 bis 9", "Steuer, Waffen, Sensorik, alle Schiffe"], ["1 bis 9", "im Gespräch: Antwort wählen"], ["Rechts halten", "umsehen"]]],
-			["In der Vogelperspektive", [["1 bis 5", "Schiff wählen, mit Umschalt mehrere"], ["Linksklick", "wählen, ziehen für mehrere, Feind als Ziel"], ["Rechtsklick", "bewegen oder angreifen"], ["WASD, Mausrad", "verschieben und zoomen"]]]]:
+	for part: Array in [["Auf der Brücke", [["1 bis 5", "Kapitän rufen"], ["6 bis 9", "Steuer, Waffen, Sensorik, alle Schiffe"], ["1 bis 9", "im Gespräch: Antwort wählen"], ["Rechts halten", "umsehen"], ["F, dann WASD", "aufstehen und herumgehen"]]],
+			["In der Vogelperspektive", [["1 bis 5", "Schiff wählen, mit Umschalt mehrere"], ["Linksklick", "wählen, ziehen für mehrere, Feind als Ziel"], ["Rechtsklick", "bewegen oder angreifen, ziehen gibt die Richtung vor"], ["Teil am Ziel", "anklicken: Geschütz, Generator, Triebwerk"], ["WASD, Mausrad", "verschieben und zoomen"]]]]:
 		text(Vector2(x, y), part[0], 21, SHIELD, bold)
 		y += 34
 		for k: Array in part[1]:

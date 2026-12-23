@@ -28,6 +28,7 @@ Du gewinnst mit 60 Prozent aller Systeme.
 | --- | --- |
 | H | alle Tasten anzeigen, auch in der Schlacht |
 | V | Galaxiekarte oder Brücke |
+| Q | in den Kommandosessel setzen oder aufstehen |
 | Leertaste, 1 bis 5 | Pause, Geschwindigkeit |
 | F, P, G, K, R, L | Forschung, Schiffbau, Flotten, Diplomatie, Reich, Logbuch |
 | Rechtsklick | gewählte Flotte schicken, mit Umschalt Ziele anhängen |
@@ -45,12 +46,21 @@ Spielstände und Einstellungen liegen in `%APPDATA%\Godot\app_userdata\Projekt R
 | Q, E, R | Spezialfähigkeiten |
 | J, N | Vorschlag annehmen oder ablehnen |
 | G | Eingriffsgruppe rufen |
+| 0 | eigene Jägerstaffel rufen oder wählen |
+| F | vom Kommandosessel aufstehen, herumgehen (WASD), wieder hinsetzen |
 | V | Brücke oder Vogelperspektive |
 | Leertaste | Pause, Befehle bleiben möglich |
 | H, Esc | Hilfe, Menü |
 
 Auf der Brücke sitzt du im Kommandosessel und führst über Gespräche. In der Vogelperspektive wählst du Schiffe mit
-Linksklick und schickst sie mit Rechtsklick los.
+Linksklick und schickst sie mit Rechtsklick los. Rechts gedrückt ziehen gibt vor, wohin der Bug am Ende zeigt.
+
+- Gelände: Asteroiden und Wracks stoppen Schüsse und bieten Deckung, Trümmer bremsen große Schiffe, Nebel verbirgt
+  Schiffe und verhindert das Laden der Schilde, ein Schwarzes Loch zieht alles an.
+- Panzerung ist vorn am stärksten und am Heck am schwächsten.
+- Ab dem Torpedoschiff aufwärts sind Türme, Schildgeneratoren, Triebwerke, Hangar und Reaktor einzeln zerstörbar.
+- Gestartete Staffeln sind eigene Einheiten. Dieselbe Fähigkeit ruft sie zur Reparatur in den Hangar zurück.
+- Bis zu 50 Schiffe je Seite, davon 16 gleichzeitig im Feld, der Rest springt nach.
 
 ## Entwicklung
 
@@ -66,7 +76,7 @@ Godot 4.8, reines GDScript. Projektordner in Godot öffnen und F5 drücken.
 
 Automatische Prüfungen, jeweils nach `godot --headless --`:
 
-- `--autotest=10=1`: zehn Schlachten auf Stufe „Mittel“
+- `--autotest=10=1`: zehn Schlachten auf Stufe „Mittel“, mit `=50` am Ende 50 Schiffe je Seite
 - `--galaxytest=5=10`: fünf Galaxien je zehn Jahre
 - `--hubtest`: jede Taste, alle Fenster, Speichern und zwei Schlachten der Kampagne
 

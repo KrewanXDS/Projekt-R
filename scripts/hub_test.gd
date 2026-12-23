@@ -27,6 +27,13 @@ static func run(app: App, dir: String, only: String) -> void:
 	h.bridge.pitch = -0.10
 	h.bridge.yaw = 0.0
 	await _shot(h, "3_bruecke_planet", 0.4)
+	h.toggle_seat()
+	for i in 40:
+		h.bridge.step(0.034)
+	_expect(h.bridge.seated and h.bridge.cam.position.distance_to(Vector3(0, 1.86, 4.62)) < 0.05, "Hinsetzen auf der Brücke")
+	await _shot(h, "20_sessel", 0.4)
+	h.toggle_seat()
+	_expect(not h.bridge.seated and h.bridge._free(h.bridge.walker), "Aufstehen neben dem Sessel")
 	h.toggle_view()
 	h.zoom = 2.3
 	h.focus = Vector2.ZERO
@@ -141,6 +148,7 @@ static func _battle(app: App, foe: String) -> void:
 	h.battle_lead()
 	var m := app.battle
 	_expect(m != null and m.battle.ships.size() == own.ships.size() + target.ships.size(), "Schlacht übernimmt beide Flotten")
+	_expect(m.battle.captains.size() == mini(5, own.ships.size() - 1), "Kapitäne führen die Verbände")
 	m.set_process(false)
 	await _wait(app)
 	_picture(app, "11_aufstellung_" + foe)
