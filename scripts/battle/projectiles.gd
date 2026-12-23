@@ -18,6 +18,7 @@ class Bolt:
 	var hits: bool
 	var color: Color
 	var size: float
+	var wall := false      # endet an einem Hindernis
 
 var battle: Battle
 var bolts: Array[Bolt] = []
@@ -73,6 +74,10 @@ func launch(by: Ship, from: Vector3, t: Ship, sub: String, kind: String) -> void
 	goal += t.forward() * t.speed * time
 	b.vel = (goal - from).normalized() * b.speed
 	b.life = time * 1.5 + 0.6
+	# In Trümmerfeldern geht viel daneben, Hindernisse fangen den Schuss ab.
+	if b.hits and t.in_field and kind not in ["jaeger", "bombe"] and randf() < 0.35:
+		b.hits = false
+		b.aim.y += t.radii.y * 2.0
 	if kind == "bombe":
 		b.life = 5.0
 		b.color = Color(1.0, 0.8, 0.45)
@@ -80,6 +85,11 @@ func launch(by: Ship, from: Vector3, t: Ship, sub: String, kind: String) -> void
 		b.vel = (by.forward() * 0.6 + b.vel.normalized()).normalized() * b.speed
 		b.life = 16.0
 		b.color = Color(1.0, 0.8, 0.45)
+	var wall := battle.terrain.block_dist(from, goal) if kind not in ["torpedo", "bombe"] else INF
+	if wall < INF:
+		b.hits = false
+		b.life = wall / b.speed
+		b.wall = true
 	bolts.append(b)
 	battle.fx.muzzle(from, b.color, b.size)
 	battle.sound.shot(kind, from, by.is_flagship)
@@ -123,6 +133,8 @@ func step(dt: float) -> void:
 				battle.fx.explosion(b.pos, 38.0)
 			elif b.kind == "bombe":
 				battle.fx.explosion(b.pos, 24.0)
+		if b.wall and b.life <= 0.0:
+			battle.fx.hull_hit(b.pos, b.dmg)
 		if hit or b.life <= 0.0:
 			bolts[i] = bolts[bolts.size() - 1]
 			bolts.pop_back()

@@ -1,15 +1,18 @@
 class_name AutoTest
 ## Entwicklungshilfen. Aufruf nach "--":
 ##   --autotest=10=1   spielt zehn Schlachten auf Stufe 1 (0 bis 2) ohne Bild und meldet die Ergebnisse
+##   --autotest=2=1=50 dasselbe mit 50 Schiffen je Seite
 ##   --shots=/ordner   nimmt feste Bilder auf
 
 
-static func simulate(main: Node, runs: int, difficulty: int) -> void:
+static func simulate(main: Node, runs: int, difficulty: int, size := 0) -> void:
 	var wins := 0
 	for i in runs:
 		seed(1000 + i)
 		var b := Battle.new()
 		b.difficulty = difficulty
+		b.fleet_size = size
+		b.terrain_kind = Terrain.LABEL.keys()[i % 5]
 		main.add_child(b)
 		b.create_fleets()
 		var res := {"done": false, "won": false}
@@ -17,22 +20,44 @@ static func simulate(main: Node, runs: int, difficulty: int) -> void:
 			res.done = true
 			res.won = v)
 		var stats := {"funk": 0, "bitten": 0}
-		b.radio.connect(func(_a: String, _t: String, _c: Color) -> void: stats.funk += 1)
-		b.ships[3].group = "alpha"
+		b.radio.connect(func(who: String, text: String, _c: Color) -> void:
+			stats.funk += 1
+			if OS.has_environment("FUNK"):
+				print("%4d %s: %s" % [b.time, who, text]))
+		for s: Ship in [b.captains[2].ship] + b.wing(b.captains[2].ship):
+			s.group = "alpha"
+		var total := 0
+		var steps := 0
+		var next_plan := 0.0
 		b.autopilot = true
 		b.start()
 		while not res.done and b.time < 1500.0:
+			var t0 := Time.get_ticks_usec()
 			b.step(0.034)
-			if not b.requests.is_empty() and b.requests[0].t < 17.0:
+			total += Time.get_ticks_usec() - t0
+			steps += 1
+			if not b.requests.is_empty() and b.requests[0].t < 12.0:
 				stats.bitten += 1
 				b.answer(true)
+			# Ein Spieler fragt ab und zu nach einem Plan und gibt ihn frei.
+			if b.engaged and b.time > next_plan and b.flagship.alive():
+				next_plan = b.time + 35.0
+				b.comms.open(8)
+				b.comms.choose(0)
+				b.comms.choose(0)
+				b.comms.close()
 			if b.time > 60.0 and b.groups.alpha.state == "bereit":
 				b.call_group("alpha")
 		wins += int(res.won)
+		if not res.done:
+			for s in b.ships:
+				if s.alive():
+					print("   ", s.ship_name, " ", s.side, " ", s.position.round(), " ", s.order.type, " v", s.speed, " ziel ", s.target.ship_name if s.target else "-", " frei ", s.clear_shot, " versteckt ", s.hidden)
 		var own := b.enemies_of(1).size()
-		print("Schlacht %d: %s nach %d s, eigene Schiffe %d, Feinde %d, Flaggschiff %d %%, Funk %d, Bitten %d" % [
+		print("Schlacht %d: %s nach %d s, eigene Schiffe %d, Feinde %d, Flaggschiff %d %%, Funk %d, Bitten %d, %s, %.2f ms" % [
 			i + 1, ("Sieg" if res.won else "Niederlage") if res.done else "KEIN ENDE", int(b.time), own, b.enemies_of(0).size(),
-			int(100.0 * b.flagship.hull / b.flagship.max_hull), stats.funk, stats.bitten])
+			int(100.0 * b.flagship.hull / b.flagship.max_hull), stats.funk, stats.bitten,
+			b.terrain.kind, total / 1000.0 / steps])
 		b.free()
 	print("Siege: %d von %d" % [wins, runs])
 	main.get_tree().quit()
@@ -43,6 +68,8 @@ static func shots(m: Main, dir: String) -> void:
 	m.quality = 2
 	m.space.apply_quality(2)
 	m.set_process(false)
+	m.ground = 2
+	m._new_battle()
 	await _shot(m, dir + "/1_menue.png", 0.1)
 	m.start_deploy()
 	await _shot(m, dir + "/2_aufstellung.png", 0.05)
@@ -75,6 +102,23 @@ static func shots(m: Main, dir: String) -> void:
 	m.set_bird(true)
 	_run(m, 7.0)
 	await _shot(m, dir + "/5_vogel.png", 0.3)
+	# Teile des Ziels aus der Nähe
+	m.bird.zoom = 520.0
+	m.bird.focus = b.flagship.target.position
+	m.bird.snap()
+	m.aim_part("schild")
+	await _shot(m, dir + "/5b_teile.png", 0.1)
+	m.set_bird(false)
+	m.toggle_seat()
+	m.bridge.walker = Vector3(2.6, 0.44, 5.6)
+	m.bridge.yaw = 0.5
+	for i in 40:
+		m.bridge.step(0.034)
+	await _shot(m, dir + "/5c_stehen.png", 0.1)
+	m.toggle_seat()
+	for i in 40:
+		m.bridge.step(0.034)
+	m.set_bird(true)
 	m.mode = Main.Mode.END
 	m.hud.visible = false
 	for i in 5:
@@ -99,6 +143,21 @@ static func shots(m: Main, dir: String) -> void:
 	await _shot(m, dir + "/10_ende.png", 0.0)
 	m.start_deploy()
 	await _shot(m, dir + "/11_neustart.png", 0.0)
+	for i in 4:
+		m.ground = [1, 3, 4, 5][i]
+		m.fleet = 2 if i == 3 else 0
+		m._new_battle()
+		m.start_deploy()
+		if i == 3:
+			await _shot(m, dir + "/12_gross_aufstellung.png", 0.0)
+		m.start_battle()
+		m.battle.autopilot = true
+		_run(m, 45.0)
+		m.set_bird(true)
+		m.bird.zoom = 3600.0
+		m.bird.focus = m.battle.flagship.position * 0.5
+		m.bird.snap()
+		await _shot(m, dir + "/12_gelaende%d.png" % i, 0.1)
 	m.get_tree().quit()
 
 
@@ -118,7 +177,7 @@ static func _press_all(m: Main) -> void:
 				e.pressed = true
 				m._unhandled_input(e)
 				m._process(0.02)
-		for n in range(1, 10):           # jedes Gespräch mit jeder Antwort
+		for n in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]:           # jedes Gespräch mit jeder Antwort
 			for k in 9:
 				if b_over(m):
 					break

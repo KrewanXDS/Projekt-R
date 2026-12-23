@@ -12,6 +12,8 @@ var yaw := 0.0
 var pitch := -0.03
 var walker := Vector3(0, 0, 3.4)
 var seated := true              # im Kommandosessel, sonst frei begehbar
+var _glide := 0.0                # Übergang beim Hinsetzen und Aufstehen
+var _from := Vector3.ZERO
 var speaker_holo: MeshInstance3D   # Gesprächspartner über dem Holotisch
 var _speaker := ""
 var shake := 0.0
@@ -21,6 +23,7 @@ var room_lights: Array[OmniLight3D] = []
 var strips: StandardMaterial3D
 var holo_root: Node3D
 var holo := {}
+var ground: Array[Array] = []     # Gelände: [Netz, Ort, Radius]
 var mats := {}
 
 
@@ -342,6 +345,12 @@ func _holotable() -> void:
 	disc.material_override = dm
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holo_root.add_child(disc)
+	for o in battle.terrain.rocks:
+		_holo_ball(o.pos, o.r, Color(0.62, 0.5, 0.36), 0.16)
+	for z in battle.terrain.zones:
+		_holo_ball(z.pos, z.r, Color(0.55, 0.45, 0.9) if z.kind == "nebel" else Color(0.6, 0.5, 0.35), 0.05)
+	if not battle.terrain.hole.is_empty():
+		_holo_ball(battle.terrain.hole.pos, battle.terrain.hole.r, Color(1.0, 0.5, 0.2), 0.5)
 	for s in battle.ships:
 		var m := MeshInstance3D.new()
 		m.mesh = ShipBuilder.get_model(s.cls, s.faction).mesh
@@ -355,6 +364,23 @@ func _holotable() -> void:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holo_root.add_child(m)
 		holo[s] = m
+
+
+## Gelände auf dem Holotisch
+func _holo_ball(pos: Vector3, r: float, c: Color, strength: float) -> void:
+	var m := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	m.mesh = sm
+	var hm := ShaderMaterial.new()
+	hm.shader = preload("res://shaders/holo.gdshader")
+	hm.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
+	hm.set_shader_parameter("strength", strength)
+	m.material_override = hm
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holo_root.add_child(m)
+	ground.append([m, pos, r])
 
 
 ## Zeigt den Sprecher als Hologramm über dem Tisch. id "" blendet aus.
@@ -417,6 +443,28 @@ func look(rel: Vector2) -> void:
 		pitch = clampf(pitch, -0.7, 0.8)
 
 
+## Setzt sich von jeder Stelle der Brücke aus in den Kommandosessel.
+func sit() -> void:
+	if not seated:
+		_from = cam.position
+		_glide = 1.0
+		seated = true
+		yaw = clampf(wrapf(yaw, -PI, PI), -2.1, 2.1)
+
+
+## Steht auf, man landet neben dem Sessel.
+func stand() -> void:
+	if seated:
+		_from = cam.position
+		_glide = 1.0
+		seated = false
+		walker = Vector3(1.15, 0.44, 4.3)
+
+
+func near_chair() -> bool:
+	return Vector2(walker.x, walker.z - 4.9).length() < 2.2
+
+
 func walk(dt: float) -> void:
 	var v := Vector2.ZERO
 	if Input.is_physical_key_pressed(KEY_W): v.y -= 1.0
@@ -445,6 +493,12 @@ func _free(p: Vector3) -> bool:
 
 
 func _place() -> void:
+	_place_cam()
+	if _glide > 0.0:
+		cam.position = cam.position.lerp(_from, smoothstep(0.0, 1.0, _glide))
+
+
+func _place_cam() -> void:
 	if seated:
 		var q := shake * shake * 0.10
 		cam.position = Vector3(randf_range(-q, q), 1.86 + randf_range(-q, q), 4.62)
@@ -459,6 +513,7 @@ func _place() -> void:
 
 func step(dt: float) -> void:
 	shake = maxf(0.0, shake - dt * 1.3)
+	_glide = maxf(0.0, _glide - dt * 1.8)
 	_place()
 	var danger := ship.hull < ship.max_hull * 0.45 or ship.shield_down.has(true)
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.005)
@@ -467,6 +522,11 @@ func step(dt: float) -> void:
 	for s in screens:
 		s.set_shader_parameter("alert", 1.0 if ship.hull < ship.max_hull * 0.35 else 0.0)
 	var inv := ship.global_transform.affine_inverse()
+	for g in ground:
+		var p: Vector3 = inv * (g[1] as Vector3) / 4200.0 * HOLO_R
+		var k: float = g[2] / 4200.0 * HOLO_R
+		g[0].visible = Vector2(p.x, p.z).length() < HOLO_R - k
+		g[0].transform = Transform3D(Basis().scaled(Vector3(k, k * 0.6, k)), Vector3(p.x, 0.30, p.z))
 	for s: Ship in holo:
 		var m: MeshInstance3D = holo[s]
 		var p := inv * s.position / 4200.0 * HOLO_R

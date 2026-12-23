@@ -10,6 +10,8 @@ const LIST := [
 		["faehigkeit_2", [KEY_E], "", ""],
 		["faehigkeit_3", [KEY_R], "", ""],
 		["eingriff", [KEY_G], "G", "Eingriffsgruppe rufen"],
+		["staffel", [KEY_0, KEY_KP_0], "0", "Nächste eigene Jägerstaffel rufen oder wählen"],
+		["sitz", [KEY_F], "F", "Vom Kommandosessel aufstehen / hinsetzen"],
 		["ja", [KEY_J, KEY_ENTER, KEY_KP_ENTER], "J", "Ja, einverstanden"],
 		["nein", [KEY_N, KEY_BACKSPACE], "N", "Nein"],
 		["hilfe", [KEY_H], "H", "Diese Übersicht"],

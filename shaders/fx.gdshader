@@ -29,7 +29,7 @@ void vertex() {
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float r = length(p);
-	float age = data.x;
+	float age = clamp(data.x, 0.0, 1.0);
 	float a = 0.0;
 	vec3 col = COLOR.rgb;
 	if (data.y < 0.5) {            // Funkenblitz

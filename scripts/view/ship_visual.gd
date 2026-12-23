@@ -8,13 +8,15 @@ var ship: Ship
 var mounts: Array[Dictionary] = []
 var radii := Vector3.ONE
 var half_size := Vector3.ONE
-var sub_points := {}
+var part_spots: Array[Dictionary] = []   # {kind, pos, dir, node, mounts}
+var _nozzles: Array[Array] = []
 var hull_mat: ShaderMaterial
 var shield_mat: ShaderMaterial
 var engine_mat: ShaderMaterial
 var hits: Array[Vector4] = []
 var hit_i := 0
 var burn_t := 0.0
+var wreck_t := 1.0
 
 
 func setup(s: Ship) -> void:
@@ -24,12 +26,6 @@ func setup(s: Ship) -> void:
 	var L := s.length
 	half_size = model.half
 	radii = Vector3(half_size.x * 1.45, half_size.y * 1.5, half_size.z * 1.16)
-	sub_points = {
-		"waffen": Vector3(0, half_size.y * 0.45, -0.14 * L),
-		"schilde": Vector3(0, half_size.y * 0.6, 0.30 * L),
-		"antrieb": Vector3(0, 0, 0.44 * L),
-		"reaktor": Vector3(0, 0, 0.12 * L),
-	}
 	if grime == null:
 		grime = _make_grime()
 	hull_mat = ShaderMaterial.new()
@@ -46,6 +42,8 @@ func setup(s: Ship) -> void:
 	_add_engines(model.engines, f)
 	_add_shield(f)
 	_add_mounts(model.secs)
+	if L >= ShipDB.PARTS_FROM:
+		_add_parts(model)
 
 
 static func _make_grime() -> Texture2D:
@@ -95,6 +93,7 @@ func _add_engines(list: Array, f: Dictionary) -> void:
 		flame.position = e[0] + Vector3(0, 0, r * 4.2)
 		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(flame)
+		_nozzles.append([disc, flame])
 
 
 func _add_shield(f: Dictionary) -> void:
@@ -149,6 +148,80 @@ func _row(secs: Array, kind: String, count: int, xf: float, arc: float) -> void:
 			node.rotation.y = -s * PI * 0.5
 			add_child(node)
 			mounts.append({"kind": kind, "pos": pos + Vector3(0, size * 0.7, 0), "dir": dir, "arc": arc, "cd": 0.0, "node": node, "aim": null})
+			part_spots.append({"kind": kind, "pos": pos + Vector3(0, size * 0.5, 0), "dir": Vector3(s, 0, 0), "node": node, "mounts": [mounts.size() - 1]})
+
+
+func _add_parts(model: Dictionary) -> void:
+	var L := ship.length
+	var secs: Array = model.secs
+	# Schildgeneratoren sitzen als Kuppeln auf dem Rücken
+	var n := 1 if L < 340.0 else (2 if L < 600.0 else 3)
+	for i in n:
+		var z := [0.02, 0.24, -0.16][i] as float if n == 3 else 0.2
+		var p := ShipBuilder.profile(secs, z)
+		var x := 0.0 if n == 1 or (n == 3 and i == 2) else (-1.0 if i % 2 == 0 else 1.0)
+		var size := clampf(L * 0.024, 7.0, 15.0)
+		var pos := Vector3(x * p.x * 0.66, p.y + 0.004, z) * L
+		if x == 0.0:
+			pos.y = half_size.y * 0.62
+		var node := _dome(size)
+		node.position = pos
+		add_child(node)
+		part_spots.append({"kind": "schild", "pos": pos + Vector3(0, size * 0.4, 0), "dir": Vector3(x, 0, 0), "node": node})
+	for i in _nozzles.size():
+		part_spots.append({"kind": "triebwerk", "pos": model.engines[i][0], "dir": Vector3(0, 0, 1), "nozzle": i, "node": null})
+	part_spots.append({"kind": "reaktor", "pos": Vector3(0, -half_size.y * 0.4, 0.12 * L), "dir": Vector3.ZERO})
+	if ship.spec.torpedo > 0:
+		part_spots.append({"kind": "torpedo", "pos": Vector3(0, -0.01, -0.38) * L, "dir": Vector3(0, 0, -1)})
+	for id: String in ship.spec.abilities:
+		if ShipDB.SQUADRONS.has(id):
+			part_spots.append({"kind": "hangar", "pos": Vector3(0, 0.02, -0.20) * L, "dir": Vector3.ZERO})
+			break
+
+
+func _dome(size: float) -> Node3D:
+	var root := Node3D.new()
+	var foot := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = size * 1.05
+	cm.bottom_radius = size * 1.25
+	cm.height = size * 0.5
+	cm.radial_segments = 40
+	foot.mesh = cm
+	foot.material_override = hull_mat
+	root.add_child(foot)
+	var ball := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = size * 0.92
+	sm.height = size * 1.84
+	sm.radial_segments = 40
+	sm.rings = 20
+	ball.mesh = sm
+	ball.position.y = size * 0.3
+	var m := StandardMaterial3D.new()
+	var c: Color = ShipDB.FACTIONS[ship.faction].ui
+	m.albedo_color = c.darkened(0.6)
+	m.metallic = 0.7
+	m.roughness = 0.22
+	m.emission_enabled = true
+	m.emission = c
+	m.emission_energy_multiplier = 0.55
+	ball.material_override = m
+	ball.name = "Kuppel"
+	root.add_child(ball)
+	return root
+
+
+## Zerstörte Teile verschwinden oder erlöschen, reparierte kommen zurück.
+func part_switch(p: Dictionary, on: bool) -> void:
+	if p.kind == "triebwerk":
+		var k := int((p.id as String).trim_prefix("triebwerk")) - 1
+		_nozzles[k][0].visible = on
+		_nozzles[k][1].visible = on
+	elif p.kind == "schild":
+		(p.node as Node3D).get_node("Kuppel").visible = on
+	elif p.node:
+		(p.node as Node3D).visible = on
 
 
 func _turret(kind: String, s: float) -> Node3D:
@@ -216,7 +289,7 @@ func step(dt: float) -> void:
 	if ship.state == Ship.St.DEAD:
 		return
 	var p := 0.35 + 0.65 * clampf(ship.speed / float(ship.spec.speed), 0.0, 1.5)
-	if ship.subs.antrieb <= 0.0:
+	if ship.working("triebwerk") <= 0.0:
 		p = 0.12 + 0.1 * randf()
 	engine_mat.set_shader_parameter("power", p)
 	if ship.effects.has("turbo"):
@@ -229,6 +302,12 @@ func step(dt: float) -> void:
 			burn_t = randf_range(0.25, 1.1) * (0.5 + h)
 			var q := Vector3(randf_range(-0.6, 0.6), randf_range(-0.2, 0.6), randf_range(-0.7, 0.8)) * half_size
 			ship.battle.fx.explosion(ship.global_transform * q, ship.length * randf_range(0.03, 0.08), false)
+	wreck_t -= dt
+	if wreck_t <= 0.0 and not ship.parts.is_empty():
+		wreck_t = randf_range(0.5, 1.0)
+		var down := ship.parts.values().filter(func(x: Dictionary) -> bool: return x.hp <= 0.0)
+		if not down.is_empty():
+			ship.battle.fx.hull_hit(ship.global_transform * (down[randi() % down.size()].pos as Vector3), 40.0)
 	for m in mounts:
 		var node: Node3D = m.node
 		if node == null or m.aim == null or not (m.aim as Ship).alive():
