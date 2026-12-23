@@ -67,7 +67,6 @@ static func simulate(main: Node, runs: int, difficulty: int, size := 0, side := 
 
 static func shots(m: Main, dir: String) -> void:
 	seed(4)
-	m.quality = 2
 	m.space.apply_quality(2)
 	m.set_process(false)
 	m.ground = 2
@@ -244,7 +243,6 @@ static func _frame(m: Main, path: String) -> void:
 
 ## Alle Schiffstypen beider Fraktionen und alle Gesichter, Aufruf mit --shots=/ordner=galerie
 static func gallery(m: Main, dir: String) -> void:
-	m.quality = 2
 	m.space.apply_quality(2)
 	m.set_process(false)
 	m.ground = 1

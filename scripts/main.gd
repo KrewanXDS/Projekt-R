@@ -22,7 +22,6 @@ var space: Space
 var bridge: Bridge
 var bird: BirdCamera
 var hud: Hud
-var quality := 2
 var difficulty := 1
 var own_side := 0                     # freie Schlacht: 0 Republik, 1 Konföderation
 var fleet := 0                        # Index in ShipDB.FLEET_SIZE
@@ -62,7 +61,7 @@ func _ready() -> void:
 	hud.main = self
 	layer.add_child(hud)
 	_load_settings()
-	space.apply_quality(quality)
+	space.apply_quality(Settings.value("grafik/stufe"))
 	if not campaign.is_empty():
 		space.set_planet(campaign.planet, campaign.seed)
 	_new_battle()
@@ -87,13 +86,11 @@ func make_hud() -> Hud:
 
 
 func _load_settings() -> void:
-	quality = Settings.value("grafik/stufe")
 	difficulty = Settings.value("spiel/gegner")
 	Settings.apply()
 
 
 func _save_settings() -> void:
-	Settings.put("grafik/stufe", quality)
 	Settings.put("spiel/gegner", difficulty)
 
 
@@ -147,8 +144,7 @@ func start_battle() -> void:
 	mode = Mode.BATTLE
 	battle.start()
 	_build_bridge(true)
-	if battle.sound.hum:
-		battle.sound.hum.play()
+	battle.sound.start_hum()
 	bird.zoom = 3600.0
 	bird.tilt = deg_to_rad(58)
 	bird.focus = battle.flagship.position + Vector3(0, 0, -900)
@@ -254,12 +250,6 @@ func _result() -> Dictionary:
 	return {"won": victory, "hulls": hulls, "crew": crew}
 
 
-func cycle_quality() -> void:
-	quality = (quality + 1) % 3
-	space.apply_quality(quality)
-	_save_settings()
-
-
 func cycle_difficulty() -> void:
 	difficulty = (difficulty + 1) % ShipDB.DIFFICULTY.size()
 	_save_settings()
@@ -286,12 +276,8 @@ func cycle_speed() -> void:
 	speed = SPEEDS[(SPEEDS.find(speed) + 1) % SPEEDS.size()]
 
 
-func toggle_sound() -> void:
-	Settings.toggle_mute()
-
-
-func toggle_fullscreen() -> void:
-	Settings.toggle_fullscreen()
+func open_options() -> void:
+	OptionsWindow.open(hud.get_parent())
 
 
 func toggle_help() -> void:
