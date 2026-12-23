@@ -66,7 +66,7 @@ const PLAYER_FLEET := [
 	{"name": "Aurora", "class": "kreuzer", "captain": "okafor", "pos": Vector3(750, 0, 2450)},
 	{"name": "Falke", "class": "fregatte", "captain": "varga", "pos": Vector3(-1350, 0, 2150)},
 	{"name": "Irrlicht", "class": "fregatte", "captain": "lindqvist", "pos": Vector3(1350, 0, 2150)},
-	{"name": "Komet", "class": "fregatte", "captain": "reyes", "pos": Vector3(0, 0, 1950)},
+	{"name": "Komet", "class": "fregatte", "captain": "reyes", "pos": Vector3(450, 0, 3250)},
 ]
 const ENEMY_FLEET := [
 	{"name": "Styx", "class": "schlachtschiff", "pos": Vector3(0, 0, -3000)},
