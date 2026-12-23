@@ -4,6 +4,7 @@ extends Node
 
 var hub: Hub
 var battle: Main
+var _fps := Label.new()
 var career: CareerMenu                  # nur, solange der Kampagnenmodus läuft
 
 
@@ -19,6 +20,7 @@ func _ready() -> void:
 			CareerTest.run(self, a)
 			return
 	randomize()
+	_fps_label()
 	hub = Hub.new()
 	hub.battle_wanted.connect(start_battle)
 	hub.single_battle_wanted.connect(start_battle.bind({}))
@@ -30,6 +32,29 @@ func _ready() -> void:
 			HubTest.run(self, parts[1] if parts.size() > 1 else "", parts[2] if parts.size() > 2 else "")
 			return
 	Settings.apply_window()
+
+
+func _fps_label() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	add_child(layer)
+	_fps.position = Vector2(12, 52)
+	_fps.add_theme_color_override("font_color", UiKit.GOOD)
+	_fps.add_theme_color_override("font_outline_color", Color.BLACK)
+	_fps.add_theme_constant_override("outline_size", 6)
+	layer.add_child(_fps)
+
+
+func _process(_dt: float) -> void:
+	_fps.visible = Settings.value("grafik/bildrate_zeigen")
+	if _fps.visible:
+		_fps.text = "%d Bilder/s" % Engine.get_frames_per_second()
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		Settings.focused = what == NOTIFICATION_APPLICATION_FOCUS_IN
+		Settings.apply()
 
 
 ## setup leer: einzelne Schlacht ohne Kampagne.

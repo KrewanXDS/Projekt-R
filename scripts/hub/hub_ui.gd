@@ -7,6 +7,8 @@ extends Control
 const PANELS := [["forschung", "Forschung"], ["schiffbau", "Schiffbau"], ["flotten", "Flotten"], ["diplomatie", "Diplomatie"],
 	["reich", "Reich"], ["logbuch", "Logbuch"]]
 
+const MENU_WIDTH := 520.0
+
 var hub: Hub
 var panel := ""
 var popup := ""
@@ -19,6 +21,7 @@ var _end: PanelContainer               # Runde beenden
 var _toasts: VBoxContainer
 var _hint: Label
 var _shade: ColorRect
+var _veil: TextureRect                # dunkler Verlauf links hinter dem Hauptmenü
 var _modal: PanelContainer
 var _live := {}                      # Bereich -> Array[Callable]
 var _signs := {}
@@ -58,6 +61,18 @@ func _ready() -> void:
 	_shade = ColorRect.new()
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_shade)
+	var fade := GradientTexture2D.new()
+	fade.gradient = Gradient.new()
+	fade.gradient.set_color(0, Color(0.0, 0.012, 0.03, 0.94))
+	fade.gradient.set_color(1, Color(0.0, 0.012, 0.03, 0.0))
+	fade.gradient.add_point(0.55, Color(0.0, 0.012, 0.03, 0.82))
+	_veil = TextureRect.new()
+	_veil.texture = fade
+	_veil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_veil.anchor_bottom = 1.0
+	_veil.offset_right = 940.0
+	add_child(_veil)
 	_modal = PanelContainer.new()
 	add_child(_modal)
 	_shade.visible = false
@@ -141,6 +156,8 @@ func popup_key(a: String) -> void:
 		"haupt":
 			if a == "ja":
 				_continue()
+			elif a == "optionen":
+				show_popup("optionen")
 		"neu":
 			if a == "ja":
 				_start()
@@ -245,8 +262,9 @@ func _layout() -> void:
 	_end.position = size - _end.size - Vector2(16, 16)
 	_toasts.reset_size()
 	_toasts.position = Vector2(16, size.y - _toasts.size.y - 16)
-	_modal.position = ((size - _modal.size) * Vector2(0.5 if popup != "haupt" else 0.08, 0.5)).round()
-	_shade.color = Color(0, 0.01, 0.03, 0.62 if popup != "haupt" else 0.25)
+	_modal.position = ((size - _modal.size) * Vector2(0.5 if popup != "haupt" else 0.055, 0.5)).round()
+	_shade.color = Color(0, 0.01, 0.03, 0.62 if popup != "haupt" else 0.0)
+	_veil.visible = popup == "haupt"
 	var h := ""
 	if hub.playing and popup == "":
 		if hub.view == Hub.View.TABLE:
@@ -295,8 +313,6 @@ func _signature(area: String) -> String:
 			var extra := ""
 			if popup == "laden":
 				extra = str(SaveGames.list().size())
-			elif popup in ["optionen", "pause", "haupt"]:
-				extra = str(Settings._values)
 			elif popup == "neu":
 				extra = str(_setup)
 			elif popup == "angebot":
@@ -872,35 +888,87 @@ func _build_modal() -> void:
 		return
 	_fill(_modal, {"haupt": _p_main, "neu": _p_new, "willkommen": _p_welcome, "pause": _p_pause, "optionen": _p_options, "laden": _p_load,
 		"hilfe": _p_help, "schlacht": _p_battle, "angebot": _p_offer, "ende": _p_end}[popup].call())
+	# Im Hauptmenü liegt der Text ohne Rahmen auf der Brücke.
+	if popup == "haupt":
+		_modal.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	else:
+		_modal.remove_theme_stylebox_override("panel")
+	for b: Button in _modal.find_children("*", "Button", true, false):
+		if b.focus_mode == Control.FOCUS_ALL and not b.disabled and popup != "optionen":
+			b.grab_focus()
+			break
 
 
 func _big(text: String, what: Callable, tip := "", problem := "") -> Button:
 	var b := UiKit.button(text, what, tip, problem, false, 20)
 	b.custom_minimum_size = Vector2(420, 50)
+	b.focus_mode = Control.FOCUS_ALL
 	return b
 
 
 func _continue() -> void:
-	var saves := SaveGames.list()
-	if not saves.is_empty():
-		hub.load_game(saves[0].path)
+	var last := _last_played(SaveGames.list(), Career.load_saved())
+	if last.is_empty():
+		return
+	if last.path != "":
+		hub.load_game(last.path)
+	else:
+		hub.career_wanted.emit()
 
 
 func _p_main() -> Control:
 	var saves := SaveGames.list()
-	var news: Array = []
+	var career := Career.load_saved()
+	var items: Array = [UiKit.label("PROJEKT R", 84, UiKit.TEXT, true), UiKit.label(Updater.version_text(), 16, UiKit.DIM)]
 	if Updater.note != "":
-		news = [UiKit.wrap(Updater.note, 420, 16, UiKit.WARN), _big("Download-Seite öffnen", Updater.open_download)]
-	return UiKit.column([UiKit.label("PROJEKT R", 74, UiKit.TEXT, true),
-		UiKit.label(Updater.version_text(), 17, UiKit.DIM)] + news + [HSeparator.new(),
-		_big("Fortsetzen", _continue, "%s, %s" % [saves[0].title, "Runde %d" % saves[0].turn] if not saves.is_empty() else "", "" if not saves.is_empty() else "Noch kein Spielstand"),
-		_big("Galaxie erobern", show_popup.bind("neu")),
-		_big("Spiel laden", show_popup.bind("laden"), "", "" if not saves.is_empty() else "Noch kein Spielstand"),
-		_big("Kampagne", func() -> void: hub.career_wanted.emit(), "Vom Kanonier an einem einzelnen Geschütz bis zum Kommando über das Mutterschiff"),
-		_big("Einzelne Schlacht", func() -> void: hub.single_battle_wanted.emit()),
-		_big("Optionen", show_popup.bind("optionen")),
-		_big("Tastenübersicht (H)", show_popup.bind("hilfe")),
-		_big("Spiel beenden", get_tree().quit)], 10)
+		items.append_array([UiKit.wrap(Updater.note, MENU_WIDTH, 16, UiKit.WARN), _big("Download-Seite öffnen", Updater.open_download)])
+	items.append(UiKit.wide(HSeparator.new(), MENU_WIDTH))
+	var last := _last_played(saves, career)
+	if not last.is_empty():
+		items.append(_mode("Fortsetzen", last.text, _continue, true))
+	items.append_array([
+		_mode("Kampagne", "%s, Mission %d von %d" % [("%s %s" % [career.rank_label(), career.name]).strip_edges(), mini(career.mission + 1, CareerDB.MISSIONS.size()), CareerDB.MISSIONS.size()] if career
+			else "Vom Kanonier an einem einzelnen Geschütz bis zum Admiral", func() -> void: hub.career_wanted.emit()),
+		_mode("Galaxie erobern", "Rundenbasiert: Flotten, Forschung, Schiffbau und Kriege", show_popup.bind("neu")),
+		_mode("Einzelne Schlacht", "Sofort in den Kampf, mit Seite, Flotte und Gelände nach Wahl", func() -> void: hub.single_battle_wanted.emit()),
+		HSeparator.new(),
+		UiKit.row([_small("Spiel laden", show_popup.bind("laden"), "" if not saves.is_empty() else "Noch kein Spielstand"), _small("Optionen", show_popup.bind("optionen"))], 10),
+		UiKit.row([_small("Tasten", show_popup.bind("hilfe")), _small("Beenden", get_tree().quit)], 10),
+		UiKit.label("Pfeiltasten und Eingabe gehen auch.    O Optionen    H Tasten", 14, UiKit.DIM)])
+	return UiKit.column(items, 10)
+
+
+## Der jüngere von beiden: Spielstand der Galaxie oder Laufbahn der Kampagne. Leer, wenn es nichts gibt.
+func _last_played(saves: Array[Dictionary], career: Career) -> Dictionary:
+	var at := FileAccess.get_modified_time(Career.path) if career and not career.done() else 0
+	if not saves.is_empty() and int(saves[0].time) >= at:
+		return {"path": saves[0].path, "text": "Galaxie erobern: %s, Runde %d" % [GalaxyDB.empire_name(saves[0].player), saves[0].turn]}
+	if at > 0:
+		return {"path": "", "text": "Kampagne: %s" % career.current().title}
+	return {}
+
+
+## Schaltfläche mit einer Zeile Erklärung darunter.
+func _mode(title: String, text: String, what: Callable, active := false) -> Button:
+	var b := UiKit.button("", what, "", "", active)
+	b.focus_mode = Control.FOCUS_ALL
+	b.custom_minimum_size = Vector2(MENU_WIDTH, 76)
+	var c := UiKit.column([UiKit.label(title, 23, UiKit.TEXT, true), UiKit.label(text, 15, UiKit.DIM)], 0)
+	c.alignment = BoxContainer.ALIGNMENT_CENTER
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	c.offset_left = 20.0
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for l: Control in c.get_children():
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(c)
+	return b
+
+
+func _small(text: String, what: Callable, problem := "") -> Button:
+	var b := UiKit.button(text, what, "", problem, false, 18)
+	b.focus_mode = Control.FOCUS_ALL
+	b.custom_minimum_size.y = 46.0
+	return UiKit.wide(b) as Button
 
 
 func _pick(key: String, v: Variant) -> void:
@@ -966,37 +1034,8 @@ func _p_load() -> Control:
 	return _window("Spiel laden", UiKit.column(list, 6), close_popup, 640.0)
 
 
-func _choice(text: String, key: String, options: Array, tip := "") -> Control:
-	var items: Array = [UiKit.wide(UiKit.label(text, 17), 300)]
-	items[0].tooltip_text = tip
-	for o: Array in options:
-		items.append(UiKit.button(o[0], func() -> void:
-			Settings.put(key, o[1])
-			Settings.apply()
-			if key == "grafik/stufe":
-				hub.space.apply_quality(o[1])
-			elif key == "grafik/vollbild":
-				Settings.apply_window(), "", "", Settings.value(key) == o[1], 15))
-	return UiKit.row(items)
-
-
 func _p_options() -> Control:
-	var yes := [["An", true], ["Aus", false]]
-	return _window("Optionen", UiKit.column([
-		UiKit.label("Grafik und Ton", 18, UiKit.BLUE, true),
-		_choice("Grafikstufe", "grafik/stufe", [[Space.QUALITY[0], 0], [Space.QUALITY[1], 1], [Space.QUALITY[2], 2]], "Für die GTX 1650 passt Mittel, für die RX 9070 XT Hoch."),
-		_choice("Vollbild (F11)", "grafik/vollbild", yes),
-		_choice("VSync", "grafik/vsync", yes),
-		_choice("Bildrate begrenzen", "grafik/bildlimit", [["Aus", 0], ["60", 60], ["120", 120], ["144", 144]]),
-		_choice("Lautstärke", "ton/laut", [["25 %", 0.25], ["50 %", 0.5], ["80 %", 0.8], ["100 %", 1.0]]),
-		_choice("Stumm (N)", "ton/stumm", yes),
-		UiKit.label("Steuerung", 18, UiKit.BLUE, true),
-		_choice("Mausempfindlichkeit", "spiel/maus", [["Langsam", 0.6], ["Normal", 1.0], ["Schnell", 1.5], ["Sehr schnell", 2.2]]),
-		_choice("Karte am Bildschirmrand schieben", "spiel/randscrollen", yes),
-		UiKit.label("Spiel", 18, UiKit.BLUE, true),
-		_choice("Updates beim Start laden", "spiel/updates", yes),
-		_choice("Automatisch speichern", "karte/autospeichern", [["Aus", 0], ["Jede Runde", 1], ["Alle drei Runden", 2]]),
-		_choice("Züge der Gegner zeigen", "karte/gegnerzuege", yes)], 9), close_popup, 760.0)
+	return _window("Optionen", OptionsView.new(), close_popup, 860.0)
 
 
 func _p_help() -> Control:

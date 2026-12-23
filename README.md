@@ -9,10 +9,19 @@ Die Galaxiekarte ist rundenbasiert, die Schlachten laufen in Echtzeit.
 2. `ProjektR.exe` starten. Windows warnt beim ersten Start, weil die Datei nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.
 
 Das war der einzige Download: Beim Start holt sich das Spiel neue Versionen selbst von GitHub (etwa 1 MB) und startet damit neu.
-Ohne Netz startet es einfach so. Abschalten kannst du das in den Optionen. Der Ordner muss beschreibbar sein, also nicht unter „Programme“.
+Ohne Netz startet es einfach so. Abschalten kannst du das in den Optionen unter „Spiel“. Der Ordner muss beschreibbar sein, also nicht unter „Programme“.
 Nur wenn sich die Godot-Version ändert, musst du die ZIP noch einmal laden. Das Hauptmenü sagt dir dann Bescheid.
 
 Jeder Stand auf `main` wird geprüft und automatisch als [Release](https://github.com/KrewanXDS/Projekt-R/releases) veröffentlicht.
+
+## Optionen
+
+Erreichbar im Hauptmenü, mit O auf der Brücke, in der Dienstakte der Kampagne und mit Esc mitten in der Schlacht.
+
+- **Ton:** eigene Regler für Waffen, Explosionen, Funk, Alarm, Schaltflächen und das Brummen des Schiffs, Ausgabegerät, Raumklang, Nachtmodus, Ton im Hintergrund.
+- **Grafik:** Stufe, Auflösung der 3D-Ansicht, Leuchteffekte, Helligkeit, Vollbild, VSync, Bildrate begrenzen und anzeigen.
+- **Steuerung:** Mausempfindlichkeit, umgekehrte Steuerung im Jäger, Tempo der Karte.
+- **Spiel:** automatisches Speichern, Züge der Gegner, Updates.
 
 ## Kampagne
 
@@ -106,6 +115,7 @@ Godot 4.8, reines GDScript. Projektordner in Godot öffnen und F5 drücken.
 - `scripts/battle/`: Regeln der Schlacht, laufen auch ohne Bild
 - `scripts/view/`, `shaders/`: Schiffe, Brücke, Weltraum, Planeten, Effekte
 - `scripts/hotkeys.gd`: Tasten in der Schlacht
+- `scripts/settings.gd`, `scripts/ui/options_view.gd`: Einstellungen und ihr Fenster, `default_bus_layout.tres` enthält die Tonkanäle
 - `tools/make_audio.py`: erzeugt die Töne neu
 
 Automatische Prüfungen, jeweils nach `godot --headless --`:
