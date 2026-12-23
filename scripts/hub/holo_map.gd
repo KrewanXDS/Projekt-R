@@ -11,6 +11,9 @@ var disc_mat: ShaderMaterial
 var nodes: Array[Dictionary] = []    # je System: {planet, ring}
 var ships := {}                      # Flotten-ID -> MeshInstance3D
 var seen := {}
+var trips := {}                      # Flotten-ID -> Array[[von, nach]], noch nicht gezeigte Flüge
+var pace := 0.45                     # Sekunden je Sprung
+var _trip_t := {}
 var _content: Node3D
 
 
@@ -40,6 +43,8 @@ func show_galaxy(g: Galaxy) -> void:
 	add_child(_content)
 	nodes.clear()
 	ships.clear()
+	trips.clear()
+	_trip_t.clear()
 	var far := 1.0
 	for s: Dictionary in g.systems:
 		far = maxf(far, (s.pos as Vector2).length())
@@ -165,13 +170,37 @@ func refresh(selected_fleets: Array, selected_system: int) -> void:
 
 
 func is_seen(f: Dictionary) -> bool:
-	return f.owner == galaxy.player or seen.has(galaxy.anchor(f)) or galaxy.over
+	return f.owner == galaxy.player or seen.has(f.at) or trips.has(f.id) or galaxy.over
+
+
+## Zeigt einen Flug, mehrere hintereinander werden eingereiht.
+func fly(id: int, from: int, to: int) -> void:
+	if not trips.has(id):
+		trips[id] = []
+		_trip_t[id] = 0.0
+	trips[id].append([from, to])
+
+
+func busy() -> bool:
+	return not trips.is_empty()
+
+
+func _step_trips(dt: float) -> void:
+	for id: int in trips.keys():
+		_trip_t[id] += dt / pace
+		if _trip_t[id] >= 1.0:
+			_trip_t[id] = 0.0
+			trips[id].pop_front()
+		if trips[id].is_empty() or galaxy.fleet(id).is_empty():
+			trips.erase(id)
+			_trip_t.erase(id)
 
 
 ## Bewegt die Schiffsmodelle an ihren Ort.
 func step(dt: float) -> void:
 	for n in nodes:
 		(n.planet as Node3D).rotate_object_local(Vector3.UP, dt * 0.12)
+	_step_trips(dt)
 	var used := {}
 	var slots := {}
 	for f: Dictionary in galaxy.fleets:
@@ -184,16 +213,19 @@ func step(dt: float) -> void:
 			if m:
 				m.queue_free()
 			m = _ship_model(f, cls)
-		var p := to_table(galaxy.fleet_pos(f)) + Vector3(0, HOVER, 0)
+		var p := to_table(galaxy.systems[f.at].pos) + Vector3(0, HOVER, 0)
 		var yaw := PI * 0.75
-		if f.at >= 0:
+		if not trips.has(f.id):
 			var slot: int = slots.get(f.at, 0)
 			slots[f.at] = slot + 1
 			var a := -0.6 + slot * 1.15
 			p += Vector3(cos(a), 0, sin(a)) * 0.05
 		else:
-			var d: Vector2 = (galaxy.systems[f.to].pos - galaxy.systems[f.from].pos).normalized()
-			yaw = atan2(-d.x, -d.y)
+			var leg: Array = trips[f.id][0]
+			var a := to_table(galaxy.systems[leg[0]].pos)
+			var b := to_table(galaxy.systems[leg[1]].pos)
+			p = a.lerp(b, smoothstep(0.0, 1.0, _trip_t[f.id])) + Vector3(0, HOVER, 0)
+			yaw = atan2(a.x - b.x, a.z - b.z)
 		m.position = p
 		m.rotation.y = yaw
 	for id: int in ships.keys():

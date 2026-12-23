@@ -21,7 +21,7 @@ static func run(app: App, dir: String, only: String) -> void:
 	h.ui.show_popup("neu")
 	await _shot(h, "2_neue_kampagne")
 	h.playing = true
-	h._set_galaxy(GalaxyGen.create("union", 1, 1, 11))
+	h._set_galaxy(GalaxyGen.create("republik", 1, 1, 11))
 	h.ui.close_all()
 	h._set_view(Hub.View.BRIDGE)
 	h.bridge.pitch = -0.10
@@ -41,26 +41,41 @@ static func run(app: App, dir: String, only: String) -> void:
 	var g := h.galaxy
 	h.show_system(g.me().capital)
 	await _shot(h, "5_system", 1.5)
-	g.order_ship(g.me().capital, "fregatte")
+	for i in 3:
+		g.order_ship(g.me().capital, "r_fregatte")
 	g.build(g.me().capital, "labor")
-	g.research("union", "waffen")
-	g.research("union", "s_torpedoschiff")
+	g.research("republik", "waffen")
+	g.research("republik", "s_r_rakete")
 	h.show_fleet(h.flag_fleet())
+	# Weites Ziel ohne Gegner auf dem Weg: Ein Teil wird sofort geflogen, der Rest in den nächsten Runden.
+	var own := h.flag_fleet()
+	for f: Dictionary in g.fleets.duplicate():
+		if f.owner == GalaxyDB.PIRATES:
+			g.fleets.erase(f)
 	var goal := -1
 	for s: Dictionary in g.systems:
-		if s.owner == "" and g.find_path("union", h.flag_fleet().at, s.id).size() >= 2:
+		if s.owner == "" and g.find_path("republik", own.at, s.id).size() > (g.find_path("republik", own.at, goal).size() if goal >= 0 else 2):
 			goal = s.id
-			break
+	var start: int = own.at
+	h.refresh_map()
+	_expect(not h.reachable.is_empty(), "Reichweite wird angezeigt")
 	h.order_move(goal)
-	_expect(not h.flag_fleet().path.is_empty(), "Flotte bekommt einen Weg")
-	h.action("pause")
-	for i in 30:
-		h._process(0.1)
+	_expect(own.at != start and not own.path.is_empty() and g.eta(own) > 0, "Flotte fliegt sofort los und behält ihr Ziel")
 	_expect(h.in_hyperspace(), "Flaggschiff ist unterwegs")
-	h.paused = true
-	await _shot(h, "6_flotte", 0.5)
+	await _shot(h, "6_flotte", 0.2)
 	h._set_view(Hub.View.BRIDGE)
-	await _shot(h, "7_hyperraum", 1.5)
+	await _shot(h, "7_hyperraum", 1.0)
+	_finish_flights(h)
+	await _shot(h, "21_ankunft", 0.6)
+	for i in 3:
+		var turn := g.turn
+		h.action("runde")
+		_expect(g.ending, "Runde ist beendet")
+		_run_turn(h)
+		_expect(g.turn == turn + 1 and not g.ending, "Neue Runde beginnt")
+	h._set_view(Hub.View.TABLE)
+	h.zoom = 1.3
+	await _shot(h, "22_neue_runde", 1.0)
 	for p: Array in HubUi.PANELS:
 		h.ui.toggle_panel(p[0])
 		await _shot(h, "8_" + p[0], 0.4)
@@ -77,12 +92,12 @@ static func run(app: App, dir: String, only: String) -> void:
 	var copy := SaveGames.load_game(SaveGames.path_of("Test"))
 	_expect(copy != null and str(copy.to_dict()) == str(g.to_dict()), "Laden ergibt denselben Stand")
 	SaveGames.remove(SaveGames.path_of("Test"))
-	# Krieg und Schlacht
-	for id: String in ["dominion", "liga"]:
-		await _battle(app, id)
-		# Danach vom kleinsten Schiff aus, damit auch andere Flaggschiffe geprüft sind.
-		var small: Dictionary = h.flag_fleet().ships.filter(func(s: Dictionary) -> bool: return s["class"] == "fregatte")[0]
-		g.set_flagship(small.id)
+	# Eine Schlacht im Großkampfschiff, eine von einer Fregatte aus
+	for name_part: String in ["erste", "zweite"]:
+		await _battle(app, name_part)
+		if not h.flag_fleet().is_empty():
+			var small: Dictionary = h.flag_fleet().ships.filter(func(s: Dictionary) -> bool: return s["class"] == "r_fregatte")[0]
+			g.set_flagship(small.id)
 	h.show_system(g.systems.filter(func(s: Dictionary) -> bool: return s.special == "titanwerft")[0].id)
 	await _shot(h, "15_titanwerft", 1.0)
 	h.show_system(g.systems.filter(func(s: Dictionary) -> bool: return s.hub)[0].id)
@@ -96,24 +111,24 @@ static func run(app: App, dir: String, only: String) -> void:
 	h.zoom = 0.7
 	await _shot(h, "19_nebel_karte", 1.5)
 	# Große Flotte und die Orte ohne Planet
-	var own := h.flag_fleet()
-	while own.ships.size() < GalaxyDB.MAX_SHIPS:
-		own.ships.append(g.new_ship("union", GalaxyDB.SHIP_ORDER[own.ships.size() % 6]))
+	own = h.flag_fleet()
+	while own.ships.size() < GalaxyDB.max_ships("republik"):
+		own.ships.append(g.new_ship("republik", ShipDB.FACTIONS.republik.classes[own.ships.size() % 6]))
 	h.show_fleet(own)
-	h.ui._open_class = "traeger"
+	h.ui._open_class = "r_traeger"
 	h.ui._mark_class(own.ships.slice(2, 5), 1)
-	await _shot(h, "17_flotte_50", 0.5)
+	await _shot(h, "17_grosse_flotte", 0.5)
 	h.selected.clear()
 	h._set_view(Hub.View.BRIDGE)
 	h.bridge.yaw = 0.35
 	for kind: String in ["asteroiden", "nebel", "truemmer", "schwarzesloch"]:
 		h.space.set_planet(kind, 12.3)
 		await _shot(h, "18_" + kind, 0.4)
-	h._set_galaxy(GalaxyGen.create("konklave", 2, 1, 5))
+	h._set_galaxy(GalaxyGen.create("konfoederation", 2, 1, 5))
 	h.ui.close_all()
 	h._set_view(Hub.View.BRIDGE)
 	h.bridge.yaw = 0.5
-	await _shot(h, "14_konklave", 1.0)
+	await _shot(h, "14_konfoederation", 1.0)
 	SaveGames.remove(SaveGames.path_of(SaveGames.BEFORE_BATTLE))
 	print("Brücke geprüft")
 	app.get_tree().quit(1 if _failed else 0)
@@ -131,18 +146,13 @@ static func _expect(ok: bool, what: String) -> void:
 static func _battle(app: App, foe: String) -> void:
 	var h := app.hub
 	var g := h.galaxy
-	if not g.at_war("union", foe):
-		g.rel("union", foe).status = "frieden"
-		g.declare_war("union", foe)
+	h.ui.close_all()
 	var own := h.flag_fleet()
-	var target := g.fleets_of(foe)[0] as Dictionary
-	own.at = target.at if target.at >= 0 else target.to
-	own.path = []
-	own.retreat = false
-	target.at = own.at
-	target.path = []
-	g._check_battles()
-	_expect(not g.battle.is_empty() and h.ui.popup == "schlacht", "Schlacht gegen %s meldet sich" % foe)
+	var roles := ["kreuzer", "torpedo", "hilfe", "traeger", "fregatte", "fregatte", "fregatte", "fregatte", "kreuzer", "torpedo"]
+	var target := g.new_fleet("konfoederation", own.at, roles.map(func(r: String) -> Dictionary: return g.new_ship("konfoederation", ShipDB.class_of("konfoederation", r))))
+	g.check_battles()
+	h._process(0.02)
+	_expect(not g.battle.is_empty() and h.ui.popup == "schlacht", "Die %s Schlacht meldet sich" % foe)
 	h._set_view(Hub.View.TABLE)
 	await _shot(h, "10_schlachtmeldung_" + foe, 1.0)
 	h.battle_lead()
@@ -195,9 +205,26 @@ static func _keys(h: Hub) -> void:
 					e.position = at
 					h._unhandled_input(e)
 				h._process(0.02)
-	h.paused = true
 	await h.get_tree().process_frame
 	print("Alle Tasten geprüft")
+
+
+## Zeigt alle Flüge zu Ende.
+static func _finish_flights(h: Hub) -> void:
+	for i in 400:
+		if h.map.busy():
+			h._process(0.1)
+
+
+static func _run_turn(h: Hub) -> void:
+	for i in 4000:
+		h._process(0.1)
+		if h.ui.popup == "schlacht":
+			h.battle_auto()
+		elif h.ui.popup != "":
+			h.ui.escape_popup()
+		if not h.galaxy.ending and not h.map.busy():
+			return
 
 
 static func _wait(app: App) -> void:

@@ -182,23 +182,20 @@ static func _found_empires(g: Galaxy) -> void:
 			"credits": 400.0, "metall": 350.0,
 			"tech": {}, "research": {}, "queue": [], "used_names": [], "used_captains": [],
 		}
-		for t: String in GalaxyDB.TECHS:
+		for t: String in GalaxyDB.tech_lines(id):
 			g.empires[id].tech[t] = 0
-		g.empires[id].tech.s_fregatte = 1
+		g.empires[id].tech["s_" + ShipDB.class_of(id, "fregatte")] = 1
 	for id: String in order:
 		var home: Dictionary = g.systems[g.empires[id].capital]
+		var extra := 2
 		for n: int in home.lanes:
-			if g.systems[n].owner == "" and not g.systems[n].hub:
+			if extra > 0 and g.systems[n].owner == "" and not g.systems[n].hub:
 				g.systems[n].owner = id
-				break
-		var classes := ["kreuzer", "torpedoschiff", "fregatte", "reparaturschiff", "fregatte", "kreuzer", "fregatte", "fregatte"]
-		if id == g.player:
-			classes.push_front("schlachtschiff")
-		else:
-			classes.push_front("kreuzer")
-		var ships: Array = []
-		for c: String in classes:
-			ships.append(g.new_ship(id, c))
+				extra -= 1
+		var roles: Array = GalaxyDB.EMPIRES[id].start.duplicate()
+		if id != g.player:
+			roles[0] = "kreuzer"
+		var ships: Array = roles.map(func(r: String) -> Dictionary: return g.new_ship(id, ShipDB.class_of(id, r)))
 		if id == g.player:
 			ships[0].flag = true
 			ships[0].captain = {}
@@ -206,7 +203,7 @@ static func _found_empires(g: Galaxy) -> void:
 	for a: String in order:
 		for b: String in order:
 			if a < b:
-				g.relations[a + "|" + b] = {"value": float(g.rng.randi_range(-25, 25)), "status": "frieden", "since": 0.0, "score": 0.0}
+				g.relations[a + "|" + b] = {"value": float(g.rng.randi_range(-25, 25)), "status": GalaxyDB.START_STATUS, "since": 1, "score": 0.0}
 
 
 static func _spawn_pirates(g: Galaxy) -> void:
@@ -219,7 +216,7 @@ static func _spawn_pirates(g: Galaxy) -> void:
 		var ships: Array = []
 		# Wertvolle Orte sind besser bewacht.
 		var prize: bool = s.hub or s.special != ""
-		for i in (g.rng.randi_range(5, 8) if prize else (1 if near_home else g.rng.randi_range(2, 4))):
-			var cls := "kreuzer" if (prize or not near_home) and i == 0 and g.rng.randf() < 0.5 else ("torpedoschiff" if prize and i == 1 else "fregatte")
-			ships.append(g.new_ship(GalaxyDB.PIRATES, cls))
+		for i in (g.rng.randi_range(7, 12) if prize else (2 if near_home else g.rng.randi_range(3, 6))):
+			var role := "kreuzer" if (prize or not near_home) and i == 0 and g.rng.randf() < 0.5 else ("torpedo" if prize and i == 1 else "fregatte")
+			ships.append(g.new_ship(GalaxyDB.PIRATES, ShipDB.class_of(GalaxyDB.PIRATES, role)))
 		g.new_fleet(GalaxyDB.PIRATES, s.id, ships)

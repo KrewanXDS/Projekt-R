@@ -6,8 +6,6 @@ extends Control
 
 const PANELS := [["forschung", "Forschung"], ["schiffbau", "Schiffbau"], ["flotten", "Flotten"], ["diplomatie", "Diplomatie"],
 	["reich", "Reich"], ["logbuch", "Logbuch"]]
-## Fenster, die die Zeit anhalten.
-const TIME_STOPPERS := ["haupt", "neu", "willkommen", "schlacht", "angebot", "ende", "pause", "optionen", "laden", "hilfe"]
 
 var hub: Hub
 var panel := ""
@@ -17,6 +15,7 @@ var _top: PanelContainer
 var _nav: VBoxContainer
 var _main: PanelContainer
 var _side: PanelContainer
+var _end: PanelContainer               # Runde beenden
 var _toasts: VBoxContainer
 var _hint: Label
 var _shade: ColorRect
@@ -26,7 +25,7 @@ var _signs := {}
 var _tick := 0.0
 var _scrolls: Array[Dictionary] = []  # Rollbereiche, deren Höhe dem Inhalt folgt
 var _open_class := ""                 # ausgeklappte Klasse in der Flottenansicht
-var _setup := {"faction": "union", "size": 1, "difficulty": 1}
+var _setup := {"faction": "republik", "size": 1, "difficulty": 1}
 
 
 func _ready() -> void:
@@ -45,6 +44,8 @@ func _ready() -> void:
 	add_child(_main)
 	_side = PanelContainer.new()
 	add_child(_side)
+	_end = PanelContainer.new()
+	add_child(_end)
 	_toasts = UiKit.column([], 4)
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_toasts)
@@ -68,9 +69,6 @@ func _ready() -> void:
 func wants_mouse() -> bool:
 	return panel != "" or popup != ""
 
-
-func blocks_time() -> bool:
-	return popup in TIME_STOPPERS
 
 
 func toggle_panel(id: String) -> void:
@@ -205,7 +203,7 @@ func step(dt: float) -> void:
 		_layout()
 		return
 	_tick = 0.15
-	for area: Array in [["top", _build_top], ["nav", _build_nav], ["main", _build_main], ["side", _build_side], ["modal", _build_modal]]:
+	for area: Array in [["top", _build_top], ["nav", _build_nav], ["main", _build_main], ["side", _build_side], ["end", _build_end], ["modal", _build_modal]]:
 		var sign := _signature(area[0])
 		if _signs.get(area[0]) != sign:
 			# Während ein Knopf gedrückt ist, nicht unter der Maus wegbauen.
@@ -227,7 +225,7 @@ func _fit_scrolls() -> void:
 		var box: Vector2 = Vector2(want.x + (14.0 if want.y > s.max else 0.0), minf(want.y, s.max))
 		if s.box.custom_minimum_size != box:
 			s.box.custom_minimum_size = box
-	for p: Control in [_main, _side, _modal]:
+	for p: Control in [_main, _side, _end, _modal]:
 		if p.size != p.get_combined_minimum_size():
 			p.reset_size()
 
@@ -243,6 +241,8 @@ func _layout() -> void:
 	else:
 		_main.position.x = 208
 	_side.position = Vector2(size.x - _side.size.x - 16, 72)
+	_end.visible = hub.playing and popup == ""
+	_end.position = size - _end.size - Vector2(16, 16)
 	_toasts.reset_size()
 	_toasts.position = Vector2(16, size.y - _toasts.size.y - 16)
 	_modal.position = ((size - _modal.size) * Vector2(0.5 if popup != "haupt" else 0.08, 0.5)).round()
@@ -255,7 +255,7 @@ func _layout() -> void:
 				h = "Mausrad Zoom, WASD schieben    Tab nächste Flotte    V Brücke    H alle Tasten"
 		elif panel == "":
 			h = "Q aufstehen, Maus umsehen, E benutzen" if hub.bridge.seated else "WASD gehen, Maus umsehen, E benutzen, Q hinsetzen"
-			h += "    V Galaxiekarte    Leertaste Pause    H alle Tasten"
+			h += "    V Galaxiekarte    Leertaste Runde beenden    H alle Tasten"
 	_hint.text = h
 	_hint.size.x = size.x
 	_hint.position = Vector2(0, size.y - 34)
@@ -265,7 +265,8 @@ func _signature(area: String) -> String:
 	var g := hub.galaxy
 	var me := g.me()
 	match area:
-		"top": return "%s %s %d %s" % [g.player, hub.paused, hub.speed_i, hub.playing]
+		"top": return "%s %s" % [g.player, hub.playing]
+		"end": return str([hub.playing, g.ending, hub.open_points() if hub.playing else []])
 		"nav": return panel
 		"main":
 			match panel:
@@ -273,9 +274,9 @@ func _signature(area: String) -> String:
 				"schiffbau": return str(["s", g.systems_of(g.player).map(func(s: Dictionary) -> Array:
 					return [s.id, s.buildings.get("werft"), s.yard.size(), s.occ.is_empty()]), _afford()])
 				"flotten": return str(["l", g.fleets_of(g.player).map(func(f: Dictionary) -> Array:
-					return [f.id, f.ships.size(), f.at, f.path, f.retreat]), hub.selected])
+					return [f.id, f.ships.size(), f.at, f.path, f.retreat, f.moves]), hub.selected])
 				"diplomatie": return str(["d", g.relations.values().map(func(r: Dictionary) -> Array: return [r.status, int(r.value)]),
-					g.empires.values().map(func(e: Dictionary) -> bool: return e.alive), int(g.day) / 5, me.credits >= 100.0])
+					g.empires.values().map(func(e: Dictionary) -> bool: return e.alive), g.turn, me.credits >= 100.0])
 				"reich": return str(["r", g.systems_of(g.player).map(func(s: Dictionary) -> Array:
 					return [s.id, s.buildings, s.level, s.build.get("what"), s.occ.is_empty()])])
 				"logbuch": return "b" + str(g.log_lines.slice(-1)) + str(g.log_lines.size())
@@ -284,7 +285,7 @@ func _signature(area: String) -> String:
 			if not hub.selected.is_empty():
 				return str(["f", hub.selected, hub.marked, _open_class, hub.selected.map(func(id: int) -> Array:
 					var f := g.fleet(id)
-					return [f.get("at"), f.get("path"), f.get("retreat"), f.get("ships", []).map(func(s: Dictionary) -> Array: return [s.id, s.flag])])])
+					return [f.get("at"), f.get("path"), f.get("retreat"), f.get("moves"), f.get("ships", []).map(func(s: Dictionary) -> Array: return [s.id, s.flag])])])
 			if hub.selected_system >= 0:
 				var s: Dictionary = g.systems[hub.selected_system]
 				return str(["s", s.id, s.owner, s.level, s.buildings, s.build.get("what"), s.yard.size(), s.occ.get("by"), _afford(),
@@ -308,7 +309,7 @@ func _signature(area: String) -> String:
 func _afford() -> String:
 	var g := hub.galaxy
 	var out := ""
-	for c: String in GalaxyDB.SHIPS:
+	for c: String in ShipDB.FACTIONS[g.player].classes:
 		out += "1" if g.can_pay(g.player, GalaxyDB.SHIPS[c].cost) else "0"
 	for b: String in GalaxyDB.BUILDINGS:
 		for l in range(1, GalaxyDB.MAX_LEVEL + 1):
@@ -334,8 +335,8 @@ func _build_top() -> void:
 		var l := live_label("top", func() -> String:
 			var inc := g.income(g.player)
 			if r == "forschung":
-				return ("%s %.1f" % [GalaxyDB.RES_LABEL[r], inc[r]]).replace(".", ",")
-			return ("%s %d (%+.1f)" % [GalaxyDB.RES_LABEL[r], int(g.me()[r]), inc[r]]).replace(".", ","), 17, GalaxyDB.RES_COLOR[r])
+				return "%s %d" % [GalaxyDB.RES_LABEL[r], int(inc[r])]
+			return "%s %d (%+d)" % [GalaxyDB.RES_LABEL[r], int(g.me()[r]), int(inc[r])], 17, GalaxyDB.RES_COLOR[r])
 		l.mouse_filter = Control.MOUSE_FILTER_STOP
 		live("top", func() -> void: l.tooltip_text = _income_tip(r))
 		items.append(l)
@@ -344,10 +345,8 @@ func _build_top() -> void:
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	items.append(gap)
-	items.append(live_label("top", func() -> String: return GalaxyDB.date_text(g.day), 20, UiKit.TEXT, true))
-	items.append(UiKit.button("PAUSE" if hub.paused else "Läuft", func() -> void: hub.action("pause"), "Leertaste", "", hub.paused))
-	for i in Hub.SPEEDS.size():
-		items.append(UiKit.button(str(i + 1), hub.set_speed.bind(i), "%s Tage je Sekunde (Taste %d)" % [str(Hub.SPEEDS[i]).replace(".", ","), i + 1], "", i == hub.speed_i and not hub.paused))
+	items.append(live_label("top", func() -> String: return "Runde %d" % g.turn, 20, UiKit.TEXT, true))
+	items.append(live_label("top", func() -> String: return GalaxyDB.date_text(g.turn), 17, UiKit.DIM))
 	items.append(UiKit.button("Menü", func() -> void: show_popup("pause"), "Esc"))
 	_fill(_top, UiKit.row(items, 14))
 	_top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -357,9 +356,27 @@ func _income_tip(r: String) -> String:
 	var g := hub.galaxy
 	var inc := g.income(g.player)
 	match r:
-		"credits": return "Steuern und Handel %+.1f je Tag\nUnterhalt der Flotte %.1f je Tag\nBei leerer Kasse verfallen die Schiffe." % [inc.credits + inc.unterhalt, inc.unterhalt]
+		"credits": return "Steuern und Handel %+d je Runde\nUnterhalt der Flotte %d je Runde\nBei leerer Kasse verfallen die Schiffe." % [inc.credits + inc.unterhalt, inc.unterhalt]
 		"metall": return "Für Schiffe und Gebäude."
-	return "Punkte je Tag für die laufende Forschung."
+	return "Punkte je Runde für die laufende Forschung."
+
+
+## Knopf unten rechts mit allem, was noch offen ist.
+func _build_end() -> void:
+	if not hub.playing:
+		_fill(_end, null)
+		return
+	var items: Array = []
+	if hub.galaxy.ending:
+		items.append(UiKit.label("Die anderen ziehen …", 17, UiKit.WARN))
+	else:
+		for t in hub.open_points():
+			items.append(UiKit.label(t, 15, UiKit.WARN))
+	var b := UiKit.button("Runde beenden  (Leertaste)", hub.end_turn, "Danach ziehen die anderen, dann wird gebaut, geforscht und erobert.",
+		"Warte, bis alle gezogen haben" if hub.galaxy.ending else "", not hub.galaxy.ending, 19)
+	b.custom_minimum_size = Vector2(300, 46)
+	items.append(b)
+	_fill(_end, UiKit.column(items, 4))
 
 
 func _build_nav() -> void:
@@ -412,7 +429,7 @@ func _research() -> Control:
 		var list: Array = []
 		var lines := []
 		for group: String in groups:
-			lines.append_array(GalaxyDB.TECHS.keys().filter(func(l: String) -> bool: return GalaxyDB.TECHS[l].group == group))
+			lines.append_array(GalaxyDB.tech_lines(g.player).filter(func(l: String) -> bool: return GalaxyDB.TECHS[l].group == group))
 		var shown := ""
 		for line: String in lines:
 			var t: Dictionary = GalaxyDB.TECHS[line]
@@ -438,7 +455,7 @@ func _research() -> Control:
 			if active:
 				var cost := GalaxyDB.tech_cost(line, level)
 				action = [live_bar("main", func() -> float: return float(me.research.get("points", 0.0)) / cost, UiKit.WARN, 150, 8),
-					live_label("main", func() -> String: return "noch %d Tage" % ceili((cost - float(me.research.get("points", 0.0))) / maxf(0.1, g.income(g.player).forschung)), 14, UiKit.WARN),
+					live_label("main", func() -> String: return "noch %s" % GalaxyDB.turns_text(maxi(1, ceili((cost - float(me.research.get("points", 0.0))) / maxf(0.1, g.income(g.player).forschung)))), 14, UiKit.WARN),
 					UiKit.button("Abbrechen", g.cancel_research.bind(g.player, line), "Der Fortschritt geht verloren.", "", false, 14)]
 			elif level < 4:
 				action = [UiKit.label("%d Punkte" % int(GalaxyDB.tech_cost(line, level)), 14, UiKit.DIM),
@@ -452,8 +469,9 @@ func _research() -> Control:
 
 func _ship_tip(cls: String, s: Dictionary) -> String:
 	var i: Dictionary = GalaxyDB.SHIPS[cls]
-	return "%s\n%s\nBauzeit %d Tage, Unterhalt %s Credits je Tag\nTempo %d\nUmschalt + Klick bestellt fünf" % [ShipDB.CLASSES[cls].label, GalaxyDB.cost_text(hub.galaxy.ship_cost(s, cls)),
-		ceili(hub.galaxy.ship_days(s, cls)), str(i.upkeep).replace(".", ","), int(i.speed)]
+	var g := hub.galaxy
+	return "%s\n%s\n%s\nFertig in %s, Unterhalt %d Credits je Runde\nReichweite %d je Runde\nUmschalt + Klick bestellt fünf" % [ShipDB.CLASSES[cls].label, ShipDB.CLASSES[cls].get("info", ""),
+		GalaxyDB.cost_text(g.ship_cost(s, cls)), GalaxyDB.turns_text(g.yard_turns(s, s.yard.size(), i.work)), int(i.upkeep), int(i.range)]
 
 
 func _order_ship(sys: int, cls: String) -> void:
@@ -465,14 +483,14 @@ func _yard_rows(area: String, s: Dictionary) -> Array:
 	var g := hub.galaxy
 	var buttons := HFlowContainer.new()
 	buttons.custom_minimum_size.x = 400
-	for cls: String in GalaxyDB.SHIP_ORDER:
+	for cls: String in ShipDB.FACTIONS[g.player].classes:
 		buttons.add_child(UiKit.button(ShipDB.CLASSES[cls].label, _order_ship.bind(s.id, cls), _ship_tip(cls, s), g.ship_problem(s.id, cls), false, 15))
 	var out: Array = [buttons]
 	for i in mini(5, s.yard.size()):
 		var q: Dictionary = s.yard[i]
 		out.append(UiKit.row([UiKit.wide(UiKit.label(ShipDB.CLASSES[q["class"]].label, 15), 130),
 			live_bar(area, func() -> float: return 1.0 - float(q.left) / float(q.total), UiKit.BLUE, 130),
-			UiKit.wide(live_label(area, func() -> String: return "%d Tage" % ceili(q.left) if i == 0 else "wartet", 14, UiKit.DIM), 60),
+			UiKit.wide(live_label(area, func() -> String: return GalaxyDB.turns_text(g.yard_turns(s, i)), 14, UiKit.DIM), 72),
 			UiKit.button("Abbrechen", g.cancel_ship.bind(s.id, i), "Die Kosten kommen zurück.", "", false, 13)]))
 	if s.yard.size() > 5:
 		out.append(UiKit.label("und %d weitere Schiffe" % (s.yard.size() - 5), 14, UiKit.DIM))
@@ -481,7 +499,7 @@ func _yard_rows(area: String, s: Dictionary) -> Array:
 
 func _yards() -> Control:
 	var g := hub.galaxy
-	var list: Array = [UiKit.wrap("Jede Werft baut ein Schiff nach dem anderen. Neue Schiffe schließen sich der Flotte im System an.", 640, 15, UiKit.DIM)]
+	var list: Array = [UiKit.wrap("Jede Werft schafft je Runde eine bestimmte Menge Arbeit, kleine Schiffe werden mehrere in einer Runde fertig. Neue Schiffe schließen sich der Flotte im System an.", 640, 15, UiKit.DIM)]
 	for s: Dictionary in g.systems_of(g.player):
 		var level := int(s.buildings.get("werft", 0))
 		if level == 0:
@@ -497,12 +515,18 @@ func _yards() -> Control:
 
 func _place_text(f: Dictionary) -> String:
 	var g := hub.galaxy
-	if f.retreat:
-		return "Rückzug nach %s, %d Tage" % [g.systems[f.to].name, ceili(g.eta(f))]
+	if g.fleet(f.id).is_empty():
+		return ""
+	var here := "Bei %s" % g.systems[f.at].name
+	if f.owner != g.player:
+		return here
 	var d := g.destination(f)
-	if d < 0:
-		return "Steht bei %s" % g.systems[f.at].name
-	return "Nach %s, %d Tage" % [g.systems[d].name, ceili(g.eta(f))]
+	if d >= 0:
+		var n := g.eta(f)
+		return "%s, nach %s %s" % [here, g.systems[d].name, "in " + GalaxyDB.turns_text(n) if n > 0 else "noch diese Runde"]
+	if f.retreat:
+		return here + ", nach Rückzug erschöpft"
+	return "%s, Reichweite %d %%" % [here, roundi(float(f.moves) * 100.0)]
 
 
 func _fleets() -> Control:
@@ -556,8 +580,8 @@ func _diplomacy() -> Control:
 				["pakt", "Nichtangriffspakt", "Verbessert die Beziehung mit der Zeit."], ["buendnis", "Bündnis", "Ihr steht euch bei und dürft durch beide Gebiete fliegen."],
 				["geschenk", "Geschenk", "100 Credits für bessere Beziehungen."], ["kuendigen", "Vertrag kündigen", ""]]):
 			var problem := g.proposal_problem(g.player, id, a[0])
-			if a[0] == "kuendigen" and problem != "":
-				continue
+			if a[0] == "kuendigen" and problem != "" or a[0] == "buendnis" and g.empires.size() < 3:
+				continue          # zu zweit gäbe es mit einem Bündnis keinen Gegner mehr
 			acts.add_child(UiKit.button(a[1], func() -> void:
 				g.propose(id, a[0])
 				rebuild(), a[2], problem, false, 14))
@@ -573,7 +597,7 @@ func _rank(s: Dictionary) -> String:
 func _out_text(s: Dictionary) -> Array:
 	var o := hub.galaxy.system_output(s)
 	return GalaxyDB.RESOURCES.map(func(r: String) -> Control:
-		return UiKit.label("%s %s" % [GalaxyDB.RES_LABEL[r], ("%.1f" % o[r]).replace(".", ",")], 14, GalaxyDB.RES_COLOR[r]))
+		return UiKit.label("%s %d" % [GalaxyDB.RES_LABEL[r], int(o[r])], 14, GalaxyDB.RES_COLOR[r]))
 
 
 func _empire() -> Control:
@@ -596,7 +620,7 @@ func _log() -> Control:
 	var list: Array = []
 	for i in range(g.log_lines.size() - 1, -1, -1):
 		var l: Dictionary = g.log_lines[i]
-		var items: Array = [UiKit.wide(UiKit.label(GalaxyDB.date_text(l.day), 15, UiKit.DIM), 90), UiKit.wrap(l.text, 560, 16, UiKit.kind_color(l.kind).lerp(UiKit.TEXT, 0.45))]
+		var items: Array = [UiKit.wide(UiKit.label("Runde %d" % l.turn, 15, UiKit.DIM), 90), UiKit.wrap(l.text, 560, 16, UiKit.kind_color(l.kind).lerp(UiKit.TEXT, 0.45))]
 		if l.sys >= 0:
 			items.append(UiKit.button("Zeigen", hub.show_system.bind(l.sys), "", "", false, 13))
 		list.append(UiKit.row(items, 10))
@@ -665,7 +689,7 @@ func _system_side(s: Dictionary) -> Control:
 	if mine and int(s.level) < g.level_cap(s):
 		var need: float = GalaxyDB.LEVEL_COST[int(s.level) - 1]
 		var dev := UiKit.column([live_bar("side", func() -> float: return float(s.dev) / need, UiKit.GOOD, 230, 6),
-			live_label("side", func() -> String: return "Stufe %d in etwa %d Tagen" % [int(s.level) + 1, ceili((need - float(s.dev)) / maxf(0.1, g.development(s)))] if s.occ.is_empty() else "Belagert, keine Entwicklung", 14, UiKit.DIM)], 2)
+			live_label("side", func() -> String: return "Stufe %d in %s" % [int(s.level) + 1, GalaxyDB.turns_text(maxi(1, ceili((need - float(s.dev)) / maxf(0.1, g.development(s)))))] if s.occ.is_empty() else "Belagert, keine Entwicklung", 14, UiKit.DIM)], 2)
 		dev.tooltip_text = "Der Ort entwickelt sich von selbst, mit Gebäuden und vor allem Siedlungen schneller."
 		head.add_child(dev)
 	var items: Array = [UiKit.row([_planet_view(s), head], 14), UiKit.row(_out_text(s), 12)]
@@ -673,14 +697,14 @@ func _system_side(s: Dictionary) -> Control:
 		var sp: Dictionary = GalaxyDB.SPECIALS[s.special]
 		items.append(UiKit.card(UiKit.column([UiKit.label("Einzigartig: " + sp.label, 17, UiKit.WARN, true), UiKit.wrap(sp.text, 395, 15)], 3), Color(UiKit.WARN, 0.6)))
 	if s.hub:
-		items.append(UiKit.wrap("Knotenpunkt: Routen von und nach hier sind 50 % schneller, +3 Credits je Tag, Sicht zwei Sprünge weit.", 420, 15, UiKit.BLUE))
+		items.append(UiKit.wrap("Knotenpunkt: auf Routen von und nach hier kommst du 50 % weiter, +90 Credits je Runde, Sicht zwei Sprünge weit.", 420, 15, UiKit.BLUE))
 	if GalaxyDB.PLANETS[s.planet].info != "":
 		items.append(UiKit.wrap(GalaxyDB.PLANETS[s.planet].info, 420, 15, UiKit.DIM))
 	if not s.occ.is_empty():
-		items.append(UiKit.label("%s nimmt das System ein" % GalaxyDB.empire_name(s.occ.by), 15, GalaxyDB.empire_color(s.occ.by), true))
+		items.append(UiKit.label("%s nimmt das System ein, noch %s" % [GalaxyDB.empire_name(s.occ.by), GalaxyDB.turns_text(maxi(1, ceili((1.0 - float(s.occ.progress)) / maxf(0.01, g.siege_rate(s, s.occ.by)) - 0.001)))], 15, GalaxyDB.empire_color(s.occ.by), true))
 		items.append(live_bar("side", func() -> float: return s.occ.get("progress", 0.0), GalaxyDB.empire_color(s.occ.by), 420, 8))
 	elif not mine:
-		var hint := "Schicke eine Flotte hierher, um das System einzunehmen." if s.owner == "" or g.at_war(g.player, s.owner) else (
+		var hint := "Schicke eine Flotte hierher. Steht sie am Ende der Runde allein da, nimmt sie das System ein, bei etwa %s." % GalaxyDB.turns_text(ceili(g.occupation_turns(s) - 0.001)) if s.owner == "" or g.at_war(g.player, s.owner) else (
 			"Verbündetes Gebiet. Deine Flotten dürfen passieren." if g.allied(g.player, s.owner) else "Fremdes Gebiet. Nur im Krieg oder mit Bündnis zugänglich.")
 		items.append(UiKit.wrap(hint, 420, 15, UiKit.DIM))
 	items.append(HSeparator.new())
@@ -694,11 +718,11 @@ func _system_side(s: Dictionary) -> Control:
 			UiKit.wide(UiKit.label("Stufe %d" % level if level > 0 else "", 15, UiKit.DIM), 62)]
 		if mine and s.build.get("what", "") == b:
 			line.append(live_bar("side", func() -> float: return 1.0 - float(s.build.get("left", 0.0)) / float(s.build.get("total", 1.0)), UiKit.BLUE, 76))
-			line.append(live_label("side", func() -> String: return "%d T" % ceili(s.build.get("left", 0.0)), 14, UiKit.BLUE))
+			line.append(live_label("side", func() -> String: return GalaxyDB.turns_text(int(s.build.get("left", 0))), 14, UiKit.BLUE))
 			line.append(UiKit.button("Abbrechen", g.cancel_build.bind(s.id), "Die Kosten kommen zurück.", "", false, 13))
 		elif mine and level < g.level_cap(s):
-			var tip := "%s\n%s\nBauzeit %d Tage" % [info.text, GalaxyDB.cost_text(GalaxyDB.building_cost(b, level + 1)),
-				int(float(info.days) * (1.0 + 0.4 * level))]
+			var tip := "%s\n%s\nBauzeit %s" % [info.text, GalaxyDB.cost_text(GalaxyDB.building_cost(b, level + 1)),
+				GalaxyDB.turns_text(GalaxyDB.building_turns(b, level + 1))]
 			line.append(UiKit.wide(UiKit.button("Bauen" if level == 0 else "Ausbauen auf %d" % (level + 1), g.build.bind(s.id, b), tip, g.building_problem(s.id, b), false, 14), 170))
 		items.append(UiKit.row(line, 8))
 	if mine and s.buildings.has("werft"):
@@ -716,7 +740,7 @@ func _system_side(s: Dictionary) -> Control:
 				UiKit.button("Wählen", hub.select_fleet.bind(f.id), "", "", false, 13)], 10))
 	else:
 		items.append(UiKit.label("Außer Reichweite der Sensoren", 15, UiKit.DIM))
-	return _window("System", UiKit.column(items, 7), hub.select_system.bind(-1), size.y - 250.0)
+	return _window("System", UiKit.column(items, 7), hub.select_system.bind(-1), size.y - 340.0)
 
 
 func _toggle_mark(id: int) -> void:
@@ -728,7 +752,7 @@ func _toggle_mark(id: int) -> void:
 
 ## Klassen einer Flotte, große zuerst.
 func _classes(f: Dictionary) -> Array:
-	var out := GalaxyDB.SHIP_ORDER.duplicate()
+	var out: Array = ShipDB.FACTIONS[f.owner].classes.duplicate()
 	out.reverse()
 	return out.filter(func(c: String) -> bool: return f.ships.any(func(s: Dictionary) -> bool: return s["class"] == c))
 
@@ -785,7 +809,7 @@ func _fleet_side() -> Control:
 	if mine:
 		var acts := HFlowContainer.new()
 		acts.custom_minimum_size.x = 420
-		for a: Array in [["vereinen", "Vereinen"], ["teilen", "Teilen"], ["werft", "Zur Werft"], ["stopp", "Anhalten"]]:
+		for a: Array in [["vereinen", "Vereinen"], ["teilen", "Teilen"], ["werft", "Zur Werft"], ["stopp", "Weg löschen"]]:
 			acts.add_child(UiKit.button("%s  %s" % [MapHotkeys.label(a[0]), a[1]], hub.action.bind(a[0]), "", "", false, 15))
 		items.append(acts)
 		if list.size() == 1 and not hub.marked.is_empty() and list[0].ships.size() > hub.marked.size():
@@ -811,7 +835,7 @@ func _fleet_side() -> Control:
 			if _open_class == cls:
 				for s: Dictionary in ships:
 					items.append(_ship_card(s, own, list.size() == 1))
-	return _window("Flotte" if list.size() == 1 else "%d Flotten" % list.size(), UiKit.column(items, 7), hub.select_system.bind(-1), size.y - 250.0)
+	return _window("Flotte" if list.size() == 1 else "%d Flotten" % list.size(), UiKit.column(items, 7), hub.select_system.bind(-1), size.y - 340.0)
 
 
 # --- Fenster ----------------------------------------------------------------------
@@ -845,7 +869,7 @@ func _p_main() -> Control:
 		news = [UiKit.wrap(Updater.note, 420, 16, UiKit.WARN), _big("Download-Seite öffnen", Updater.open_download)]
 	return UiKit.column([UiKit.label("PROJEKT R", 74, UiKit.TEXT, true),
 		UiKit.label(Updater.version_text(), 17, UiKit.DIM)] + news + [HSeparator.new(),
-		_big("Fortsetzen", _continue, "%s, %s" % [saves[0].title, GalaxyDB.date_text(saves[0].day)] if not saves.is_empty() else "", "" if not saves.is_empty() else "Noch kein Spielstand"),
+		_big("Fortsetzen", _continue, "%s, %s" % [saves[0].title, "Runde %d" % saves[0].turn] if not saves.is_empty() else "", "" if not saves.is_empty() else "Noch kein Spielstand"),
 		_big("Neue Kampagne", show_popup.bind("neu")),
 		_big("Spiel laden", show_popup.bind("laden"), "", "" if not saves.is_empty() else "Noch kein Spielstand"),
 		_big("Einzelne Schlacht", func() -> void: hub.single_battle_wanted.emit()),
@@ -867,8 +891,9 @@ func _p_new() -> Control:
 	for id: String in GalaxyDB.EMPIRES:
 		var e: Dictionary = GalaxyDB.EMPIRES[id]
 		var on: bool = _setup.faction == id
-		var c := UiKit.column([UiKit.label(GalaxyDB.empire_name(id), 20, GalaxyDB.empire_color(id), true), UiKit.wrap(e.motto, 220, 15, UiKit.DIM),
-			UiKit.label(e.bonus_text, 16, UiKit.GOOD), UiKit.button("Gewählt" if on else "Wählen", _pick.bind("faction", id), "", "", on)], 8)
+		var c := UiKit.column([UiKit.label(GalaxyDB.empire_name(id), 20, GalaxyDB.empire_color(id), true), UiKit.wrap("„%s“" % e.motto, 380, 16, UiKit.DIM),
+			UiKit.wrap(e.style, 380, 17), UiKit.wrap("Schiffe: " + ", ".join(ShipDB.FACTIONS[id].classes.map(func(k: String) -> String: return ShipDB.CLASSES[k].label)), 380, 15, UiKit.DIM),
+			UiKit.label("Bis zu %d Schiffe je Flotte" % GalaxyDB.max_ships(id), 16, UiKit.BLUE), UiKit.label(e.bonus_text, 16, UiKit.GOOD), UiKit.button("Gewählt" if on else "Wählen", _pick.bind("faction", id), "", "", on)], 8)
 		cards.append(UiKit.card(c, GalaxyDB.empire_color(id) if on else Color(UiKit.LINE, 0.25)))
 	var sizes: Array = [UiKit.wide(UiKit.label("Größe der Galaxie", 17), 190)]
 	for i in GalaxyDB.MAP_SIZES.size():
@@ -885,7 +910,7 @@ func _p_welcome() -> Control:
 	return _window("Willkommen auf der Brücke der %s" % ship, UiKit.column([
 		UiKit.wrap("Von hier aus führst du die Fraktion %s. Der Holotisch vor dir zeigt die Galaxie, die Konsolen öffnen Forschung, Schiffbau und Diplomatie." % GalaxyDB.empire_name(g.player), 640),
 		UiKit.wrap("Du gewinnst, wenn dir %d Prozent aller Systeme gehören. Herrenlose Systeme nimmst du ein, indem du eine Flotte hinschickst. Manche werden von Piraten bewacht, vor allem Knotenpunkte und einzigartige Orte (golden)." % int(GalaxyDB.VICTORY_SHARE * 100.0), 640),
-		UiKit.wrap("Die Zeit steht still. V öffnet die Karte, Leertaste lässt die Zeit laufen.", 640, 17, UiKit.WARN),
+		UiKit.wrap("Gespielt wird in Runden: Flotten ziehen sofort, so weit ihre Reichweite geht. Mit der Leertaste beendest du die Runde, dann ziehen die anderen. V öffnet die Karte.", 640, 17, UiKit.WARN),
 		_big("Los geht's (Eingabe)", close_popup)], 14), Callable(), 700.0)
 
 
@@ -906,7 +931,7 @@ func _p_load() -> Control:
 	for s: Dictionary in SaveGames.list():
 		list.append(UiKit.card(UiKit.row([UiKit.wide(UiKit.label(s.title, 18, UiKit.TEXT, true), 200),
 			UiKit.wide(UiKit.label(GalaxyDB.empire_name(s.player), 16, GalaxyDB.empire_color(s.player)), 210),
-			UiKit.wide(UiKit.label("%s, %d Systeme" % [GalaxyDB.date_text(s.day), int(s.systems)], 16, UiKit.DIM), 200),
+			UiKit.wide(UiKit.label("%s, %d Systeme" % ["Runde %d" % s.turn, int(s.systems)], 16, UiKit.DIM), 200),
 			UiKit.wide(UiKit.label(s.saved, 15, UiKit.DIM), 170),
 			UiKit.button("Laden", hub.load_game.bind(s.path)), UiKit.button("Löschen", func() -> void:
 				SaveGames.remove(s.path)
@@ -945,8 +970,8 @@ func _p_options() -> Control:
 		_choice("Karte am Bildschirmrand schieben", "spiel/randscrollen", yes),
 		UiKit.label("Spiel", 18, UiKit.BLUE, true),
 		_choice("Updates beim Start laden", "spiel/updates", yes),
-		_choice("Automatisch speichern", "karte/autospeichern", [["Aus", 0], ["Jeden Monat", 1], ["Alle drei Monate", 2]]),
-		_choice("Pause bei Angriffen auf dich", "karte/pause_ereignis", yes)], 9), close_popup, 760.0)
+		_choice("Automatisch speichern", "karte/autospeichern", [["Aus", 0], ["Jede Runde", 1], ["Alle drei Runden", 2]]),
+		_choice("Züge der Gegner zeigen", "karte/gegnerzuege", yes)], 9), close_popup, 760.0)
 
 
 func _p_help() -> Control:
@@ -1015,6 +1040,6 @@ func _p_end() -> Control:
 	var g := hub.galaxy
 	var won: bool = g.me().alive
 	return _window("Sieg!" if won else "Dein Reich ist gefallen", UiKit.column([
-		UiKit.wrap("%s beherrscht die Galaxie. Am %s gehören dir %d von %d Systemen." % [GalaxyDB.empire_name(g.player), GalaxyDB.date_text(g.day), g.systems_of(g.player).size(), g.systems.size()] if won
-			else "Am %s ist dein letztes System verloren gegangen." % GalaxyDB.date_text(g.day), 560, 18),
+		UiKit.wrap("%s beherrscht die Galaxie. In Runde %d gehören dir %d von %d Systemen." % [GalaxyDB.empire_name(g.player), g.turn, g.systems_of(g.player).size(), g.systems.size()] if won
+			else "In Runde %d ist dein letztes System verloren gegangen." % g.turn, 560, 18),
 		_big("Weiterspielen" if won else "Galaxie ansehen", close_popup), _big("Zum Hauptmenü", hub.to_main_menu)], 14), Callable(), 600.0)

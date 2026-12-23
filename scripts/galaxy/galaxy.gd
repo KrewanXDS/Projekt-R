@@ -1,6 +1,7 @@
 class_name Galaxy
 extends RefCounted
 ## Zustand und Regeln der Galaxiekarte: Wirtschaft, Flotten, Forschung, Diplomatie und Kriege.
+## Der Spieler zieht zuerst, dann nacheinander die anderen Reiche, danach beginnt die nächste Runde.
 ## Läuft auch ohne Bild. Systeme, Reiche, Flotten und Schiffe sind einfache Dictionaries,
 ## damit ein Spielstand der ganze Zustand in einer Datei ist.
 
@@ -9,28 +10,34 @@ signal battle_ready(battle: Dictionary)                  # Schlacht mit Beteilig
 signal offer_received(offer: Dictionary)
 signal ended(victory: bool)
 signal borders_changed
+signal moved(fleet_id: int, from: int, to: int)
+signal turn_started
 
-const SAVE_VERSION := 2
-const STEP := 0.25                   # Tage je Rechenschritt
-const SAVED: Array[String] = ["seed_value", "day", "player", "difficulty", "systems", "empires", "fleets", "relations", "offers",
-	"next_id", "over", "log_lines"]
+const SAVE_VERSION := 3
+const SAVED: Array[String] = ["seed_value", "turn", "clock", "player", "difficulty", "systems", "empires", "fleets", "relations", "offers",
+	"next_id", "over", "log_lines", "battle", "ending", "acting", "movers"]
+
+const DETOUR := 240.0                 # so viel Umweg ist es wert, Gegnern auszuweichen
 
 var rng := RandomNumberGenerator.new()
 var seed_value := 0
-var day := 0.0
+var turn := 1
+var clock := 0                       # zählt Ankünfte: Wer später kommt, greift an
 var player := ""
 var difficulty := 1
 var systems: Array = []
 var empires := {}
 var fleets: Array = []
 var relations := {}
-var offers: Array = []               # Angebote an den Spieler: {type, from, day}
+var offers: Array = []               # Angebote an den Spieler: {type, from}
 var log_lines: Array = []
 var next_id := 1
 var over := false
-var battle := {}                     # wartende Schlacht des Spielers, hält die Zeit an
+var battle := {}                     # wartende Schlacht des Spielers, hält alle Züge an
+var ending := false                  # Runde ist beendet, die Reiche ziehen gerade
+var acting: Array = []               # Reiche, die in dieser Runde noch ziehen
+var movers: Array = []               # Flotten, die gerade ihren Weg abfliegen
 var ai_plays_player := false         # nur für automatische Tests
-var _rest := 0.0
 
 
 # --- Speichern ----------------------------------------------------------------
@@ -184,10 +191,11 @@ func empire_power(id: String) -> float:
 	return p
 
 
-func fleet_speed(f: Dictionary) -> float:
+## So weit kommt die Flotte in einer Runde, das langsamste Schiff bestimmt es.
+func fleet_range(f: Dictionary) -> float:
 	var v := INF
 	for s: Dictionary in f.ships:
-		v = minf(v, GalaxyDB.SHIPS[s["class"]].speed)
+		v = minf(v, GalaxyDB.SHIPS[s["class"]].range)
 	return v * (1.0 + tech(f.owner, "antrieb") + perk(f.owner, "tempo"))
 
 
@@ -207,21 +215,18 @@ func travel(a: int, b: int) -> float:
 	return distance(a, b) / (GalaxyDB.HUB_SPEED if systems[a].hub or systems[b].hub else 1.0)
 
 
-func fleet_pos(f: Dictionary) -> Vector2:
-	if f.at >= 0:
-		return systems[f.at].pos
-	return (systems[f.from].pos as Vector2).lerp(systems[f.to].pos, f.prog)
 
 
-## System, in dem die Flotte steht oder als Nächstes ankommt.
-func anchor(f: Dictionary) -> int:
-	return f.at if f.at >= 0 else f.to
 
-
-## Kürzester erlaubter Weg ohne den Startpunkt. Leer: kein Weg.
+## Kürzester erlaubter Weg ohne den Startpunkt. Leer: kein Weg. Bekannte Gegner auf der Strecke werden umflogen.
 func find_path(owner: String, from: int, to: int) -> Array:
 	if from == to or not may_enter(owner, to):
 		return []
+	var danger := {}
+	var known := seen_systems(owner) if owner == player and not ai_plays_player else {}
+	for f: Dictionary in fleets:
+		if at_war(owner, f.owner) and (known.is_empty() or known.has(f.at)):
+			danger[f.at] = true
 	var dist := {from: 0.0}
 	var prev := {}
 	var open := [from]
@@ -236,7 +241,7 @@ func find_path(owner: String, from: int, to: int) -> Array:
 		for n: int in systems[cur].lanes:
 			if not may_enter(owner, n):
 				continue
-			var d: float = dist[cur] + travel(cur, n)
+			var d: float = dist[cur] + travel(cur, n) + (DETOUR if n != to and (danger.has(n) or at_war(owner, systems[n].owner)) else 0.0)
 			if d < dist.get(n, INF):
 				dist[n] = d
 				prev[n] = cur
@@ -250,23 +255,57 @@ func find_path(owner: String, from: int, to: int) -> Array:
 	return path
 
 
-## Restliche Reisezeit in Tagen.
-func eta(f: Dictionary) -> float:
-	var d := 0.0
+## Anteil der Reichweite, den der Sprung dorthin kostet.
+func jump_cost(f: Dictionary, from: int, to: int) -> float:
+	return travel(from, to) / fleet_range(f)
+
+
+## Ein Sprung geht mit voller Reichweite immer, auch wenn er zu weit wäre.
+func _enough(moves: float, cost: float) -> bool:
+	return moves >= cost - 0.001 or moves >= 0.999
+
+
+## In wie vielen Runden die Flotte am Ziel ist. 0: noch in dieser.
+func eta(f: Dictionary) -> int:
+	var moves: float = f.moves
 	var last: int = f.at
-	if f.at < 0:
-		d = travel(f.from, f.to) * (1.0 - float(f.prog))
-		last = f.to
+	var turns := 0
 	for n: int in f.path:
-		d += travel(last, n)
+		var cost := jump_cost(f, last, n)
+		if not _enough(moves, cost):
+			turns += 1
+			moves = 1.0
+		moves = maxf(0.0, moves - cost) if not at_war(f.owner, systems[n].owner) else 0.0
 		last = n
-	return d / fleet_speed(f)
+	return turns
+
+
+## Systeme, die die Flotte in dieser Runde noch erreicht. seen: Gegner nur dort beachten.
+func reach(f: Dictionary, seen: Dictionary) -> Dictionary:
+	var best := {f.at: float(f.moves)}
+	var open := [f.at]
+	while not open.is_empty():
+		var cur: int = open.pop_front()
+		for n: int in systems[cur].lanes:
+			var cost := jump_cost(f, cur, n)
+			if not may_enter(f.owner, n) or not _enough(best[cur], cost):
+				continue
+			var left := maxf(0.0, best[cur] - cost)
+			if at_war(f.owner, systems[n].owner) or (seen.has(n) and _guarded(f.owner, n)):
+				left = 0.0
+			if left > best.get(n, -1.0):
+				best[n] = left
+				open.append(n)
+	best.erase(f.at)
+	return best
+
+
+func _guarded(owner: String, sys: int) -> bool:
+	return fleets.any(func(o: Dictionary) -> bool: return o.at == sys and at_war(owner, o.owner))
 
 
 func destination(f: Dictionary) -> int:
-	if not f.path.is_empty():
-		return f.path.back()
-	return f.to if f.at < 0 else -1
+	return f.path.back() if not f.path.is_empty() else -1
 
 
 ## Aufklärung: Man sieht Flotten bei eigenen und verbündeten Systemen, bei eigenen Flotten und einen Sprung weiter,
@@ -282,7 +321,7 @@ func seen_systems(id: String) -> Dictionary:
 		if s.owner == id or allied(id, s.owner):
 			eyes[s.id] = true
 	for f: Dictionary in fleets_of(id):
-		eyes[anchor(f)] = true
+		eyes[f.at] = true
 	for e: int in eyes:
 		out[e] = true
 		for n: int in systems[e].lanes:
@@ -321,7 +360,7 @@ func level_cap(s: Dictionary) -> int:
 	return int(GalaxyDB.PLANETS[s.planet].max)
 
 
-## Entwicklungspunkte je Tag. Jedes Gebäude hilft, Siedlungen am meisten.
+## Entwicklungspunkte je Runde. Jedes Gebäude hilft, Siedlungen am meisten.
 func development(s: Dictionary) -> float:
 	if s.owner == "" or not s.occ.is_empty() or int(s.level) >= level_cap(s):
 		return 0.0
@@ -331,7 +370,7 @@ func development(s: Dictionary) -> float:
 	return v
 
 
-func _develop_day(s: Dictionary) -> void:
+func _develop(s: Dictionary) -> void:
 	s.dev += development(s)
 	if int(s.level) < level_cap(s) and s.dev >= GalaxyDB.LEVEL_COST[int(s.level) - 1]:
 		s.dev = 0.0
@@ -401,8 +440,8 @@ func build(sys: int, b: String) -> bool:
 	var s: Dictionary = systems[sys]
 	var level := int(s.buildings.get(b, 0)) + 1
 	_pay(s.owner, GalaxyDB.building_cost(b, level))
-	var days := float(GalaxyDB.BUILDINGS[b].days) * (1.0 + 0.4 * (level - 1))
-	s.build = {"what": b, "level": level, "left": days, "total": days}
+	var turns := GalaxyDB.building_turns(b, level)
+	s.build = {"what": b, "level": level, "left": turns, "total": turns}
 	return true
 
 
@@ -421,10 +460,18 @@ func ship_cost(s: Dictionary, cls: String) -> Dictionary:
 	return out
 
 
-## Bauzeit in Tagen. Größere Werften arbeiten schneller.
-func ship_days(s: Dictionary, cls: String) -> float:
+## Bauaufwand, den die Werft je Runde schafft.
+func yard_work(s: Dictionary) -> float:
 	var k: float = GalaxyDB.SPECIALS[s.special].get("yard_speed", 1.0) if s.special != "" else 1.0
-	return float(GalaxyDB.SHIPS[cls].days) / (k * (1.0 + tech(s.owner, "flottenbau")) * (0.75 + 0.25 * int(s.buildings.get("werft", 1))))
+	return GalaxyDB.YARD_WORK * k * (1.0 + tech(s.owner, "flottenbau") + bonus(s.owner, "werft")) * (0.75 + 0.25 * int(s.buildings.get("werft", 1)))
+
+
+## In wie vielen Runden der Auftrag mit dieser Nummer fertig ist. extra: weiterer Aufwand am Ende der Liste.
+func yard_turns(s: Dictionary, index: int, extra := 0.0) -> int:
+	var work := extra
+	for i in mini(index + 1, s.yard.size()):
+		work += float(s.yard[i].left)
+	return maxi(1, ceili(work / yard_work(s) - 0.001))
 
 
 func ship_problem(sys: int, cls: String) -> String:
@@ -447,8 +494,8 @@ func order_ship(sys: int, cls: String) -> bool:
 	var s: Dictionary = systems[sys]
 	var cost := ship_cost(s, cls)
 	_pay(s.owner, cost)
-	var days := ship_days(s, cls)
-	s.yard.append({"class": cls, "left": days, "total": days, "cost": cost})
+	var work: float = GalaxyDB.SHIPS[cls].work
+	s.yard.append({"class": cls, "left": work, "total": work, "cost": cost})
 	return true
 
 
@@ -478,13 +525,13 @@ func _ship_name(owner: String) -> String:
 	return base if n < names.size() else "%s %s" % [base, ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][mini(n / names.size() - 1, 8)]]
 
 
-## Die fünf Kapitäne des Prototyps zuerst, danach neue Namen mit denselben Persönlichkeiten.
+## Erst die benannten Kapitäne der Fraktion, danach neue Namen mit denselben Persönlichkeiten.
 func _new_captain(e: Dictionary) -> Dictionary:
-	var personas := CaptainDB.CAPTAINS.keys()
+	var personas := CaptainDB.CAPTAINS.keys().filter(func(c: String) -> bool: return CaptainDB.CAPTAINS[c].get("faction", e.id) == e.id)
 	var n: int = e.used_captains.size()
-	var persona: String = personas[(n - 1) % personas.size()] if n > 0 else personas[0]
+	var persona: String = personas[n % personas.size()]
 	var full: String = CaptainDB.CAPTAINS[persona].name
-	if n > personas.size():
+	if n >= personas.size():
 		persona = personas[rng.randi() % personas.size()]
 		full = "%s %s" % [GalaxyDB.CAPTAIN_FIRST[rng.randi() % GalaxyDB.CAPTAIN_FIRST.size()], GalaxyDB.CAPTAIN_LAST[rng.randi() % GalaxyDB.CAPTAIN_LAST.size()]]
 	e.used_captains.append(full)
@@ -542,46 +589,47 @@ func new_fleet(owner: String, sys: int, ships: Array) -> Dictionary:
 	while n in used:
 		n += 1
 	var f := {"id": next_id, "owner": owner, "number": n, "name": "%d. Flotte" % n if owner != GalaxyDB.PIRATES else "Piratenbande",
-		"ships": ships, "at": sys, "from": sys, "to": -1, "prog": 0.0, "path": [], "retreat": false, "arrived": day}
+		"ships": ships, "at": sys, "moves": 1.0, "path": [], "retreat": false, "arrived": clock}
 	next_id += 1
 	fleets.append(f)
 	return f
 
 
-## Gibt false zurück, wenn es keinen erlaubten Weg gibt. queue hängt das Ziel an den Weg an.
+## Legt den Weg fest, geflogen wird mit advance(). false: kein erlaubter Weg. queue hängt das Ziel an den Weg an.
 func move_fleet(f: Dictionary, to: int, queue := false) -> bool:
-	if f.retreat:
-		return false
 	if queue and destination(f) >= 0:
 		var more := find_path(f.owner, destination(f), to)
 		f.path.append_array(more)
 		return not more.is_empty()
-	if f.at >= 0:
-		if f.at == to:
-			f.path = []
-			return true
-		var p := find_path(f.owner, f.at, to)
-		if p.is_empty():
-			return false
-		f.path = p
-		return true
-	# Unterwegs: weiterfliegen oder umkehren, je nachdem was kürzer ist.
-	var leg := travel(f.from, f.to)
-	var ahead := find_path(f.owner, f.to, to)
-	var back := find_path(f.owner, f.from, to)
-	var d_ahead := INF if ahead.is_empty() and f.to != to else leg * (1.0 - float(f.prog)) + _path_length(f.to, ahead)
-	var d_back := INF if back.is_empty() and f.from != to else leg * float(f.prog) + _path_length(f.from, back)
-	if d_ahead == INF and d_back == INF:
+	var path := find_path(f.owner, f.at, to)
+	if path.is_empty() and f.at != to:
 		return false
-	if d_back < d_ahead:
-		var t: int = f.from
-		f.from = f.to
-		f.to = t
-		f.prog = 1.0 - float(f.prog)
-		f.path = back
-	else:
-		f.path = ahead
+	f.path = path
 	return true
+
+
+func can_jump(f: Dictionary) -> bool:
+	return not f.path.is_empty() and may_enter(f.owner, f.path[0]) and _enough(f.moves, jump_cost(f, f.at, f.path[0]))
+
+
+## Ein Sprung auf dem Weg. Feindliche Systeme und Flotten halten für diese Runde auf.
+func jump(f: Dictionary) -> void:
+	var from: int = f.at
+	var to: int = f.path.pop_front()
+	f.moves = maxf(0.0, float(f.moves) - jump_cost(f, from, to))
+	f.at = to
+	clock += 1
+	f.arrived = clock
+	if at_war(f.owner, systems[to].owner) or _guarded(f.owner, to):
+		f.moves = 0.0
+	moved.emit(f.id, from, to)
+	check_battles()
+
+
+## Fliegt den Weg so weit ab, wie es in dieser Runde geht. Der Rest folgt am Ende der nächsten Runden.
+func advance(f: Dictionary) -> void:
+	while battle.is_empty() and f in fleets and can_jump(f):
+		jump(f)
 
 
 func _path_length(from: int, path: Array) -> float:
@@ -593,17 +641,16 @@ func _path_length(from: int, path: Array) -> float:
 	return d
 
 
-## Hält an. Unterwegs fliegt die Flotte noch bis zum nächsten System.
 func stop_fleet(f: Dictionary) -> void:
-	if not f.retreat:
-		f.path = []
+	f.path = []
 
 
 ## Schiffe von b wandern zu a, solange dort Platz ist.
 func merge(a: Dictionary, b: Dictionary) -> bool:
-	if a.id == b.id or a.owner != b.owner or a.at < 0 or a.at != b.at or a.ships.size() >= GalaxyDB.MAX_SHIPS:
+	if a.id == b.id or a.owner != b.owner or a.at != b.at or a.ships.size() >= GalaxyDB.max_ships(a.owner):
 		return false
-	while not b.ships.is_empty() and a.ships.size() < GalaxyDB.MAX_SHIPS:
+	a.moves = minf(a.moves, b.moves)
+	while not b.ships.is_empty() and a.ships.size() < GalaxyDB.max_ships(a.owner):
 		a.ships.append(b.ships.pop_front())
 	if b.ships.is_empty():
 		fleets.erase(b)
@@ -612,11 +659,14 @@ func merge(a: Dictionary, b: Dictionary) -> bool:
 
 ## Teilt die genannten Schiffe als neue Flotte ab.
 func split(f: Dictionary, ids: Array) -> Dictionary:
-	if f.at < 0 or ids.is_empty() or ids.size() >= f.ships.size():
+	if ids.is_empty() or ids.size() >= f.ships.size():
 		return {}
 	var out: Array = f.ships.filter(func(s: Dictionary) -> bool: return s.id in ids)
 	f.ships = f.ships.filter(func(s: Dictionary) -> bool: return s.id not in ids)
-	return new_fleet(f.owner, f.at, out)
+	var n := new_fleet(f.owner, f.at, out)
+	n.moves = f.moves
+	n.arrived = f.arrived
+	return n
 
 
 ## Der Kapitän des neuen Flaggschiffs übernimmt das alte.
@@ -648,7 +698,7 @@ func scrap(f: Dictionary, ship_id: int) -> void:
 func nearest_system(f: Dictionary, wanted: Callable) -> int:
 	var best := -1
 	var bd := INF
-	var from := anchor(f)
+	var from: int = f.at
 	for s: Dictionary in systems:
 		if not wanted.call(s):
 			continue
@@ -666,28 +716,33 @@ func nearest_yard(f: Dictionary) -> int:
 	return nearest_system(f, func(s: Dictionary) -> bool: return s.owner == f.owner and int(s.buildings.get("werft", 0)) > 0)
 
 
-## Geschlagene oder ausgewiesene Flotten ziehen ins nächste eigene System ab und nehmen so lange keine Befehle an.
+## Geschlagene oder ausgewiesene Flotten ziehen sich ins nächste sichere eigene System zurück und sind danach erschöpft.
+## Gibt es keines, ist die Flotte verloren.
 func _send_home(f: Dictionary) -> void:
-	var from := anchor(f)
+	var from: int = f.at
 	var best := -1
 	var bd := INF
 	for s: Dictionary in systems:
-		if s.owner == f.owner and s.id != from and distance(from, s.id) < bd:
+		if s.owner == f.owner and s.id != from and distance(from, s.id) < bd and not _guarded(f.owner, s.id):
 			bd = distance(from, s.id)
 			best = s.id
 	if best < 0 or f.ships.is_empty():
 		fleets.erase(f)
+		if f.owner == player and not f.ships.is_empty():
+			_tell("%s findet keinen sicheren Hafen mehr und ist verloren." % f.name, "krieg", from)
 		return
 	f.retreat = true
-	f.from = from
-	f.at = -1
-	f.to = best
-	f.prog = 0.0
+	f.moves = 0.0
 	f.path = []
+	f.at = best
+	clock += 1
+	f.arrived = clock
+	moved.emit(f.id, from, best)
 
 
 # --- Diplomatie und Krieg -----------------------------------------------------
 
+const PEACE_AFTER := 4                # Runden
 const STATUS_LABEL := {"frieden": "Frieden", "krieg": "Krieg", "buendnis": "Bündnis", "pakt": "Nichtangriffspakt"}
 
 
@@ -714,7 +769,7 @@ func declare_war(a: String, b: String) -> bool:
 func _start_war(a: String, b: String) -> void:
 	var r := rel(a, b)
 	r.status = "krieg"
-	r.since = day
+	r.since = turn
 	r.score = 0.0
 	r.value = minf(float(r.value), -60.0)
 	offers = offers.filter(func(o: Dictionary) -> bool: return not (player in [a, b] and o.from in [a, b]))
@@ -723,12 +778,12 @@ func _start_war(a: String, b: String) -> void:
 func _set_status(a: String, b: String, status: String) -> void:
 	var r := rel(a, b)
 	r.status = status
-	r.since = day
+	r.since = turn
 	if status == "frieden":
 		r.value = maxf(float(r.value), -35.0)
 		# Wer kein Durchflugrecht mehr hat, verlässt das fremde Gebiet. Eroberungen bleiben.
 		for f: Dictionary in fleets.duplicate():
-			if f.owner in [a, b] and not f.retreat and not may_enter(f.owner, anchor(f)):
+			if f.owner in [a, b] and not may_enter(f.owner, f.at):
 				_send_home(f)
 	elif status == "buendnis":
 		r.value = maxf(float(r.value), 50.0)
@@ -742,11 +797,11 @@ func willingness(from: String, to: String, type: String) -> float:
 	var r := rel(from, to)
 	match type:
 		"frieden":
-			var length := day - float(r.since)
+			var length := turn - int(r.since)
 			var score := war_score(to, from)
 			# Wer weit vorn liegt, hat seine Kriegsziele erreicht und lässt mit sich reden.
 			var mood := 18.0 if score > 55.0 else -score * 0.8
-			return length / 25.0 + mood - 14.0 + (6.0 if enemies_of(to).size() > 1 else 0.0)
+			return length * 1.2 + mood - 14.0 + (6.0 if enemies_of(to).size() > 1 else 0.0)
 		"pakt":
 			return float(r.value) - 10.0
 		"buendnis":
@@ -766,7 +821,7 @@ func proposal_problem(from: String, to: String, type: String) -> String:
 			if r.status == "buendnis": return "Erst das Bündnis auflösen"
 		"frieden":
 			if r.status != "krieg": return "Ihr seid nicht im Krieg"
-			if day - float(r.since) < 30.0: return "Frühestens 30 Tage nach Kriegsbeginn"
+			if turn - int(r.since) < PEACE_AFTER: return "Frühestens %d Runden nach Kriegsbeginn" % PEACE_AFTER
 		"pakt":
 			if r.status != "frieden": return "Nur im Frieden möglich"
 		"buendnis":
@@ -776,7 +831,7 @@ func proposal_problem(from: String, to: String, type: String) -> String:
 		"geschenk":
 			if r.status == "krieg": return "Nicht im Krieg"
 			if float(empires[from].credits) < 100.0: return "Kostet 100 Credits"
-	if type in ["frieden", "pakt", "buendnis"] and day - float(r.get("asked", -99.0)) < 15.0:
+	if type in ["frieden", "pakt", "buendnis"] and turn - int(r.get("asked", -99)) < 2:
 		return "Sie haben gerade erst abgelehnt"
 	return ""
 
@@ -802,7 +857,7 @@ func propose(to: String, type: String) -> bool:
 		_set_status(player, to, type)
 		_tell("%s stimmt zu: %s." % [GalaxyDB.empire_name(to), STATUS_LABEL[type]], "gut", -1)
 		return true
-	r.asked = day
+	r.asked = turn
 	_tell("%s lehnt ab: %s." % [GalaxyDB.empire_name(to), STATUS_LABEL[type]], "warnung", -1)
 	return false
 
@@ -820,10 +875,10 @@ func answer_offer(offer: Dictionary, yes: bool) -> void:
 ## Vorschlag eines KI-Reichs. Andere KI-Reiche antworten sofort, der Spieler bekommt eine Anfrage.
 func ai_propose(from: String, to: String, type: String) -> void:
 	if to == player and not ai_plays_player:
-		if offers.any(func(o: Dictionary) -> bool: return o.from == from) or day - float(rel(from, to).get("offered", -999.0)) < 90.0:
+		if offers.any(func(o: Dictionary) -> bool: return o.from == from) or turn - int(rel(from, to).get("offered", -999)) < 4:
 			return
-		rel(from, to).offered = day
-		var o := {"type": type, "from": from, "day": day}
+		rel(from, to).offered = turn
+		var o := {"type": type, "from": from}
 		offers.append(o)
 		offer_received.emit(o)
 	elif willingness(from, to, type) >= 0.0:
@@ -838,7 +893,7 @@ func _add_score(winner: String, loser: String, points: float) -> void:
 
 
 func _tell(text: String, kind: String, sys: int) -> void:
-	log_lines.append({"text": text, "kind": kind, "sys": sys, "day": day})
+	log_lines.append({"text": text, "kind": kind, "sys": sys, "turn": turn})
 	if log_lines.size() > 80:
 		log_lines.pop_front()
 	note.emit(text, kind, sys)
@@ -846,50 +901,40 @@ func _tell(text: String, kind: String, sys: int) -> void:
 
 # --- Ablauf -------------------------------------------------------------------
 
-## Lässt Zeit vergehen. Bricht ab, sobald eine Schlacht des Spielers wartet.
-func advance(days: float) -> void:
-	_rest += days
-	while _rest >= STEP and battle.is_empty():
-		_rest -= STEP
-		var before := int(day)
-		day += STEP
-		for f: Dictionary in fleets.duplicate():
-			_move(f, STEP)
-		if int(day) != before:
-			_daily()
-		_check_battles()
-	if not battle.is_empty():
-		_rest = 0.0
-
-
-func _move(f: Dictionary, dt: float) -> void:
-	if f.at >= 0:
-		if f.path.is_empty():
-			return
-		if not may_enter(f.owner, f.path[0]):
-			f.path = []
-			return
-		f.from = f.at
-		f.to = f.path.pop_front()
-		f.at = -1
-		f.prog = 0.0
-	var speed := fleet_speed(f) * (1.6 if f.retreat else 1.0)
-	f.prog += speed * dt / travel(f.from, f.to)
-	if f.prog < 1.0:
+## Beendet den Zug des Spielers. Danach step_turn() aufrufen, bis ending wieder false ist.
+func end_turn() -> void:
+	if ending or not battle.is_empty():
 		return
-	f.at = f.to
-	f.prog = 0.0
-	f.arrived = day
-	if not may_enter(f.owner, f.at):
-		_send_home(f)
+	ending = true
+	acting = [player] + empires.keys().filter(func(id: String) -> bool: return id != player)
+	movers = []
+
+
+## Ein kleiner Schritt: ein Sprung, ein Reich überlegt oder die neue Runde beginnt. Wartet, solange eine Schlacht ansteht.
+func step_turn() -> void:
+	if not ending or not battle.is_empty():
 		return
-	if f.retreat:
-		f.retreat = false
-	if f.owner == player and f.path.is_empty():
-		_tell("%s hat %s erreicht." % [f.name, systems[f.at].name], "info", f.at)
+	if not movers.is_empty():
+		var f := fleet(movers[0])
+		if not f.is_empty() and can_jump(f):
+			jump(f)
+		else:
+			movers.pop_front()
+	elif acting.is_empty():
+		_new_turn()
+	else:
+		var id: String = acting.pop_front()
+		if empires[id].alive:
+			if id != player or ai_plays_player:
+				GalaxyAI.think(self, id)
+			movers = fleets_of(id).map(func(f: Dictionary) -> int: return f.id)
 
 
-func _daily() -> void:
+func _new_turn() -> void:
+	ending = false
+	turn += 1
+	for s: Dictionary in systems:
+		_occupy(s)
 	for id: String in empires:
 		var e: Dictionary = empires[id]
 		if not e.alive:
@@ -897,34 +942,39 @@ func _daily() -> void:
 		var inc := income(id)
 		for r: String in ["credits", "metall"]:
 			e[r] = maxf(0.0, float(e[r]) + float(inc[r]))
-		if id == player and e.credits <= 0.0 and int(day) % 30 == 0:
-			_tell("Die Kasse ist leer. Unbezahlte Schiffe verfallen.", "warnung", -1)
-		_research_day(e, inc.forschung)
 		if e.credits <= 0.0:
+			if id == player:
+				_tell("Die Kasse ist leer. Unbezahlte Schiffe verfallen.", "warnung", -1)
 			for f: Dictionary in fleets_of(id):
 				for s: Dictionary in f.ships:
-					s.hull = maxf(0.2, float(s.hull) - 0.004)
+					s.hull = maxf(0.2, float(s.hull) - 0.1)
+		_study(e, inc.forschung)
 	for s: Dictionary in systems:
-		_build_day(s)
-		_develop_day(s)
-		_recruit_day(s)
-		_occupy_day(s)
+		_work(s)
+		_develop(s)
+		_recruit(s)
 	for f: Dictionary in fleets:
-		_repair_day(f)
-	for id: String in empires:
-		if empires[id].alive and (id != player or ai_plays_player):
-			GalaxyAI.think(self, id)
+		_repair(f)
+		f.moves = 0.5 if f.retreat else 1.0        # nach einem Rückzug fehlt Zeit
+		f.retreat = false
+		if not f.path.is_empty() and not may_enter(f.owner, f.path[0]):
+			f.path = []
+	if not fleets_of(player).is_empty() and not fleets_of(player).any(func(f: Dictionary) -> bool: return f.ships.any(func(s: Dictionary) -> bool: return s.flag)):
+		_new_flagship()
 	GalaxyAI.drift(self)
 	_check_empires()
+	turn_started.emit()
 
 
-func _research_day(e: Dictionary, points: float) -> void:
+func _study(e: Dictionary, points: float) -> void:
 	_next_research(e)
-	if e.research.is_empty():
-		return
-	var line: String = e.research.line
-	e.research.points += points
-	if e.research.points >= GalaxyDB.tech_cost(line, e.tech[line]):
+	while points > 0.0 and not e.research.is_empty():
+		var line: String = e.research.line
+		var need: float = GalaxyDB.tech_cost(line, e.tech[line]) - float(e.research.points)
+		if points < need:
+			e.research.points += points
+			return
+		points -= need                 # der Rest geht in den nächsten Auftrag
 		e.tech[line] += 1
 		e.research = {}
 		if e.id == player:
@@ -934,34 +984,42 @@ func _research_day(e: Dictionary, points: float) -> void:
 			_tell("Die Labore haben keinen Auftrag mehr.", "warnung", -1)
 
 
-func _build_day(s: Dictionary) -> void:
+func _work(s: Dictionary) -> void:
 	if s.owner == "" or not s.occ.is_empty():
 		return
 	if not s.build.is_empty():
-		s.build.left -= 1.0
-		if s.build.left <= 0.0:
+		s.build.left -= 1
+		if s.build.left <= 0:
 			s.buildings[s.build.what] = s.build.level
 			if s.owner == player:
 				_tell("%s Stufe %d auf %s fertig." % [GalaxyDB.BUILDINGS[s.build.what].label, s.build.level, s.name], "gut", s.id)
 			s.build = {}
-	if not s.yard.is_empty() and int(s.buildings.get("werft", 0)) > 0:
-		s.yard[0].left -= 1.0
-		if s.yard[0].left <= 0.0:
-			var ship := new_ship(s.owner, s.yard.pop_front()["class"])
-			_garrison(s, ship)
-			if s.owner == player:
-				_tell("%s %s läuft auf %s vom Stapel." % [ShipDB.CLASSES[ship["class"]].label, ship.name, s.name], "gut", s.id)
+	if int(s.buildings.get("werft", 0)) == 0:
+		return
+	var work := yard_work(s)
+	var done: Array[String] = []
+	while work > 0.0 and not s.yard.is_empty():
+		var used := minf(work, s.yard[0].left)
+		s.yard[0].left -= used
+		work -= used
+		if s.yard[0].left > 0.01:
+			break
+		var ship := new_ship(s.owner, s.yard.pop_front()["class"])
+		_garrison(s, ship)
+		done.append("%s %s" % [ShipDB.CLASSES[ship["class"]].label, ship.name])
+	if s.owner == player and not done.is_empty():
+		_tell("Neu auf %s: %s." % [s.name, ", ".join(done)], "gut", s.id)
 
 
 ## Der Freihafen stellt dem Besitzer regelmäßig ein Schiff.
-func _recruit_day(s: Dictionary) -> void:
+func _recruit(s: Dictionary) -> void:
 	if s.special == "" or s.owner == "" or not s.occ.is_empty():
 		return
 	var every := int(GalaxyDB.SPECIALS[s.special].get("recruit", 0))
-	if every == 0 or int(day) % every != 0:
+	if every == 0 or turn % every != 0:
 		return
-	var classes: Array[String] = ["fregatte", "fregatte", "torpedoschiff", "kreuzer"]
-	var ship := new_ship(s.owner, classes[rng.randi() % classes.size()])
+	var roles: Array[String] = ["fregatte", "fregatte", "torpedo", "kreuzer"]
+	var ship := new_ship(s.owner, ShipDB.class_of(s.owner, roles[rng.randi() % roles.size()]))
 	_garrison(s, ship)
 	if s.owner == player:
 		_tell("Söldner schließen sich an: %s %s auf %s." % [ShipDB.CLASSES[ship["class"]].label, ship.name, s.name], "gut", s.id)
@@ -969,29 +1027,39 @@ func _recruit_day(s: Dictionary) -> void:
 
 func _garrison(s: Dictionary, ship: Dictionary) -> void:
 	for f: Dictionary in fleets_at(s.id):
-		if f.owner == s.owner and f.path.is_empty() and f.ships.size() < (GalaxyDB.MAX_SHIPS if s.owner == player else GalaxyAI.stack_size(self, s.owner)):
+		if f.owner == s.owner and f.path.is_empty() and f.ships.size() < (GalaxyDB.max_ships(s.owner) if s.owner == player else GalaxyAI.stack_size(self, s.owner)):
 			f.ships.append(ship)
 			return
 	new_fleet(s.owner, s.id, [ship])
 
 
-func _repair_day(f: Dictionary) -> void:
-	if f.at < 0 or not (systems[f.at].owner == f.owner or allied(f.owner, systems[f.at].owner)):
+func _repair(f: Dictionary) -> void:
+	if not (systems[f.at].owner == f.owner or allied(f.owner, systems[f.at].owner)):
 		return
-	var rate := (0.006 + 0.012 * int(systems[f.at].buildings.get("werft", 0))) * (1.0 + perk(f.owner, "reparatur"))
+	var rate := (0.15 + 0.2 * int(systems[f.at].buildings.get("werft", 0))) * (1.0 + perk(f.owner, "reparatur"))
 	for s: Dictionary in f.ships:
 		s.hull = minf(1.0, float(s.hull) + rate)
 
 
-func occupation_days(s: Dictionary) -> float:
+## Runden bis zur Eroberung mit genug Schiffen.
+func occupation_turns(s: Dictionary) -> float:
 	if s.owner == "":
-		return 20.0
-	var days := 50.0 + 5.0 * int(s.level) + 25.0 * int(s.buildings.get("festung", 0)) + (45.0 if s.capital else 0.0)
-	return days * float(GalaxyDB.SPECIALS[s.special].get("siege", 1.0) if s.special != "" else 1.0)
+		return 1.0
+	var turns := 1.0 + 0.12 * int(s.level) + 0.5 * int(s.buildings.get("festung", 0)) + (0.8 if s.capital else 0.0)
+	return turns * float(GalaxyDB.SPECIALS[s.special].get("siege", 1.0) if s.special != "" else 1.0)
 
 
-## Wer allein mit Schiffen in einem herrenlosen oder feindlichen System steht, nimmt es ein.
-func _occupy_day(s: Dictionary) -> void:
+## Fortschritt je Runde. Wenige Schiffe brauchen länger, bei Reichen mit kleinen Flotten zählt jedes mehr.
+func siege_rate(s: Dictionary, by: String) -> float:
+	var n := 0.0
+	for f: Dictionary in fleets_at(s.id):
+		if f.owner == by:
+			n += f.ships.size()
+	return clampf(0.3 + 0.15 * n * 50.0 / GalaxyDB.max_ships(by), 0.0, 1.0) / occupation_turns(s)
+
+
+## Wer am Ende einer Runde allein mit Schiffen in einem herrenlosen oder feindlichen System steht, nimmt es ein.
+func _occupy(s: Dictionary) -> void:
 	var force := {}
 	var defended := false
 	for f: Dictionary in fleets_at(s.id):
@@ -1000,7 +1068,7 @@ func _occupy_day(s: Dictionary) -> void:
 		elif f.owner == s.owner or allied(f.owner, s.owner):
 			defended = true
 		elif s.owner == "" or at_war(f.owner, s.owner):
-			force[f.owner] = int(force.get(f.owner, 0)) + f.ships.size()
+			force[f.owner] = true
 	if defended or force.is_empty():
 		s.occ = {}
 		return
@@ -1010,14 +1078,14 @@ func _occupy_day(s: Dictionary) -> void:
 		s.occ = {"by": by, "progress": 0.0}
 		if s.owner == player:
 			_tell("%s wird von %s belagert!" % [s.name, GalaxyDB.empire_name(by)], "krieg", s.id)
-	s.occ.progress += clampf(0.4 + 0.2 * int(force[by]), 0.0, 1.6) / occupation_days(s)
+	s.occ.progress += siege_rate(s, by)
 	var fort := int(s.buildings.get("festung", 0)) if s.owner != "" else 0
 	if fort > 0:
 		for f: Dictionary in fleets_at(s.id):
 			if at_war(f.owner, s.owner):
 				for ship: Dictionary in f.ships:
-					ship.hull = maxf(0.1, float(ship.hull) - 0.005 * fort)
-	if s.occ.progress >= 1.0:
+					ship.hull = maxf(0.1, float(ship.hull) - 0.05 * fort)
+	if s.occ.progress >= 0.999:
 		_conquer(s, by)
 
 
@@ -1076,7 +1144,7 @@ func _check_empires() -> void:
 
 # --- Schlachten ---------------------------------------------------------------
 
-func _check_battles() -> void:
+func check_battles() -> void:
 	for s: Dictionary in systems:
 		while battle.is_empty():
 			var pair := _hostile_pair(fleets_at(s.id))
@@ -1121,7 +1189,7 @@ func win_chance(a: Dictionary, b: Dictionary) -> float:
 
 ## Wer länger da ist, verteidigt und nutzt die Deckung eines Asteroidenfelds.
 func _site_factor(f: Dictionary, other: Dictionary) -> float:
-	if f.at < 0 or systems[f.at].planet != "asteroiden":
+	if systems[f.at].planet != "asteroiden":
 		return 1.0
 	return 1.15 if f.arrived < other.arrived else 1.0
 
@@ -1168,8 +1236,9 @@ func finish_battle(b: Dictionary, winner_id: int, hulls: Dictionary) -> Dictiona
 				_add_score(other.owner, f.owner, GalaxyDB.SHIPS[s["class"]].score)
 	if win.ships.is_empty():
 		fleets.erase(win)
-	_send_home(lose)
+	win.moves = 0.0
 	battle = {}
+	_send_home(lose)
 	var text := "Schlacht um %s: %s besiegt %s. Verluste %d zu %d." % [systems[b.sys].name, GalaxyDB.empire_name(win.owner), GalaxyDB.empire_name(lose.owner),
 		res.lost[win.owner].size(), res.lost[lose.owner].size()]
 	if player in [win.owner, lose.owner]:

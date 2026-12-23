@@ -3,7 +3,7 @@ class_name GalaxyDB
 ## Eine Runde ist ein Monat, Erträge und Unterhalt gelten je Runde.
 
 const PIRATES := "piraten"
-const VICTORY_SHARE := 0.6
+const VICTORY_SHARE := 0.75
 const START_YEAR := 2480
 const MONTHS: Array[String] = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
 const RESOURCES: Array[String] = ["credits", "metall", "forschung"]

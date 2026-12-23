@@ -9,7 +9,6 @@ signal single_battle_wanted
 
 enum View { BRIDGE, TABLE }
 
-const SPEEDS: Array[float] = [0.5, 1.0, 2.5, 6.0, 14.0]     # Tage je Sekunde
 const ZOOM_MIN := 0.42
 const ZOOM_MAX := 2.55
 const STATIONS := [
@@ -30,8 +29,6 @@ const ESCORT := [Vector3(-520, -60, -1150), Vector3(560, -40, -1300), Vector3(-1
 
 var galaxy: Galaxy
 var playing := false                 # false: Hauptmenü, die Galaxie auf dem Tisch ist nur Kulisse
-var paused := true
-var speed_i := 1
 var view: View = View.BRIDGE
 var space: Space
 var flagship: Ship
@@ -60,7 +57,7 @@ var _look := ""                      # was gerade vor dem Fenster ist
 var _fleet_look := ""
 var _refresh := 0.0
 var _panning := false
-var _last_autosave := -1
+var reachable := {}                  # Systeme, die die gewählte Flotte in dieser Runde erreicht
 var _menu_time := 0.0
 
 
@@ -105,7 +102,7 @@ func _tunnel_mesh() -> void:
 
 func to_main_menu() -> void:
 	playing = false
-	_set_galaxy(GalaxyGen.create("union", 1, 1, 7))
+	_set_galaxy(GalaxyGen.create("republik", 1, 1, 7))
 	_set_view(View.BRIDGE)
 	ui.show_popup("haupt")
 
@@ -138,14 +135,16 @@ func save_game(title: String) -> void:
 
 func _set_galaxy(g: Galaxy) -> void:
 	galaxy = g
-	paused = true
 	selected.clear()
 	marked.clear()
 	selected_system = -1
 	last_event = -1
-	_last_autosave = int(g.day) / 30
 	g.note.connect(_on_note)
-	g.battle_ready.connect(func(_b: Dictionary) -> void: _battle_found())
+	g.moved.connect(_on_moved)
+	g.turn_started.connect(_on_turn_started)
+	g.battle_ready.connect(func(_b: Dictionary) -> void:
+		if playing:
+			SaveGames.save(galaxy, SaveGames.BEFORE_BATTLE))
 	g.offer_received.connect(func(_o: Dictionary) -> void:
 		sound.ui("call")
 		ui.show_popup("angebot"))
@@ -158,7 +157,7 @@ func _set_galaxy(g: Galaxy) -> void:
 	map.show_galaxy(g)
 	_update_window(true)
 	var home := flag_fleet()
-	focus = _table2(g.fleet_pos(home)) if not home.is_empty() else Vector2.ZERO
+	focus = _table2(g.systems[home.at if not home.is_empty() else int(g.me().capital)].pos)
 	zoom = 1.5
 	_zoom = zoom
 	ui.rebuild()
@@ -184,7 +183,7 @@ func flag_ship() -> Dictionary:
 ## Baut Flaggschiff, Brücke und Begleitschiffe neu auf, wenn sich die Flotte geändert hat.
 func _update_ships() -> void:
 	var own := flag_ship()
-	var cls: String = own.get("class", "schlachtschiff")
+	var cls: String = own.get("class", ShipDB.class_of(galaxy.player, "schlachtschiff"))
 	var others := []
 	for s: Dictionary in flag_fleet().get("ships", []):
 		if not s.flag and others.size() < ESCORT.size():
@@ -246,14 +245,15 @@ func _build_bridge(cls: String, ship_name: String) -> void:
 		labels.append(l)
 
 
+## Das Flaggschiff fliegt gerade von einem System zum nächsten.
 func in_hyperspace() -> bool:
 	var f := flag_fleet()
-	return not f.is_empty() and f.at < 0
+	return not f.is_empty() and map.trips.has(f.id)
 
 
 func window_system() -> int:
 	var f := flag_fleet()
-	return galaxy.anchor(f) if not f.is_empty() else int(galaxy.me().capital)
+	return int(f.at) if not f.is_empty() else int(galaxy.me().capital)
 
 
 func _update_window(instantly := false) -> void:
@@ -293,9 +293,8 @@ func _step_window(dt: float) -> void:
 
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.1)
-	if playing and running():
-		galaxy.advance(dt * SPEEDS[speed_i])
-		_autosave()
+	if playing:
+		_step_turn()
 	_refresh -= dt
 	if _refresh <= 0.0:
 		_refresh = 0.25
@@ -303,6 +302,8 @@ func _process(delta: float) -> void:
 		_update_ships()
 		refresh_map()
 	_step_window(dt)
+	# Auf der Brücke soll man den Hyperraum auch sehen, auf der Karte zählt Tempo.
+	map.pace = 2.0 if view == View.BRIDGE and in_hyperspace() else 0.45
 	map.step(dt)
 	_step_camera(dt)
 	ui.step(dt)
@@ -312,8 +313,59 @@ func _process(delta: float) -> void:
 		Input.mouse_mode = want
 
 
-func running() -> bool:
-	return not paused and not ui.blocks_time() and galaxy.battle.is_empty()
+## Lässt die Reiche nacheinander ziehen. Sichtbare Flüge und Schlachten halten den Ablauf an.
+func _step_turn() -> void:
+	if ui.popup != "" or map.busy():
+		return
+	var until := Time.get_ticks_msec() + 12
+	while galaxy.ending and galaxy.battle.is_empty() and not map.busy() and Time.get_ticks_msec() < until and ui.popup == "":
+		galaxy.step_turn()
+	if not galaxy.battle.is_empty() and not map.busy():
+		_battle_found()
+
+
+## Beendet die Runde des Spielers.
+func end_turn() -> void:
+	if galaxy.ending or map.busy() or not galaxy.battle.is_empty() or galaxy.over and not galaxy.me().alive:
+		return
+	sound.ui("order")
+	galaxy.end_turn()
+
+
+func _on_moved(id: int, from: int, to: int) -> void:
+	var f := galaxy.fleet(id)
+	if playing and (f.owner == galaxy.player or Settings.value("karte/gegnerzuege") and (map.seen.has(from) or map.seen.has(to))):
+		map.fly(id, from, to)
+
+
+func _on_turn_started() -> void:
+	if not playing:
+		return
+	refresh_map()
+	_update_ships()
+	sound.ui("call", -14.0)
+	var every: int = [0, 1, 3][int(Settings.value("karte/autospeichern"))]
+	if every > 0 and galaxy.turn % every == 0:
+		SaveGames.save(galaxy, SaveGames.AUTO)
+
+
+## Was vor dem Ende der Runde noch offen ist.
+func open_points() -> Array[String]:
+	var out: Array[String] = []
+	if galaxy.me().research.is_empty() and GalaxyDB.tech_lines(galaxy.player).any(func(l: String) -> bool: return galaxy.research_problem(galaxy.player, l) == ""):
+		out.append("Forschung ohne Auftrag")
+	var idle := galaxy.fleets_of(galaxy.player).filter(_idle).size()
+	if idle > 0:
+		out.append("1 Flotte untätig" if idle == 1 else "%d Flotten untätig" % idle)
+	var yards := galaxy.systems_of(galaxy.player).filter(func(s: Dictionary) -> bool: return s.buildings.has("werft") and s.yard.is_empty() and s.occ.is_empty()).size()
+	if yards > 0:
+		out.append("1 Werft ohne Auftrag" if yards == 1 else "%d Werften ohne Auftrag" % yards)
+	return out
+
+
+## Steht ohne Befehl herum, obwohl sie noch fliegen könnte. Wer gerade ein System einnimmt, hat zu tun.
+func _idle(f: Dictionary) -> bool:
+	return f.path.is_empty() and f.moves > 0.3 and galaxy.systems[f.at].owner == galaxy.player
 
 
 func mouse_free() -> bool:
@@ -322,6 +374,8 @@ func mouse_free() -> bool:
 
 func refresh_map() -> void:
 	map.refresh(selected, selected_system)
+	var own := own_selected()
+	reachable = galaxy.reach(own[0], map.seen) if own.size() == 1 and not galaxy.ending else {}
 
 
 func _drop_lost() -> void:
@@ -329,13 +383,6 @@ func _drop_lost() -> void:
 	marked = marked.filter(func(id: int) -> bool: return selected.any(func(f: int) -> bool:
 		return galaxy.fleet(f).ships.any(func(s: Dictionary) -> bool: return s.id == id)))
 
-
-func _autosave() -> void:
-	var every: int = [0, 1, 3][int(Settings.value("karte/autospeichern"))]
-	var month := int(galaxy.day) / 30
-	if every > 0 and month - _last_autosave >= every and galaxy.battle.is_empty():
-		_last_autosave = month
-		SaveGames.save(galaxy, SaveGames.AUTO)
 
 
 func _step_camera(dt: float) -> void:
@@ -431,15 +478,11 @@ func _on_note(text: String, kind: String, sys: int) -> void:
 	if sys >= 0:
 		last_event = sys
 	ui.toast(text, kind)
-	var mine := kind == "krieg" and (GalaxyDB.empire_name(galaxy.player) in text or "belagert" in text or "gefallen" in text)
-	if mine:
+	if kind == "krieg" and (GalaxyDB.empire_name(galaxy.player) in text or "belagert" in text or "gefallen" in text):
 		sound.ui("alarm", -14.0)
-		if Settings.value("karte/pause_ereignis") and galaxy.battle.is_empty():
-			paused = true
 
 
 func _battle_found() -> void:
-	SaveGames.save(galaxy, SaveGames.BEFORE_BATTLE)
 	sound.ui("alarm", -10.0)
 	jump_to(galaxy.battle.sys)
 	ui.show_popup("schlacht")
@@ -463,7 +506,6 @@ func battle_lead() -> void:
 
 
 func _after_battle() -> void:
-	paused = true
 	_drop_lost()
 	_update_ships()
 	refresh_map()
@@ -485,15 +527,12 @@ func battle_setup() -> Dictionary:
 		var ships := []
 		for k in list.size():
 			var ship: Dictionary = list[k]
-			var base: Array = ShipDB.PLAYER_FLEET if i == 0 else ShipDB.ENEMY_FLEET
-			# Die Schlacht stellt selbst auf, das ist nur ein Startwert ohne Überschneidung.
-			var spot: Vector3 = base[k].pos if k < base.size() else Vector3((k % 10 - 4.5) * 480.0, 0, (3500.0 + (k / 10) * 650.0) * (1.0 if i == 0 else -1.0))
 			var mods := galaxy.ship_mods(f.owner, ship["class"])
 			mods.hull *= site.hull
 			mods.shield *= site.shield
 			var captain: Dictionary = ship.captain
-			ships.append({"id": ship.id, "name": ship.name, "class": ship["class"], "hull": ship.hull, "pos": spot, "mods": mods,
-				"captain": captain.get("persona", "brandt") if i == 0 and k > 0 else "",
+			ships.append({"id": ship.id, "name": ship.name, "class": ship["class"], "hull": ship.hull, "mods": mods,
+				"captain": captain.get("persona", "") if i == 0 and k > 0 else "",
 				"captain_name": captain.get("name", "Erster Offizier"), "trust": captain.get("trust", 0.7)})
 		out["player" if i == 0 else "enemy"] = {"faction": f.owner, "mods": galaxy.combat_mods(f.owner), "ships": ships}
 	return out
@@ -551,20 +590,20 @@ func own_selected() -> Array:
 
 func order_move(sys: int, queue := false) -> void:
 	var list := own_selected()
-	if list.is_empty():
+	if list.is_empty() or galaxy.ending or not galaxy.battle.is_empty():
 		return
 	var ok := false
-	var fleeing := false
 	for f: Dictionary in list:
-		fleeing = fleeing or f.retreat
 		ok = galaxy.move_fleet(f, sys, queue) or ok
-	if ok:
-		sound.ui("order")
-	elif fleeing:
-		ui.toast("Diese Flotte zieht sich gerade zurück.", "warnung")
-	else:
+	if not ok:
 		var o: String = galaxy.systems[sys].owner
 		ui.toast("Kein Weg dorthin. %s" % ("Ohne Bündnis oder Krieg darfst du nicht in das Gebiet von %s." % GalaxyDB.empire_name(o) if not galaxy.may_enter(galaxy.player, sys) else "Fremdes Gebiet versperrt die Route."), "warnung")
+		return
+	sound.ui("order")
+	for f: Dictionary in list:
+		galaxy.advance(f)
+	_drop_lost()
+	refresh_map()
 
 
 func merge_selected() -> void:
@@ -578,7 +617,7 @@ func merge_selected() -> void:
 		select_fleet(list[0].id)
 		sound.ui("order")
 	else:
-		ui.toast("Hier gibt es nichts zu vereinen. Flotten müssen im selben System stehen und haben höchstens %d Schiffe." % GalaxyDB.MAX_SHIPS, "warnung")
+		ui.toast("Hier gibt es nichts zu vereinen. Flotten müssen im selben System stehen und haben höchstens %d Schiffe." % GalaxyDB.max_ships(galaxy.player), "warnung")
 
 
 func split_selected() -> void:
@@ -606,13 +645,22 @@ func stop_selected() -> void:
 func repair_selected() -> void:
 	for f: Dictionary in own_selected():
 		var y := galaxy.nearest_yard(f)
-		if y < 0 or not galaxy.move_fleet(f, y):
+		if y < 0:
 			ui.toast("Keine Werft erreichbar.", "warnung")
+		elif y == f.at:
+			ui.toast("%s liegt schon an einer Werft und wird bis zur nächsten Runde repariert." % f.name, "info")
+		else:
+			order_move_to(f, y)
+
+
+func order_move_to(f: Dictionary, sys: int) -> void:
+	if not galaxy.ending and galaxy.battle.is_empty() and galaxy.move_fleet(f, sys):
+		galaxy.advance(f)
 
 
 func _cycle_fleet(idle_only: bool) -> void:
 	var list := galaxy.fleets_of(galaxy.player).filter(func(f: Dictionary) -> bool:
-		return not idle_only or (f.at >= 0 and f.path.is_empty()))
+		return not idle_only or _idle(f))
 	if list.is_empty():
 		ui.toast("Keine untätige Flotte.", "info")
 		return
@@ -627,7 +675,7 @@ func _cycle_fleet(idle_only: bool) -> void:
 func show_fleet(f: Dictionary) -> void:
 	_set_view(View.TABLE)
 	select_fleet(f.id)
-	focus = _table2(galaxy.fleet_pos(f))
+	focus = _table2(galaxy.systems[f.at].pos)
 	zoom = minf(zoom, 1.3)
 
 
@@ -668,10 +716,6 @@ func _unhandled_input(e: InputEvent) -> void:
 		_mouse_button(e)
 
 
-func set_speed(i: int) -> void:
-	speed_i = clampi(i, 0, SPEEDS.size() - 1)
-	paused = false
-
 
 func action(a: String) -> void:
 	match a:
@@ -694,10 +738,7 @@ func action(a: String) -> void:
 	if not playing:
 		return
 	match a:
-		"pause": paused = not paused
-		"tempo_1", "tempo_2", "tempo_3", "tempo_4", "tempo_5": set_speed(int(a.right(1)) - 1)
-		"schneller": set_speed(speed_i + 1)
-		"langsamer": set_speed(speed_i - 1)
+		"runde", "ja": end_turn()
 		"ansicht": toggle_view()
 		"sessel": toggle_seat()
 		"benutzen":
@@ -715,7 +756,7 @@ func action(a: String) -> void:
 				show_fleet(flag_fleet())
 		"zentrieren":
 			if not selected.is_empty():
-				focus = _table2(galaxy.fleet_pos(galaxy.fleet(selected[0])))
+				focus = _table2(galaxy.systems[galaxy.fleet(selected[0]).at].pos)
 			elif selected_system >= 0:
 				jump_to(selected_system)
 		"ereignis":
@@ -723,7 +764,7 @@ func action(a: String) -> void:
 				show_system(last_event)
 		"flotte_weiter": _cycle_fleet(false)
 		"untaetig": _cycle_fleet(true)
-		"flotte_1", "flotte_2", "flotte_3", "flotte_4":
+		"flotte_1", "flotte_2", "flotte_3", "flotte_4", "flotte_5", "flotte_6", "flotte_7", "flotte_8", "flotte_9":
 			for f: Dictionary in galaxy.fleets_of(galaxy.player):
 				if f.number == int(a.right(1)):
 					show_fleet(f)
@@ -778,7 +819,7 @@ func _mouse_button(e: InputEventMouseButton) -> void:
 				var s := system_at(e.position)
 				if s < 0:                  # Rechtsklick auf eine fremde Flotte: zu ihrem System
 					var f := fleet_at(e.position)
-					s = galaxy.anchor(galaxy.fleet(f)) if f >= 0 else -1
+					s = int(galaxy.fleet(f).at) if f >= 0 else -1
 				if s >= 0:
 					order_move(s, e.shift_pressed)
 

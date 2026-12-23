@@ -145,9 +145,10 @@ static func _rock(detail: int) -> Mesh:
 
 static func _wrecks(root: Node3D, rng: RandomNumberGenerator, sun: Vector3, ambient: float, count: int, size: float, spread: float) -> void:
 	for i in count:
-		var cls: String = ["fregatte", "kreuzer", "schlachtschiff"][i % 3]
+		var faction: String = GalaxyDB.EMPIRES.keys()[i % 2]
+		var cls := ShipDB.class_of(faction, ["fregatte", "kreuzer", "schlachtschiff"][i % 3])
 		var m := MeshInstance3D.new()
-		m.mesh = ShipBuilder.get_model(cls, "union" if i % 2 == 0 else "dominion").mesh
+		m.mesh = ShipBuilder.get_model(cls, faction).mesh
 		var length: float = ShipDB.CLASSES[cls].length
 		var a := (float(i) + rng.randf() * 0.6) / count * TAU
 		m.position = Vector3(cos(a), rng.randf_range(-0.15, 0.15), sin(a)) * spread * rng.randf_range(0.25, 0.7)
