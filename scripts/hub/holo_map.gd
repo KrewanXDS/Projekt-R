@@ -1,0 +1,221 @@
+class_name HoloMap
+extends Node3D
+## Die Galaxie als Hologramm auf dem Kartentisch der Brücke. 1 Einheit entspricht 1 Meter.
+
+const RADIUS := Bridge.HOLO_R
+const HOVER := 0.055
+
+var galaxy: Galaxy
+var scale_k := 0.003                 # Karteneinheiten -> Meter
+var disc_mat: ShaderMaterial
+var nodes: Array[Dictionary] = []    # je System: {planet, ring}
+var ships := {}                      # Flotten-ID -> MeshInstance3D
+var seen := {}
+var _content: Node3D
+
+
+func _ready() -> void:
+	var disc := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2.ONE * RADIUS * 2.0
+	disc.mesh = pm
+	disc_mat = ShaderMaterial.new()
+	disc_mat.shader = preload("res://shaders/holo_map.gdshader")
+	disc_mat.set_shader_parameter("radius", RADIUS)
+	disc.material_override = disc_mat
+	_plain(disc)
+	add_child(disc)
+
+
+func _plain(m: GeometryInstance3D) -> void:
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.layers = 2
+
+
+func show_galaxy(g: Galaxy) -> void:
+	galaxy = g
+	if _content:
+		_content.queue_free()
+	_content = Node3D.new()
+	add_child(_content)
+	nodes.clear()
+	ships.clear()
+	var far := 1.0
+	for s: Dictionary in g.systems:
+		far = maxf(far, (s.pos as Vector2).length())
+	scale_k = RADIUS * 0.90 / far
+	disc_mat.set_shader_parameter("reach", GalaxyGen.SPACING * scale_k * 0.95)
+	_lanes()
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = 40
+	sphere.rings = 20
+	var quad := PlaneMesh.new()
+	quad.size = Vector2.ONE * 2.0
+	for s: Dictionary in g.systems:
+		var r := 0.024 if s.planet == "gas" else (0.021 if s.capital else 0.017)
+		var m := MeshInstance3D.new()
+		m.mesh = sphere
+		m.scale = Vector3.ONE * r
+		m.position = to_table(s.pos) + Vector3(0, 0.034, 0)
+		m.rotation = Vector3(0.4, float(s.seed), 0.3)
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/planet.gdshader")
+		PlanetLook.apply(mat, s.planet, s.seed)
+		mat.set_shader_parameter("ambient", 0.35)
+		mat.set_shader_parameter("sun_dir", Vector3(0.4, 0.75, 0.5).normalized())
+		m.material_override = mat
+		_plain(m)
+		_content.add_child(m)
+		var ring := MeshInstance3D.new()
+		ring.mesh = quad
+		ring.scale = Vector3.ONE * 0.042
+		ring.position = to_table(s.pos) + Vector3(0, 0.004, 0)
+		var rm := ShaderMaterial.new()
+		rm.shader = preload("res://shaders/system_ring.gdshader")
+		ring.material_override = rm
+		_plain(ring)
+		_content.add_child(ring)
+		nodes.append({"planet": m, "ring": rm})
+	refresh([], -1)
+
+
+func _lanes() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for s: Dictionary in galaxy.systems:
+		for n: int in s.lanes:
+			if n < s.id:
+				continue
+			var a := to_table(s.pos)
+			var b := to_table(galaxy.systems[n].pos)
+			var d := (b - a).normalized()
+			var w := d.cross(Vector3.UP) * 0.0016
+			a += d * 0.032 + Vector3(0, 0.003, 0)
+			b += -d * 0.032 + Vector3(0, 0.003, 0)
+			for p: Vector3 in [a - w, a + w, b + w, a - w, b + w, b - w]:
+				st.add_vertex(p)
+	var m := MeshInstance3D.new()
+	m.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(0.45, 0.72, 1.0, 0.42)
+	m.material_override = mat
+	_plain(m)
+	_content.add_child(m)
+
+
+## Shader rechnen linear, ohne Umrechnung wirken die Farben blass.
+func _tint(c: Color) -> Vector3:
+	var l := c.srgb_to_linear()
+	return Vector3(l.r, l.g, l.b)
+
+
+func to_table(p: Vector2) -> Vector3:
+	return Vector3(p.x, 0, p.y) * scale_k
+
+
+## Besitz, Eroberungen, Auswahl und Aufklärung neu einfärben.
+func refresh(selected_fleets: Array, selected_system: int) -> void:
+	seen = galaxy.seen_systems(galaxy.player)
+	var order := galaxy.empires.keys()
+	var data := PackedVector4Array()
+	data.resize(48)
+	var colors := PackedVector3Array()
+	colors.resize(8)
+	for i in order.size():
+		var c := GalaxyDB.empire_color(order[i])
+		colors[i] = _tint(c)
+	for s: Dictionary in galaxy.systems:
+		var p := to_table(s.pos)
+		data[s.id] = Vector4(p.x, p.z, order.find(s.owner), s.occ.get("progress", 0.0))
+		var rm: ShaderMaterial = nodes[s.id].ring
+		var c := GalaxyDB.empire_color(s.owner)
+		rm.set_shader_parameter("tint", _tint(c))
+		rm.set_shader_parameter("capital", 1.0 if s.capital else 0.0)
+		rm.set_shader_parameter("selected", 1.0 if s.id == selected_system else 0.0)
+		rm.set_shader_parameter("occ", s.occ.get("progress", 0.0))
+		if not s.occ.is_empty():
+			var o := GalaxyDB.empire_color(s.occ.by)
+			rm.set_shader_parameter("occ_tint", _tint(o))
+	disc_mat.set_shader_parameter("systems", data)
+	disc_mat.set_shader_parameter("colors", colors)
+	disc_mat.set_shader_parameter("count", galaxy.systems.size())
+	for id: int in ships:
+		(ships[id].material_override as ShaderMaterial).set_shader_parameter("strength", 1.7 if id in selected_fleets else 0.9)
+
+
+func is_seen(f: Dictionary) -> bool:
+	return f.owner == galaxy.player or seen.has(galaxy.anchor(f)) or galaxy.over
+
+
+## Bewegt die Schiffsmodelle an ihren Ort.
+func step(dt: float) -> void:
+	for n in nodes:
+		(n.planet as MeshInstance3D).rotate_object_local(Vector3.UP, dt * 0.12)
+	var used := {}
+	var slots := {}
+	for f: Dictionary in galaxy.fleets:
+		if not is_seen(f):
+			continue
+		used[f.id] = true
+		var m: MeshInstance3D = ships.get(f.id)
+		var cls := _lead_class(f)
+		if m == null or m.get_meta("cls") != cls:
+			if m:
+				m.queue_free()
+			m = _ship_model(f, cls)
+		var p := to_table(galaxy.fleet_pos(f)) + Vector3(0, HOVER, 0)
+		var yaw := PI * 0.75
+		if f.at >= 0:
+			var slot: int = slots.get(f.at, 0)
+			slots[f.at] = slot + 1
+			var a := -0.6 + slot * 1.15
+			p += Vector3(cos(a), 0, sin(a)) * 0.05
+		else:
+			var d: Vector2 = (galaxy.systems[f.to].pos - galaxy.systems[f.from].pos).normalized()
+			yaw = atan2(-d.x, -d.y)
+		m.position = p
+		m.rotation.y = yaw
+	for id: int in ships.keys():
+		if not used.has(id):
+			ships[id].queue_free()
+			ships.erase(id)
+
+
+func _lead_class(f: Dictionary) -> String:
+	var best := ""
+	for s: Dictionary in f.ships:
+		if best == "" or ShipDB.CLASSES[s["class"]].length > ShipDB.CLASSES[best].length:
+			best = s["class"]
+	return best
+
+
+func _ship_model(f: Dictionary, cls: String) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = ShipBuilder.get_model(cls, f.owner).mesh
+	var length: float = ShipDB.CLASSES[cls].length
+	m.scale = Vector3.ONE * (0.034 + length / 640.0 * 0.026) / length
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/holo.gdshader")
+	var c := GalaxyDB.empire_color(f.owner)
+	mat.set_shader_parameter("tint", _tint(c))
+	mat.set_shader_parameter("strength", 0.9)
+	m.material_override = mat
+	m.set_meta("cls", cls)
+	_plain(m)
+	_content.add_child(m)
+	ships[f.id] = m
+	return m
+
+
+func fleet_point(id: int) -> Vector3:
+	return ships[id].global_position if ships.has(id) else Vector3.INF
+
+
+func system_point(id: int) -> Vector3:
+	return global_transform * (to_table(galaxy.systems[id].pos) + Vector3(0, 0.03, 0))

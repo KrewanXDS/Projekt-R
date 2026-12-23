@@ -37,6 +37,13 @@ jobs:
           "$RUNNER_TEMP/godot" --headless -- --autotest=3=1 2>&1 | tee test.log
           grep -q '^Siege:' test.log
           ! grep -qE 'SCRIPT ERROR|KEIN ENDE' test.log
+      - name: Galaxiekarte und Brücke prüfen
+        run: |
+          "$RUNNER_TEMP/godot" --headless -- --galaxytest=3=6 2>&1 | tee galaxy.log
+          grep -q 'Fehler: 0' galaxy.log
+          "$RUNNER_TEMP/godot" --headless -- --hubtest 2>&1 | tee hub.log
+          grep -q '^Brücke geprüft' hub.log
+          ! grep -hE 'SCRIPT ERROR|FEHLER' galaxy.log hub.log
       - name: Windows-Version bauen
         run: |
           mkdir -p build/ProjektR

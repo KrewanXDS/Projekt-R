@@ -1,7 +1,7 @@
 # Projekt R
 
-Action-RTS im Weltraum. Du führst deine Flotte von der Brücke deines Flaggschiffs aus.
-Aktueller Stand: **Schlacht-Prototyp**, um das Gameplay zu testen.
+Action-RTS im Weltraum. Du führst dein Reich und deine Flotten von der Brücke deines Mutterschiffs aus.
+Aktueller Stand: **Grundgerüst der Kampagne** mit Galaxiekarte, dazu die Raumschlacht.
 
 ## Spielen
 
@@ -10,30 +10,41 @@ Aktueller Stand: **Schlacht-Prototyp**, um das Gameplay zu testen.
 
 Für ein Update reicht es, `ProjektR.pck` zu ersetzen, solange die Godot-Version gleich bleibt.
 
-## Wichtigste Tasten
+## Kampagne
+
+Der Holotisch auf der Brücke ist die Galaxiekarte, die Konsolen öffnen Forschung, Schiffbau und Diplomatie.
+Vor dem Fenster liegt der Planet des Systems, in dem dein Flaggschiff steht, oder unterwegs der Hyperraum.
+Du gewinnst mit 60 Prozent aller Systeme.
 
 | Taste | Wirkung |
 | --- | --- |
-| H | alle Tasten anzeigen |
-| Leertaste | Pause, Befehle bleiben möglich |
-| V | Brücke oder Vogelperspektive |
-| Tab, R | Ziel und Teilziel wählen |
-| C, B, X | Kurs aufs Ziel, Breitseite, Stopp |
-| G, F | Torpedos, Feuer frei oder einstellen |
-| 1 bis 5, 0 | Schiffe wählen |
-| F1 bis F6 | Angriff, Flanke, Formation, Halten, Decken, Rückzug |
-| J, K | Eingriffsgruppe Alpha oder Beta rufen |
-| Eingabe, Rücktaste | Bitte eines Kapitäns annehmen oder ablehnen |
+| H | alle Tasten anzeigen, auch in der Schlacht |
+| V | Galaxiekarte oder Brücke |
+| Leertaste, 1 bis 5 | Pause, Geschwindigkeit |
+| F, P, G, K, R, L | Forschung, Schiffbau, Flotten, Diplomatie, Reich, Logbuch |
+| Rechtsklick | gewählte Flotte schicken, mit Umschalt Ziele anhängen |
+| Tab, U | nächste Flotte, nächste untätige Flotte |
+| M, T, X, Z | Flotten vereinen, teilen, anhalten, zur Werft |
+| F5, F9 | schnell speichern und laden |
+
+Spielstände und Einstellungen liegen in `%APPDATA%\Godot\app_userdata\Projekt R`.
 
 ## Entwicklung
 
 Godot 4.8, reines GDScript. Projektordner in Godot öffnen und F5 drücken.
 
-- `scripts/data/`: Werte der Schiffe und Persönlichkeiten der Kapitäne, hier wird ausbalanciert
+- `scripts/data/`: Werte der Galaxie (`galaxy_db.gd`), der Schiffe und Kapitäne, hier wird ausbalanciert
+- `scripts/galaxy/`: Regeln, Erzeugung und KI der Kampagne, laufen auch ohne Bild
+- `scripts/hub/`: Brücke, Holotisch und Oberfläche der Kampagne, `map_hotkeys.gd` enthält ihre Tasten
 - `scripts/battle/`: Regeln der Schlacht, laufen auch ohne Bild
-- `scripts/view/`, `shaders/`: Schiffe, Brücke, Weltraum, Effekte
-- `scripts/hotkeys.gd`: alle Tasten
-- `godot --headless -- --autotest=10=1`: zehn Schlachten auf Stufe „Mittel“ automatisch durchspielen
+- `scripts/view/`, `shaders/`: Schiffe, Brücke, Weltraum, Planeten, Effekte
+- `scripts/hotkeys.gd`: Tasten in der Schlacht
 - `tools/make_audio.py`: erzeugt die Töne neu
+
+Automatische Prüfungen, jeweils nach `godot --headless --`:
+
+- `--autotest=10=1`: zehn Schlachten auf Stufe „Mittel“
+- `--galaxytest=5=10`: fünf Galaxien je zehn Jahre
+- `--hubtest`: jede Taste, alle Fenster, Speichern und zwei Schlachten der Kampagne
 
 Schrift: Exo 2, SIL Open Font License (`fonts/OFL.txt`).

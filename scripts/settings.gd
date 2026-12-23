@@ -14,7 +14,6 @@ const DEFAULTS := {
 	"spiel/randscrollen": false,
 	"karte/autospeichern": 1,        # 0 aus, 1 monatlich, 2 alle drei Monate
 	"karte/pause_ereignis": true,
-	"karte/hinweise": true,
 }
 
 static var _values := {}
