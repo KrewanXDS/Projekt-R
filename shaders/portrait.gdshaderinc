@@ -13,7 +13,8 @@ uniform float headset = 0.0;
 uniform float skin = 0.75;       // Helligkeit der Haut
 uniform float hair_tone = 0.3;
 uniform float turn = 0.25;
-uniform int species = 0;          // 0 Mensch, 1 Selkaner (hoher Schädel, große Augen), 2 Thurr (Hörner, Schuppen)
+uniform int species = 0;          // 0 Mensch, 1 Selkaner (hoher Schädel, große Augen), 2 Thurr (Hörner, Schuppen), 3 Roboter
+uniform int robot = 0;            // Bauart: 0 Androide, 1 Kampfmaschine mit Sehschlitz, 2 Zyklop, 3 altes Gerippe
 uniform float visor = 0.0;       // Helm mit leuchtendem Sichtband
 uniform float phase = 0.0;
 uniform float talk = 0.0;        // 1, solange gesprochen wird
@@ -49,8 +50,91 @@ float mouth_open(float time) {
 	return talk * (0.5 + 0.5 * sin(time * 17.0 + phase)) * (0.6 + 0.4 * sin(time * 7.3)) * 0.05;
 }
 
+float rbox(vec3 p, vec3 b, float r) {
+	vec3 q = abs(p) - b + r;
+	return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
+}
+vec2 pick(vec2 a, float d, float m) { return d < a.x ? vec2(d, m) : a; }
+// Scheibe mit Achse nach vorn
+float disc(vec3 p, float r, float h) { return max(length(p.xy) - r, abs(p.z) - h); }
+
+// Roboterkopf. Material 8 Panzerplatte, 9 leuchtend, 10 dunkles Gelenk, 5 blankes Metall
+vec2 robot_head(vec3 p, float time) {
+	vec3 s = vec3(abs(p.x), p.yz);
+	float open = mouth_open(time) * 1.6;
+	vec2 res;
+	// Hals: Säule mit Ringen und zwei Kolben
+	float neck = cap(p, vec3(0, -0.55, -0.16), vec3(0, -1.5, -0.22), 0.21 + 0.022 * sin(p.y * 58.0));
+	res = vec2(neck * 0.8, 10.0);
+	res = pick(res, cap(s, vec3(0.30, -0.42, -0.10), vec3(0.36, -1.5, -0.10), 0.050), 5.0);
+	if (robot == 0) {
+		// Glatter Schädel, abgesetzte Gesichtsplatte, runde Linsen
+		float skull = ell(p - vec3(0, 0.24, -0.10), vec3(0.68, 0.72, 0.80));
+		skull = max(skull, -(abs(p.z - 0.30 + p.y * 0.20) - 0.014));
+		float plate = smin(ell(p - vec3(0, 0.06, 0.12), vec3(0.55, 0.66, 0.66)), ell(p - vec3(0, -0.34, 0.24), vec3(0.40 * jaw, 0.40, 0.44)), 0.14);
+		plate = smin(plate, cap(p, vec3(0, 0.14, 0.72), vec3(0, -0.18, 0.80), 0.030), 0.10);
+		plate = smax(plate, -(length(s - vec3(0.235, 0.05, 0.80)) - 0.150), 0.03);
+		plate = max(plate, -(abs(p.y + 0.36) - 0.010));
+		res = pick(res, skull * 0.9, 8.0);
+		res = pick(res, plate * 0.9, 8.0);
+		res = pick(res, smin(ell(p - vec3(0, -0.60 - open, 0.30), vec3(0.30 * jaw, 0.17, 0.32)), length(s - vec3(0.38, -0.44, 0.06)) - 0.10, 0.12), 8.0);
+		res = pick(res, length(vec2(length(s.xy - vec2(0.235, 0.05)) - 0.115, s.z - 0.69)) - 0.024, 5.0);
+		res = pick(res, length(s - vec3(0.235, 0.05, 0.63)) - 0.092, 9.0);
+		res = pick(res, max(abs(s.x - 0.70) - 0.06, length(s.yz - vec2(0.02, -0.06)) - 0.20), 5.0);
+	} else if (robot == 1) {
+		// Kantiger Kampfhelm, durchgehender Sehschlitz, Kamm und Kühlrippen
+		vec3 w = p - vec3(0, 0.16, -0.08);
+		float box = rbox(w, vec3(0.62 - 0.12 * smoothstep(0.1, 0.8, w.y), 0.66, 0.74 - 0.18 * smoothstep(0.1, 0.8, w.y)), 0.16);
+		box = smax(box, dot(s, normalize(vec3(0.75, 0.0, 0.66))) - 0.80, 0.05);
+		box = max(box, -rbox(p - vec3(0, 0.07, 0.72), vec3(0.56, 0.085, 0.24), 0.02));
+		res = pick(res, box * 0.8, 8.0);
+		res = pick(res, max(rbox(p - vec3(0, 0.07, 0.30), vec3(0.47, 0.055, 0.24), 0.02), -(p.z - 0.05)), 9.0);
+		res = pick(res, rbox(p - vec3(0, 0.80, -0.10), vec3(0.045, 0.20, 0.52), 0.03), 5.0);
+		vec3 j = p - vec3(0, -0.52 - open, 0.26);
+		float chin = smax(rbox(j, vec3(0.42 * jaw, 0.22, 0.42), 0.07), dot(vec3(s.x, j.y, j.z), normalize(vec3(0.7, -0.35, 0.6))) - 0.42, 0.04);
+		chin = max(chin, -max(abs(fract(p.x * 9.0) - 0.5) / 9.0 - 0.022, max(abs(j.y) - 0.10, 0.30 - j.z)));
+		res = pick(res, chin * 0.8, 8.0);
+		res = pick(res, rbox(s - vec3(0.68, 0.10, -0.10), vec3(0.09, 0.24, 0.24), 0.04), 5.0);
+		res = pick(res, cap(s, vec3(0.74, 0.30, -0.16), vec3(0.78, 1.02, -0.26), 0.018), 5.0);
+	} else if (robot == 2) {
+		// Zyklop: eine große Linse, seitliche Klappen
+		float skull = smin(ell(p - vec3(0, 0.16, -0.10), vec3(0.72, 0.62, 0.74)), rbox(p - vec3(0, -0.28, 0.0), vec3(0.40 * jaw, 0.36, 0.46), 0.12), 0.16);
+		skull = max(skull, -(length(p - vec3(0, 0.12, 0.86)) - 0.34));
+		skull = max(skull, -(abs(p.y - 0.56) - 0.010));
+		res = pick(res, skull * 0.9, 8.0);
+		res = pick(res, length(vec2(length(p.xy - vec2(0, 0.12)) - 0.30, p.z - 0.62)) - 0.050, 5.0);
+		res = pick(res, length(vec2(length(p.xy - vec2(0, 0.12)) - 0.17, p.z - 0.64)) - 0.026, 10.0);
+		res = pick(res, length(p - vec3(0, 0.12, 0.48)) - 0.155, 9.0);
+		res = pick(res, disc(s - vec3(0.36, -0.20, 0.50), 0.055, 0.08), 9.0);
+		for (int i = 0; i < 3; i++) res = pick(res, rbox(p - vec3(0, -0.40 - float(i) * 0.085 - open * float(i) * 0.4, 0.47), vec3(0.22, 0.022, 0.04), 0.015), 10.0);
+		res = pick(res, rbox(s - vec3(0.76, 0.14, -0.10), vec3(0.05, 0.34, 0.30), 0.04), 8.0);
+		res = pick(res, cap(p, vec3(-0.42, 0.60, -0.20), vec3(-0.50, 1.10, -0.26), 0.022), 5.0);
+		res = pick(res, length(p - vec3(-0.50, 1.10, -0.26)) - 0.045, 9.0);
+	} else {
+		// Gerippe: schmaler Schädel, offene Kolben, Zahnleiste
+		float skull = ell(p - vec3(0, 0.28, -0.10), vec3(0.60, 0.62, 0.74));
+		skull = smin(skull, cap(s, vec3(0.06, 0.20, 0.58), vec3(0.42, 0.24, 0.40), 0.085), 0.08);
+		skull = smin(skull, cap(s, vec3(0.44, -0.10, 0.34), vec3(0.16, -0.24, 0.58), 0.055), 0.06);
+		skull = smin(skull, rbox(p - vec3(0, -0.22, 0.42), vec3(0.17, 0.13, 0.20), 0.05), 0.08);
+		skull = smax(skull, -(length(s - vec3(0.235, 0.05, 0.66)) - 0.155), 0.03);
+		skull += 0.010 * smoothstep(0.60, 0.75, pnoise(p * 7.0));
+		res = pick(res, skull * 0.85, 8.0);
+		res = pick(res, length(s - vec3(0.235, 0.05, 0.47)) - 0.080, 9.0);
+		float teeth = rbox(p - vec3(0, -0.385, 0.42), vec3(0.17, 0.045, 0.19), 0.02);
+		teeth = max(teeth, -(abs(fract(p.x * 15.0) - 0.5) / 15.0 - 0.006));
+		res = pick(res, teeth * 0.8, 5.0);
+		float jawb = smin(rbox(p - vec3(0, -0.56 - open, 0.38), vec3(0.24 * jaw, 0.075, 0.22), 0.05), cap(s, vec3(0.24 * jaw, -0.56 - open, 0.30), vec3(0.46, -0.24, -0.02), 0.050), 0.06);
+		res = pick(res, jawb, 8.0);
+		res = pick(res, cap(s, vec3(0.45, -0.04, 0.10), vec3(0.33, -0.52 - open, 0.24), 0.026), 5.0);
+		res = pick(res, max(abs(s.x - 0.60) - 0.05, length(s.yz - vec2(0.04, -0.06)) - 0.17), 5.0);
+		if (p.x > 0.0) res = pick(res, max(ell(p - vec3(0, 0.28, -0.10), vec3(0.625, 0.645, 0.765)), rbox(p - vec3(0.32, 0.62, 0.30), vec3(0.17, 0.20, 0.30), 0.02)), 5.0);   // geflickte Platte
+	}
+	return res;
+}
+
 // x: Abstand, y: Material (0 Haut, 1 Haar, 2 Uniform, 3 Auge, 4 Lippe, 5 Metall, 6 Braue, 7 Glas)
 vec2 head(vec3 q, float time) {
+	if (species == 3) return robot_head(q, time);
 	vec3 p = q;
 	p.y = p.y > 0.0 ? p.y : p.y / face_len;
 	vec3 s = vec3(abs(p.x), p.y, p.z);
@@ -292,6 +376,15 @@ vec4 portrait(vec2 uv, float time) {
 		} else if (m == 7) {
 			alb = 0.75 + 0.45 * smoothstep(0.03, 0.0, abs(fract(q.y * 14.0) - 0.5) - 0.42);
 			gloss = 1.0;
+		} else if (m == 8) {
+			alb = skin * (0.62 + 0.10 * pnoise(q * vec3(40.0, 8.0, 40.0)));
+			alb *= 1.0 - 0.35 * smoothstep(0.62, 0.80, pnoise(q * 6.0 + phase));   // Abrieb
+			gloss = 0.75;
+		} else if (m == 9) {
+			alb = 1.0;
+		} else if (m == 10) {
+			alb = 0.10;
+			gloss = 0.4;
 		} else if (m == 6) {
 			alb = hair_tone * 0.7;
 		} else {
@@ -304,6 +397,10 @@ vec4 portrait(vec2 uv, float time) {
 		vec3 holo = mix(tint * 0.95, vec3(1.0), smoothstep(0.45, 1.25, lum) * 0.65);
 		col = holo * lum * 1.25 * (0.72 + 0.28 * scan) + tint * (0.05 + sweep * 0.22);
 		alpha = clamp(0.55 + lum, 0.0, 1.0);
+		if (m == 9) {             // Augen und Lampen, flackern beim Sprechen leicht mit
+			col = mix(vec3(1.0, 0.36, 0.10), vec3(1.0, 0.92, 0.75), pow(max(n.z, 0.0), 3.0)) * (1.25 + 0.35 * talk * sin(time * 17.0 + phase));
+			alpha = 1.0;
+		}
 	}
 	float flick = 0.94 + 0.06 * sin(time * 31.0 + phase) * sin(time * 13.0);
 	vec2 v = abs(uv - 0.5) * 2.0;

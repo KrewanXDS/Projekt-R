@@ -16,10 +16,19 @@ const RES_COLOR := {
 const MAP_SIZES := [["Klein", 20], ["Mittel", 32], ["Groß", 46]]
 const DIFFICULTY_INCOME: Array[float] = [0.75, 1.0, 1.3]
 
+## ruler ist das Oberhaupt in Fraktionswahl und Diplomatie, lines sind seine Worte je Verhältnis und Vorschlag (angebot_*).
 ## bonus wirkt überall, auch in der Schlacht. persona steuert die KI, start sind die Rollen der Startflotte.
 const EMPIRES := {
 	"republik": {
 		"motto": "Menschen und Aliens, vereint unter einem Banner.",
+		"ruler": {"name": "Kanzlerin Ilvane", "title": "Selkanerin, vom Senat gewählt", "lines": {
+			"krieg": "Ihr habt Maschinen gebaut, die nie gelernt haben aufzuhören. Also halten wir sie auf.",
+			"frieden": "Der Senat beobachtet eure Werften genau.",
+			"pakt": "Ein Vertrag ist ein Anfang. Haltet ihn.",
+			"buendnis": "Wir stehen an eurer Seite, solange ihr an unserer steht.",
+			"angebot_frieden": "Der Senat hat genug Namen auf Gedenktafeln gelesen. Beenden wir diesen Krieg. Jeder behält, was er hält.",
+			"angebot_pakt": "Unsere Grenzen sind lang. Ein Nichtangriffspakt würde beiden Seiten Ruhe geben.",
+			"angebot_buendnis": "Gemeinsam sind wir stärker. Der Senat bietet euch ein Bündnis an."}},
 		"style": "Große, robuste Schiffe in kleinen Flotten. Jedes einzelne zählt.", "bonus_text": "+10 % Forschung",
 		"bonus": {"forschung": 0.10}, "aggression": 0.5, "systems": "Sol",
 		"start": ["schlachtschiff", "kreuzer", "torpedo", "fregatte", "hilfe", "fregatte"],
@@ -28,8 +37,16 @@ const EMPIRES := {
 			"Eintracht", "Freiheit", "Th'Kesh", "Verfassung", "Gerechtigkeit", "Sieben Welten"],
 	},
 	"konfoederation": {
-		"motto": "Tausend Klingen schneiden tiefer als ein Schwert.",
-		"style": "Schwärme leichter Schiffe. Viel Feuerkraft, wenig Schutz.", "bonus_text": "15 % schnellerer Schiffbau",
+		"motto": "Wir haben sie gebaut. Sie werden für uns siegen.",
+		"ruler": {"name": "Gründer Magnus Kharon", "title": "Mensch, Sprecher der Erbauer", "lines": {
+			"krieg": "Für jede Maschine, die ihr zerstört, laufen zwei neue vom Band. Wie viele Söhne und Töchter habt ihr?",
+			"frieden": "Unsere Werke stehen still. Vorerst.",
+			"pakt": "Meine Maschinen halten sich an jeden Befehl. Auch an diesen Vertrag.",
+			"buendnis": "Unsere Schwärme fliegen jetzt auch für euch.",
+			"angebot_frieden": "Maschinen kann ich ersetzen, Metall nicht. Beenden wir diesen Krieg. Jeder behält, was er hält.",
+			"angebot_pakt": "Ich habe den Angriff auf eure Grenze durchrechnen lassen. Er lohnt sich nicht. Schließen wir einen Pakt.",
+			"angebot_buendnis": "Eure Köpfe, unsere Maschinen. Die Erbauer bieten euch ein Bündnis an."}},
+		"style": "Roboter bemannen die Schiffe, geführt von den Menschen, die sie gebaut haben. Schwärme mit viel Feuerkraft und wenig Schutz.", "bonus_text": "15 % schnellerer Schiffbau",
 		"bonus": {"werft": 0.15}, "aggression": 0.8, "systems": "Kharon",
 		"start": ["schlachtschiff", "kreuzer", "kreuzer", "torpedo", "torpedo", "hilfe", "traeger", "fregatte", "fregatte", "fregatte", "fregatte", "fregatte"],
 		"names": ["Styx", "Acheron", "Lethe", "Phobos", "Deimos", "Eris", "Nyx", "Hydra", "Kokytos", "Tartaros", "Erebos", "Thanatos", "Moros",
@@ -125,12 +142,12 @@ const SHIPS := {
 	"r_kreuzer": {"cost": {"credits": 315, "metall": 295}, "work": 55.0, "upkeep": 38.0, "range": 155.0, "yard": 2, "score": 2.1, "support": 0.0},
 	"r_traeger": {"cost": {"credits": 545, "metall": 490}, "work": 84.0, "upkeep": 63.0, "range": 135.0, "yard": 3, "score": 3.8, "support": 150.0},
 	"r_schlacht": {"cost": {"credits": 870, "metall": 825}, "work": 115.0, "upkeep": 96.0, "range": 120.0, "yard": 3, "score": 5.9, "support": 45.0},
-	"k_jagd": {"cost": {"credits": 65, "metall": 55}, "work": 14.0, "upkeep": 7.0, "range": 215.0, "yard": 1, "score": 0.4, "support": 0.0},
-	"k_torpedo": {"cost": {"credits": 105, "metall": 95}, "work": 20.0, "upkeep": 12.0, "range": 200.0, "yard": 1, "score": 0.7, "support": 0.0},
-	"k_stoer": {"cost": {"credits": 110, "metall": 90}, "work": 20.0, "upkeep": 13.0, "range": 190.0, "yard": 2, "score": 0.8, "support": 30.0},
-	"k_zerstoerer": {"cost": {"credits": 155, "metall": 145}, "work": 28.0, "upkeep": 19.0, "range": 180.0, "yard": 2, "score": 1.1, "support": 0.0},
-	"k_traeger": {"cost": {"credits": 270, "metall": 240}, "work": 42.0, "upkeep": 31.0, "range": 155.0, "yard": 3, "score": 1.9, "support": 75.0},
-	"k_lanze": {"cost": {"credits": 430, "metall": 410}, "work": 58.0, "upkeep": 48.0, "range": 145.0, "yard": 3, "score": 2.9, "support": 20.0},
+	"k_jagd": {"cost": {"credits": 75, "metall": 60}, "work": 18.0, "upkeep": 8.0, "range": 215.0, "yard": 1, "score": 0.4, "support": 0.0},
+	"k_torpedo": {"cost": {"credits": 120, "metall": 105}, "work": 26.0, "upkeep": 14.0, "range": 200.0, "yard": 1, "score": 0.7, "support": 0.0},
+	"k_stoer": {"cost": {"credits": 125, "metall": 100}, "work": 26.0, "upkeep": 15.0, "range": 190.0, "yard": 2, "score": 0.8, "support": 30.0},
+	"k_zerstoerer": {"cost": {"credits": 175, "metall": 165}, "work": 36.0, "upkeep": 21.0, "range": 180.0, "yard": 2, "score": 1.1, "support": 0.0},
+	"k_traeger": {"cost": {"credits": 305, "metall": 270}, "work": 55.0, "upkeep": 35.0, "range": 155.0, "yard": 3, "score": 1.9, "support": 75.0},
+	"k_lanze": {"cost": {"credits": 485, "metall": 465}, "work": 75.0, "upkeep": 54.0, "range": 145.0, "yard": 3, "score": 2.9, "support": 20.0},
 }
 const YARD_WORK := 30.0              # schafft eine Werft der Stufe 1 je Runde
 
@@ -169,6 +186,8 @@ const CAPTAIN_FIRST: Array[String] = ["Aiko", "Bastian", "Celia", "Dmitri", "Edd
 	"Nadia", "Oskar", "Priya", "Ruben", "Selma", "Tarek", "Ute", "Viktor", "Wanda", "Yusuf", "Zoe", "Anselm"]
 const CAPTAIN_LAST: Array[String] = ["Adler", "Bianchi", "Castell", "Dahl", "Eriksen", "Falk", "Grigori", "Hadid", "Ito", "Jansen", "Kaya", "Lorenz",
 	"Mbeki", "Novak", "Ortega", "Petrov", "Quist", "Rahimi", "Sorensen", "Tamm", "Ulrich", "Vance", "Winter", "Zielinski"]
+const ROBOT_SERIES: Array[String] = ["Kobalt", "Titan", "Wolfram", "Chrom", "Vektor", "Axiom", "Delta", "Sigma", "Omega", "Relais", "Ferrum", "Quarz",
+	"Kappa", "Nickel", "Impuls", "Tantal"]
 
 
 ## Linien für jede Schiffsklasse ("s_<klasse>") und danach die allgemeinen.
@@ -231,6 +250,13 @@ static func date_text(turn: int) -> String:
 
 static func turns_text(n: int) -> String:
 	return "1 Runde" if n == 1 else "%d Runden" % n
+
+
+## Name für weitere Kapitäne. In der Konföderation führen Roboter die Schiffe.
+static func captain_name(faction: String, rng: RandomNumberGenerator) -> String:
+	if faction == "konfoederation":
+		return "%s-%d" % [ROBOT_SERIES[rng.randi() % ROBOT_SERIES.size()], rng.randi_range(100, 999)]
+	return "%s %s" % [CAPTAIN_FIRST[rng.randi() % CAPTAIN_FIRST.size()], CAPTAIN_LAST[rng.randi() % CAPTAIN_LAST.size()]]
 
 
 static func empire_name(id: String) -> String:

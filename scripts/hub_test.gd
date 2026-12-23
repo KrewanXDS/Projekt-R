@@ -83,6 +83,11 @@ static func run(app: App, dir: String, only: String) -> void:
 		h.ui.toggle_panel(p[0])
 		await _shot(h, "8_" + p[0], 0.4)
 	h.ui.close_panel()
+	g.offers.append({"type": "frieden", "from": "konfoederation"})
+	h.ui.show_popup("angebot")
+	await _shot(h, "8_angebot", 0.2)
+	h.ui.close_popup()
+	g.offers.clear()
 	for p: String in ["pause", "optionen", "hilfe", "laden", "willkommen"]:
 		h.ui.show_popup(p)
 		await _shot(h, "9_" + p, 0.4)

@@ -4,8 +4,6 @@ class_name Portrait
 
 const FACES := {
 	"brandt": {"hair": 2, "hair_tone": 0.72, "jaw": 0.94, "face_len": 1.05, "nose": 0.8, "brow": 0.25, "skin": 0.80, "turn": 0.30},
-	"okafor": {"hair": 4, "hair_tone": 0.07, "jaw": 1.02, "face_len": 1.04, "nose": 0.6, "brow": 0.5, "skin": 0.46, "glasses": 1.0, "turn": -0.22},
-	"varga": {"hair": 6, "hair_tone": 0.22, "jaw": 1.12, "face_len": 1.02, "nose": 1.4, "brow": 0.95, "beard": 0.8, "skin": 0.72, "turn": 0.38},
 	"lindqvist": {"hair": 3, "hair_tone": 0.85, "jaw": 0.80, "face_len": 0.96, "nose": 0.5, "brow": 0.15, "skin": 0.86, "turn": -0.30},
 	"reyes": {"hair": 1, "hair_tone": 0.10, "jaw": 1.04, "face_len": 1.06, "nose": 1.0, "brow": 0.7, "beard": 0.28, "skin": 0.62, "turn": 0.18},
 	"steuer": {"hair": 5, "hair_tone": 0.40, "jaw": 1.0, "nose": 0.9, "brow": 0.4, "skin": 0.78, "turn": 0.32},
@@ -14,20 +12,30 @@ const FACES := {
 	"sensorik": {"hair": 1, "hair_tone": 0.06, "jaw": 0.88, "face_len": 0.96, "nose": 0.4, "brow": 0.3, "skin": 0.80, "headset": 1.0, "turn": -0.20},
 	"funk": {"hair": 6, "hair_tone": 0.55, "jaw": 0.94, "nose": 0.7, "brow": 0.3, "skin": 0.82, "headset": 1.0, "turn": -0.32},
 }
-## Aliens der Republik und die behelmten Leute der Konföderation. species: 0 Mensch, 1 Selkaner, 2 Thurr.
+## Aliens, Roboter und die Herrscher beider Seiten. species: 0 Mensch, 1 Selkaner, 2 Thurr, 3 Roboter.
+## robot: Bauart der Roboter, 0 Androide, 1 Kampfmaschine, 2 Zyklop, 3 altes Gerippe.
 const MORE := {
 	"thalor": {"species": 1, "hair": 0, "jaw": 0.80, "face_len": 1.10, "nose": 0.3, "brow": 0.0, "skin": 0.74, "turn": -0.26},
 	"varosh": {"species": 2, "hair": 0, "jaw": 1.18, "face_len": 1.02, "nose": 0.9, "brow": 0.0, "skin": 0.50, "turn": 0.32},
 	"republik_technik": {"species": 2, "hair": 0, "jaw": 1.10, "nose": 0.8, "brow": 0.0, "skin": 0.62, "turn": 0.26},
 	"republik_sensorik": {"species": 1, "hair": 0, "jaw": 0.84, "face_len": 1.06, "nose": 0.3, "brow": 0.0, "skin": 0.82, "headset": 1.0, "turn": -0.22},
-	"quinn": {"visor": 1.0, "hair": 3, "hair_tone": 0.86, "jaw": 0.84, "nose": 0.6, "brow": 0.3, "skin": 0.80, "turn": -0.30},
-	"dorn": {"visor": 1.0, "hair": 0, "jaw": 1.08, "nose": 1.1, "brow": 0.6, "beard": 0.7, "hair_tone": 0.5, "skin": 0.66, "turn": 0.28},
-	"kest": {"hair": 4, "hair_tone": 0.3, "jaw": 0.88, "nose": 0.7, "brow": 0.45, "skin": 0.58, "turn": 0.34},
-	"konfoederation_steuer": {"visor": 1.0, "hair": 1, "hair_tone": 0.15, "jaw": 0.88, "nose": 0.6, "brow": 0.4, "skin": 0.72, "turn": 0.30},
-	"konfoederation_waffen": {"hair": 0, "jaw": 1.12, "nose": 1.2, "brow": 0.8, "beard": 0.4, "skin": 0.55, "turn": -0.34},
-	"konfoederation_technik": {"hair": 5, "hair_tone": 0.4, "jaw": 1.0, "nose": 1.0, "brow": 0.6, "beard": 0.8, "skin": 0.70, "turn": 0.24},
+	"okafor": {"species": 3, "robot": 0, "jaw": 0.92, "skin": 0.86, "turn": -0.24},
+	"varga": {"species": 3, "robot": 1, "jaw": 1.10, "skin": 0.62, "turn": 0.36},
+	"quinn": {"species": 3, "robot": 2, "jaw": 0.86, "skin": 0.40, "turn": -0.30},
+	"dorn": {"species": 3, "robot": 3, "jaw": 1.05, "skin": 0.52, "turn": 0.28},
+	"kest": {"species": 3, "robot": 0, "jaw": 1.08, "skin": 0.48, "headset": 1.0, "turn": 0.36},
+	"Großkapitän Drask": {"species": 3, "robot": 1, "jaw": 1.0, "skin": 0.90, "turn": -0.28},
+	"konfoederation_steuer": {"species": 3, "robot": 0, "jaw": 0.98, "skin": 0.66, "turn": 0.30},
+	"konfoederation_waffen": {"species": 3, "robot": 1, "jaw": 1.0, "skin": 0.44, "turn": -0.34},
+	"konfoederation_technik": {"species": 3, "robot": 3, "jaw": 1.0, "skin": 0.74, "turn": 0.24},
+	"konfoederation_sensorik": {"species": 3, "robot": 2, "jaw": 1.0, "skin": 0.78, "turn": -0.22},
+	"konfoederation_funk": {"species": 3, "robot": 0, "jaw": 0.86, "skin": 0.76, "turn": -0.32},
+	"herrscher_konfoederation": {"hair": 6, "hair_tone": 0.70, "jaw": 1.04, "face_len": 1.05, "nose": 1.2, "brow": 0.8, "beard": 0.75, "skin": 0.74, "turn": 0.26},
+	"Gründer Magnus Kharon": {"hair": 6, "hair_tone": 0.70, "jaw": 1.04, "face_len": 1.05, "nose": 1.2, "brow": 0.8, "beard": 0.75, "skin": 0.74, "turn": 0.26},
+	"herrscher_republik": {"species": 1, "hair": 0, "jaw": 0.86, "face_len": 1.08, "nose": 0.3, "brow": 0.0, "skin": 0.88, "turn": -0.24},
+	"Kanzlerin Ilvane": {"species": 1, "hair": 0, "jaw": 0.86, "face_len": 1.08, "nose": 0.3, "brow": 0.0, "skin": 0.88, "turn": -0.24},
 }
-const DEFAULTS := {"species": 0, "visor": 0.0, "hair": 1, "hair_tone": 0.3, "jaw": 1.0, "face_len": 1.0, "nose": 1.0, "brow": 0.5, "beard": 0.0,
+const DEFAULTS := {"species": 0, "robot": 0, "visor": 0.0, "hair": 1, "hair_tone": 0.3, "jaw": 1.0, "face_len": 1.0, "nose": 1.0, "brow": 0.5, "beard": 0.0,
 	"skin": 0.7, "glasses": 0.0, "headset": 0.0, "turn": 0.25}
 
 
@@ -52,6 +60,8 @@ static func face(id: String) -> Dictionary:
 		f.species = maxi(0, r.randi_range(-1, 2))
 		if f.species > 0:
 			f.merge({"hair": 0, "beard": 0.0, "brow": 0.0}, true)
+	elif crew_faction == "konfoederation":        # dort sind alle an Bord Roboter
+		f.merge({"species": 3, "robot": r.randi_range(0, 3), "beard": 0.0}, true)
 	else:
 		f.visor = 1.0 if r.randf() < 0.4 else 0.0
 	return f

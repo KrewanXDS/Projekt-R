@@ -546,6 +546,30 @@ func _fleets() -> Control:
 	return UiKit.column(list, 6)
 
 
+## Hologramm des Oberhaupts.
+func _ruler_face(id: String, side: float) -> Control:
+	var face := ColorRect.new()
+	face.custom_minimum_size = Vector2(side, side)
+	face.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/portrait.gdshader")
+	m.set_shader_parameter("fade", 1.0)
+	Portrait.apply(m, "herrscher_" + id, GalaxyDB.empire_color(id))
+	face.material = m
+	return face
+
+
+## Bild, Name und Amt des Oberhaupts, dazu seine Worte.
+func _ruler(id: String, words: String, width: float, side := 96.0) -> Control:
+	var r: Dictionary = GalaxyDB.EMPIRES[id].ruler
+	var inner := width - side - 12.0
+	var text: Array = [UiKit.label(r.name, 17, UiKit.TEXT, true), UiKit.wrap(r.title, inner, 15, UiKit.DIM)]
+	if words != "":
+		text.append(UiKit.wrap("„%s“" % words, inner, 16))
+	return UiKit.row([_ruler_face(id, side), UiKit.column(text, 3)], 12)
+
+
 func _diplomacy() -> Control:
 	var g := hub.galaxy
 	var list: Array = []
@@ -585,7 +609,7 @@ func _diplomacy() -> Control:
 			acts.add_child(UiKit.button(a[1], func() -> void:
 				g.propose(id, a[0])
 				rebuild(), a[2], problem, false, 14))
-		list.append(UiKit.card(UiKit.row([info, mood, acts], 14), Color(c, 0.5 if war else 0.25)))
+		list.append(UiKit.card(UiKit.column([_ruler(id, GalaxyDB.EMPIRES[id].ruler.lines[r.status], 860), UiKit.row([info, mood, acts], 14)], 12), Color(c, 0.5 if war else 0.25)))
 	return UiKit.column(list, 8)
 
 
@@ -892,7 +916,7 @@ func _p_new() -> Control:
 	for id: String in GalaxyDB.EMPIRES:
 		var e: Dictionary = GalaxyDB.EMPIRES[id]
 		var on: bool = _setup.faction == id
-		var c := UiKit.column([UiKit.label(GalaxyDB.empire_name(id), 20, GalaxyDB.empire_color(id), true), UiKit.wrap("„%s“" % e.motto, 380, 16, UiKit.DIM),
+		var c := UiKit.column([UiKit.label(GalaxyDB.empire_name(id), 20, GalaxyDB.empire_color(id), true), _ruler(id, e.motto, 380),
 			UiKit.wrap(e.style, 380, 17), UiKit.wrap("Schiffe: " + ", ".join(ShipDB.FACTIONS[id].classes.map(func(k: String) -> String: return ShipDB.CLASSES[k].label)), 380, 15, UiKit.DIM),
 			UiKit.label("Bis zu %d Schiffe je Flotte" % GalaxyDB.max_ships(id), 16, UiKit.BLUE), UiKit.label(e.bonus_text, 16, UiKit.GOOD), UiKit.button("Gewählt" if on else "Wählen", _pick.bind("faction", id), "", "", on)], 8)
 		cards.append(UiKit.card(c, GalaxyDB.empire_color(id) if on else Color(UiKit.LINE, 0.25)))
@@ -909,7 +933,7 @@ func _p_welcome() -> Control:
 	var g := hub.galaxy
 	var ship: String = hub.flag_ship().get("name", "")
 	return _window("Willkommen auf der Brücke der %s" % ship, UiKit.column([
-		UiKit.wrap("Von hier aus führst du die Fraktion %s. Der Holotisch vor dir zeigt die Galaxie, die Konsolen öffnen Forschung, Schiffbau und Diplomatie." % GalaxyDB.empire_name(g.player), 640),
+		UiKit.wrap("Von hier aus führst du die Fraktion %s%s. Der Holotisch vor dir zeigt die Galaxie, die Konsolen öffnen Forschung, Schiffbau und Diplomatie." % [GalaxyDB.empire_name(g.player), ". Deine Besatzungen sind Roboter, du gehörst zu den Menschen, die sie gebaut haben" if g.player == "konfoederation" else ""], 640),
 		UiKit.wrap("Du gewinnst, wenn dir %d Prozent aller Systeme gehören. Herrenlose Systeme nimmst du ein, indem du eine Flotte hinschickst. Manche werden von Piraten bewacht, vor allem Knotenpunkte und einzigartige Orte (golden)." % int(GalaxyDB.VICTORY_SHARE * 100.0), 640),
 		UiKit.wrap("Gespielt wird in Runden: Flotten ziehen sofort, so weit ihre Reichweite geht. Mit der Leertaste beendest du die Runde, dann ziehen die anderen. V öffnet die Karte.", 640, 17, UiKit.WARN),
 		_big("Los geht's (Eingabe)", close_popup)], 14), Callable(), 700.0)
@@ -1030,11 +1054,8 @@ func _p_offer() -> Control:
 	if g.offers.is_empty():
 		return UiKit.label("")
 	var o: Dictionary = g.offers[0]
-	var text: String = {"frieden": "Wir haben genug Schiffe verloren. Beenden wir diesen Krieg. Jeder behält, was er hält.",
-		"pakt": "Unsere Grenzen sind lang. Ein Nichtangriffspakt würde beiden Seiten Ruhe geben.",
-		"buendnis": "Gemeinsam sind wir stärker. Wir bieten euch ein Bündnis an."}[o.type]
 	return _window("Nachricht: " + GalaxyDB.empire_name(o.from), UiKit.column([UiKit.label("Vorschlag: " + Galaxy.STATUS_LABEL[o.type], 18, GalaxyDB.empire_color(o.from), true),
-		UiKit.wrap("„%s“" % text, 560, 18), UiKit.row([UiKit.button("Annehmen (Eingabe)", _answer.bind(true), "", "", false, 18), UiKit.button("Ablehnen (Rücktaste)", _answer.bind(false), "", "", false, 18)], 10)], 14), Callable(), 600.0)
+		_ruler(o.from, GalaxyDB.EMPIRES[o.from].ruler.lines["angebot_" + o.type], 560, 120.0), UiKit.row([UiKit.button("Annehmen (Eingabe)", _answer.bind(true), "", "", false, 18), UiKit.button("Ablehnen (Rücktaste)", _answer.bind(false), "", "", false, 18)], 10)], 14), Callable(), 600.0)
 
 
 func _p_end() -> Control:

@@ -105,8 +105,9 @@ func portrait(r: Rect2, id: String, color: Color, talking := false, fade := 1.0)
 	f.position = r.position
 	f.size = r.size
 	var mat: ShaderMaterial = f.material
-	if f.get_meta("id") != id:
-		f.set_meta("id", id)
+	var key := Portrait.crew_faction + id       # nach einem Seitenwechsel sitzen andere auf den Posten
+	if f.get_meta("id") != key:
+		f.set_meta("id", key)
 		Portrait.apply(mat, id, color)
 	mat.set_shader_parameter("talk", 1.0 if talking else 0.0)
 	mat.set_shader_parameter("fade", fade)

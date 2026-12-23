@@ -166,14 +166,18 @@ func site_mods(sys: int, defends: bool) -> Dictionary:
 
 
 ## Kampfwert für Anzeige, KI und automatische Auswertung. ShipDB "power" bleibt absichtlich außen vor: Der Aufschlag der Konföderation
-## gleicht in der Schlacht nur aus, dass ihre Schiffe früher ausfallen. So sind 25 Schiffe der Republik und 50 der Konföderation gleich stark.
+## gleicht in der Schlacht vor allem aus, dass ihre Schiffe früher ausfallen. Was darüber hinaus bleibt, steckt in SWARM. Gemessen an
+## den Aufstellungen aus ShipDB.lineup(), die in Probeschlachten 6 gegen 12, 12 gegen 24 und 25 gegen 50 ausgeglichen sind.
+const SWARM := 1.13
+
+
 func ship_power(owner: String, s: Dictionary, m := {}) -> float:
 	var c: Dictionary = ShipDB.CLASSES[s["class"]]
 	if m.is_empty():
 		m = ship_mods(owner, s["class"])
 	var guns := float(c.laser) * 8.5 + float(c.kanone) * 12.4 + float(c.torpedo) * 8.0 + float(GalaxyDB.SHIPS[s["class"]].support)
 	var body := float(c.hull) * float(m.hull) * float(s.hull) + 4.0 * float(c.shield) * float(m.shield) * 0.6
-	return sqrt(guns * float(m.dmg) * body) / 10.0
+	return sqrt(guns * float(m.dmg) * body) / 10.0 * (1.0 if c.faction == "republik" else SWARM)
 
 
 func power(f: Dictionary) -> float:
@@ -535,7 +539,7 @@ func _new_captain(e: Dictionary) -> Dictionary:
 	var full: String = CaptainDB.CAPTAINS[persona].name
 	if n >= personas.size():
 		persona = personas[rng.randi() % personas.size()]
-		full = "%s %s" % [GalaxyDB.CAPTAIN_FIRST[rng.randi() % GalaxyDB.CAPTAIN_FIRST.size()], GalaxyDB.CAPTAIN_LAST[rng.randi() % GalaxyDB.CAPTAIN_LAST.size()]]
+		full = GalaxyDB.captain_name(e.id, rng)
 	e.used_captains.append(full)
 	return {"persona": persona, "name": full, "trust": float(CaptainDB.CAPTAINS[persona].loyal)}
 

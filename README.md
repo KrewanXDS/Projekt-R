@@ -41,7 +41,7 @@ Vor dem Fenster liegt der Planet des Systems, in dem dein Flaggschiff steht, ode
 Du gewinnst mit 75 Prozent aller Systeme oder wenn der Gegner untergeht.
 
 - **Runden:** Eine Runde ist ein Monat. Flotten ziehen sofort, so weit ihre Reichweite geht. Weite Wege gehen am Ende der nächsten Runden weiter. Beendest du die Runde, ziehen die anderen, danach wird gebaut, geforscht und erobert.
-- **Republik:** Menschen und Aliens mit großen, robusten Schiffen, bis zu 25 je Flotte. **Konföderation:** Schwärme leichter Schiffe mit viel Feuerkraft und wenig Schutz, bis zu 50 je Flotte. Dazu kommen neutrale Piraten.
+- **Republik:** Menschen und Aliens mit großen, robusten Schiffen, bis zu 25 je Flotte. **Konföderation:** Roboter, geführt von den Menschen, die sie gebaut haben (den Erbauern). Schwärme leichter Schiffe mit viel Feuerkraft und wenig Schutz, bis zu 50 je Flotte. Dazu kommen neutrale Piraten.
 - **Orte:** Planeten, Asteroidenfelder, Nebel, Trümmerfelder und Schwarze Löcher. Jeder Ort entwickelt sich, seine Stufe begrenzt die Gebäude.
 - **Knotenpunkte** liegen zentral, beschleunigen Reisen und starten weiter entwickelt. **Einzigartige Orte** (golden) wie die Titanwerften geben besondere Vorteile.
 - **Schiffe** schaltest du unter Forschung erst frei und verbesserst sie danach.
@@ -80,7 +80,7 @@ Linksklick und schickst sie mit Rechtsklick los. Rechts gedrückt ziehen gibt vo
 
 Im Hauptmenü wählst du für die freie Schlacht deine Seite:
 
-| | Republik (Menschen und Aliens) | Konföderation |
+| | Republik (Menschen und Aliens) | Konföderation (Roboter im Dienst ihrer menschlichen Erbauer) |
 | --- | --- | --- |
 | Art | wenige große Schiffe, starke Schilde und Rümpfe | doppelt so viele Schiffe, doppelter Schaden, wenig Schutz |
 | Klein | Geleitfregatte | Jagdkorvette, Torpedoboot |
@@ -93,7 +93,7 @@ Im Hauptmenü wählst du für die freie Schlacht deine Seite:
 - Bei jedem Schiff sind Türme, Schildgeneratoren, Triebwerke, Hangar, Kommandobrücke und Reaktor einzeln zerstörbar, nur
   bei Jägern und Bombern nicht. Ohne Brücke ist ein Schiff 30 Sekunden lang langsam, ungenau und ohne Fähigkeiten.
 - Gestartete Staffeln sind eigene Einheiten. Dieselbe Fähigkeit ruft sie zur Reparatur in den Hangar zurück.
-- Republik bis 25 Schiffe, 9 gleichzeitig im Feld. Konföderation und Piraten bis 50, 18 im Feld. Der Rest springt nach.
+- Republik bis 25 Schiffe, 11 gleichzeitig im Feld. Konföderation und Piraten bis 50, 18 im Feld. Der Rest springt nach.
 
 ## Entwicklung
 
