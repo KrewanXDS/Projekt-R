@@ -76,13 +76,13 @@ func suggest() -> Dictionary:
 	for e in battle.enemies_of(0):
 		if weakest == null or e.hull / e.max_hull + ship.distance_to(e) / 9000.0 < weakest.hull / weakest.max_hull + ship.distance_to(weakest) / 9000.0:
 			weakest = e
-		if e.cls in ["traeger", "torpedoschiff", "schlachtschiff"] and (big == null or ship.distance_to(e) < ship.distance_to(big)):
+		if e.role in ["traeger", "torpedo", "schlachtschiff"] and (big == null or ship.distance_to(e) < ship.distance_to(big)):
 			big = e
 	if weakest == null:
 		return {"text": "Hier ist nichts mehr zu tun.", "type": "folgen", "target": null}
 	if ship.hull < ship.max_hull * (0.15 + 0.35 * float(data.vorsicht)):
 		return {"text": "Ich würde mich zurückziehen.", "type": "rueckzug", "target": null}
-	if ship.cls in ["reparaturschiff"]:
+	if ship.role == "hilfe":
 		return {"text": "Ich bleibe am besten dicht bei Ihnen und halte alle am Laufen.", "type": "decken", "target": null}
 	if float(data.mut) > 0.7 and big:
 		return {"text": "Lassen Sie mich der %s in die Flanke fallen." % big.ship_name, "type": "flanke", "target": big}

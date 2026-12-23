@@ -31,9 +31,8 @@ var mats := {}
 func setup(b: Battle, own: Ship = null) -> void:
 	battle = b
 	ship = b.flagship if b else own
-	# Bei den Klingenschiffen sitzt die Brücke weiter vorn, sonst verdecken die Finnen das Fenster.
-	var blades: bool = ShipDB.FACTIONS[ship.faction].form == "dominion"
-	position = (Vector3(0, 0.0975, 0.06) if blades else Vector3(0, 0.0925, 0.185)) * ship.length
+	position = ShipBuilder.get_model(ship.cls, ship.faction).bridge
+	ship.visual.bridge_node.visible = false
 	_materials()
 	_room()
 	_consoles()

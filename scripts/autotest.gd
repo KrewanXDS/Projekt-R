@@ -1,17 +1,19 @@
 class_name AutoTest
 ## Entwicklungshilfen. Aufruf nach "--":
 ##   --autotest=10=1   spielt zehn Schlachten auf Stufe 1 (0 bis 2) ohne Bild und meldet die Ergebnisse
-##   --autotest=2=1=50 dasselbe mit 50 Schiffen je Seite
+##   --autotest=2=1=25=1 dasselbe mit 25 Schiffen der Republik gegen 50, zuletzt die eigene Seite: 0 Republik, 1 Konföderation
 ##   --shots=/ordner   nimmt feste Bilder auf
 
 
-static func simulate(main: Node, runs: int, difficulty: int, size := 0) -> void:
+static func simulate(main: Node, runs: int, difficulty: int, size := 0, side := 0) -> void:
 	var wins := 0
 	for i in runs:
 		seed(1000 + i)
 		var b := Battle.new()
 		b.difficulty = difficulty
-		b.fleet_size = size
+		b.fleet_size = size if size > 0 else 6
+		if side == 1:
+			b.factions = ["konfoederation", "republik"]
 		b.terrain_kind = Terrain.LABEL.keys()[i % 5]
 		main.add_child(b)
 		b.create_fleets()
@@ -238,3 +240,40 @@ static func _frame(m: Main, path: String) -> void:
 		await RenderingServer.frame_post_draw
 	m.get_viewport().get_texture().get_image().save_png(path)
 	print("Bild: ", path)
+
+
+## Alle Schiffstypen beider Fraktionen und alle Gesichter, Aufruf mit --shots=/ordner=galerie
+static func gallery(m: Main, dir: String) -> void:
+	m.quality = 2
+	m.space.apply_quality(2)
+	m.set_process(false)
+	m.ground = 1
+	m.mode = Main.Mode.END
+	for f in 2:
+		m.own_side = f
+		m._new_battle()
+		m.hud.visible = false
+		for s in m.battle.ships:
+			s.visible = false
+		var names: Array = ShipDB.FACTIONS[m.battle.factions[0]].classes
+		for i in names.size():
+			var s: Ship = m.battle.ships.filter(func(x: Ship) -> bool: return x.cls == names[i] and x.side == 0)[0]
+			s.visible = true
+			s.rotation.y = 0.0
+			s.visual.step(0.02)
+			m.bird.look_at_from_position(s.position + Vector3(0.62, 0.36, -0.66) * s.length, s.position)
+			await _frame(m, "%s/g_%s.png" % [dir, names[i]])
+			s.visible = false
+		m.hud.visible = true
+		m.start_deploy()
+		await _shot(m, "%s/g_aufstellung%d.png" % [dir, f], 0.0)
+		m.start_battle()
+		await _shot(m, "%s/g_bruecke%d.png" % [dir, f], 2.0)
+		m.battle.autopilot = true
+		_run(m, 42.0)
+		m.set_bird(true)
+		m.bird.zoom = 3000.0
+		m.bird.focus = m.battle.flagship.position * 0.5
+		m.bird.snap()
+		await _shot(m, "%s/g_kampf%d.png" % [dir, f], 0.1)
+	m.get_tree().quit()

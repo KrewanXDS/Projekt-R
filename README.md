@@ -58,12 +58,22 @@ Spielstände und Einstellungen liegen in `%APPDATA%\Godot\app_userdata\Projekt R
 Auf der Brücke sitzt du im Kommandosessel und führst über Gespräche. In der Vogelperspektive wählst du Schiffe mit
 Linksklick und schickst sie mit Rechtsklick los. Rechts gedrückt ziehen gibt vor, wohin der Bug am Ende zeigt.
 
+Im Hauptmenü wählst du für die freie Schlacht deine Seite:
+
+| | Republik (Menschen und Aliens) | Konföderation |
+| --- | --- | --- |
+| Art | wenige große Schiffe, starke Schilde und Rümpfe | doppelt so viele Schiffe, doppelter Schaden, wenig Schutz |
+| Klein | Geleitfregatte | Jagdkorvette, Torpedoboot |
+| Mittel | Raketenkreuzer, Lazarettschiff, Panzerkreuzer | Störschiff, Zerstörer |
+| Groß | Flottenträger, Großkampfschiff | Schwarmträger, Lanzenkreuzer |
+
 - Gelände: Asteroiden und Wracks stoppen Schüsse und bieten Deckung, Trümmer bremsen große Schiffe, Nebel verbirgt
   Schiffe und verhindert das Laden der Schilde, ein Schwarzes Loch zieht alles an.
 - Panzerung ist vorn am stärksten und am Heck am schwächsten.
-- Ab dem Torpedoschiff aufwärts sind Türme, Schildgeneratoren, Triebwerke, Hangar und Reaktor einzeln zerstörbar.
+- Bei jedem Schiff sind Türme, Schildgeneratoren, Triebwerke, Hangar, Kommandobrücke und Reaktor einzeln zerstörbar, nur
+  bei Jägern und Bombern nicht. Ohne Brücke ist ein Schiff 30 Sekunden lang langsam, ungenau und ohne Fähigkeiten.
 - Gestartete Staffeln sind eigene Einheiten. Dieselbe Fähigkeit ruft sie zur Reparatur in den Hangar zurück.
-- Bis zu 50 Schiffe je Seite, davon 16 gleichzeitig im Feld, der Rest springt nach.
+- Republik bis 25 Schiffe, 9 gleichzeitig im Feld. Konföderation und Piraten bis 50, 18 im Feld. Der Rest springt nach.
 
 ## Entwicklung
 
@@ -79,7 +89,7 @@ Godot 4.8, reines GDScript. Projektordner in Godot öffnen und F5 drücken.
 
 Automatische Prüfungen, jeweils nach `godot --headless --`:
 
-- `--autotest=10=1`: zehn Schlachten auf Stufe „Mittel“, mit `=50` am Ende 50 Schiffe je Seite
+- `--autotest=10=1=6=0`: zehn Schlachten, Stufe (0 bis 2), Schiffe der Republik (6, 12, 25), eigene Seite (0 Republik, 1 Konföderation)
 - `--galaxytest=5=10`: fünf Galaxien je zehn Jahre
 - `--hubtest`: jede Taste, alle Fenster, Speichern und zwei Schlachten der Kampagne
 

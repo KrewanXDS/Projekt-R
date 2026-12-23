@@ -305,9 +305,9 @@ func _show_nebula(z: Dictionary) -> void:
 
 
 func _show_wreck(o: Dictionary) -> void:
-	var f: String = ["union", "dominion"][rng.randi() % 2]
+	var f: String = ["republik", "konfoederation"][rng.randi() % 2]
 	var m := MeshInstance3D.new()
-	m.mesh = ShipBuilder.get_model("schlachtschiff", f).mesh
+	m.mesh = ShipBuilder.get_model(ShipDB.class_of(f, "schlachtschiff"), f).mesh
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/hull.gdshader")
 	if ShipVisual.grime == null:

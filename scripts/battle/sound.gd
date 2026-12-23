@@ -57,7 +57,7 @@ func shot(kind: String, pos: Vector3, own: bool) -> void:
 	if now - int(last.get(kind, 0)) < 45:
 		return
 	last[kind] = now
-	play_at({"jaeger": "laser", "bombe": "torpedo"}.get(kind, kind), pos, db)
+	play_at({"jaeger": "laser", "bombe": "torpedo", "lanze": "kanone"}.get(kind, kind), pos, db)
 
 
 func ui(what: String, db := -8.0) -> void:
