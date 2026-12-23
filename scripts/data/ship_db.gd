@@ -33,7 +33,7 @@ const FACTIONS := {
 	},
 	"konfoederation": {
 		"label": "Konföderation", "short": "Konföderation", "form": "konfoederation",
-		"info": "Schwärme leichter Schiffe mit viel Feuerkraft und wenig Schutz.",
+		"info": "Roboter im Dienst ihrer menschlichen Erbauer. Viele leichte Schiffe, viel Feuerkraft, wenig Schutz.",
 		"classes": ["k_jagd", "k_torpedo", "k_stoer", "k_zerstoerer", "k_traeger", "k_lanze"],
 		"fleet_max": 50, "field": 18,
 		"ui": Color(1.0, 0.50, 0.26),

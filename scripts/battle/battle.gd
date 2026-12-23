@@ -17,11 +17,11 @@ const CREWS := {
 		"funk": ["Funk · Fhr. Weiss", Color(0.75, 0.88, 1.0)],
 	},
 	"konfoederation": {
-		"steuer": ["Steuer · Pilotin Rask", Color(0.75, 0.88, 1.0)],
-		"waffen": ["Waffen · Schütze Otero", Color(0.75, 0.88, 1.0)],
-		"technik": ["Technik · Maat Brell", Color(0.75, 0.88, 1.0)],
-		"sensorik": ["Sensorik · Lotse Tanaka", Color(0.75, 0.88, 1.0)],
-		"funk": ["Funk · Maat Sorin", Color(0.75, 0.88, 1.0)],
+		"steuer": ["Steuer · Lenk-204", Color(0.75, 0.88, 1.0)],
+		"waffen": ["Waffen · Ziel-118", Color(0.75, 0.88, 1.0)],
+		"technik": ["Technik · Flick-077", Color(0.75, 0.88, 1.0)],
+		"sensorik": ["Sensorik · Horch-360", Color(0.75, 0.88, 1.0)],
+		"funk": ["Funk · Echo-512", Color(0.75, 0.88, 1.0)],
 	},
 }
 static var CREW: Dictionary = CREWS.republik     # Crew der eigenen Seite, siehe create_fleets
@@ -251,6 +251,8 @@ func after(seconds: float, what: Callable) -> void:
 
 
 func crew(post: String, text: String) -> void:
+	if factions[0] == "konfoederation":        # Roboter bestätigen, statt "Aye" zu sagen
+		text = text.replace("Aye,", "Bestätigt,")
 	radio.emit(CREW[post][0], text, CREW[post][1])
 
 
