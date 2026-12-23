@@ -23,7 +23,7 @@ const FACTIONS := {
 		"label": "Republik", "short": "Republik", "form": "republik",
 		"info": "Menschen und Aliens. Große, stark geschützte Schiffe in kleinen Flotten.",
 		"classes": ["r_fregatte", "r_rakete", "r_lazarett", "r_kreuzer", "r_traeger", "r_schlacht"],
-		"fleet_max": 25, "field": 9,
+		"fleet_max": 25, "field": 11,
 		"ui": Color(0.45, 0.78, 1.0),
 		"bolt": Color(0.25, 0.65, 1.0),
 		"hull": Color(0.60, 0.585, 0.54),
@@ -33,7 +33,7 @@ const FACTIONS := {
 	},
 	"konfoederation": {
 		"label": "Konföderation", "short": "Konföderation", "form": "konfoederation",
-		"info": "Schwärme leichter Schiffe mit viel Feuerkraft und wenig Schutz.",
+		"info": "Roboter im Dienst ihrer menschlichen Erbauer. Viele leichte Schiffe, viel Feuerkraft, wenig Schutz.",
 		"classes": ["k_jagd", "k_torpedo", "k_stoer", "k_zerstoerer", "k_traeger", "k_lanze"],
 		"fleet_max": 50, "field": 18,
 		"ui": Color(1.0, 0.50, 0.26),
@@ -208,6 +208,8 @@ const WEAPONS := {
 
 ## Freie Schlacht: Reihenfolge der Rollen, das erste Schiff führt.
 const LINEUP: Array[String] = ["schlachtschiff", "kreuzer", "torpedo", "fregatte", "hilfe", "traeger", "fregatte", "kreuzer", "fregatte", "torpedo", "kreuzer", "fregatte"]
+## Nach so vielen Schiffen folgt das nächste Führungsschiff. Die Republik setzt auf große Schiffe.
+const FLAG_EVERY := {"republik": 9, "konfoederation": 12, "piraten": 12}
 const NAMES := {
 	"republik": ["Morgenstern", "Hammerfest", "Aurora", "Wächter", "Samariter", "Komet", "Thal Oruun", "Standhaft", "Vessara", "Fackel", "Bollwerk", "Ishtaal"],
 	"konfoederation": ["Styx", "Lethe", "Eris", "Phobos", "Nyx", "Acheron", "Deimos", "Ker", "Hydra", "Moros", "Skylla", "Lamia"],
@@ -226,8 +228,12 @@ static func lineup(faction: String, n: int, captains: Array = []) -> Array:
 		var base: String = NAMES[faction][i % NAMES[faction].size()]
 		var turn := i / int(NAMES[faction].size())
 		var role := LINEUP[i % LINEUP.size()]
-		if role == "schlachtschiff" and i > 0 and n - i < 6:
-			role = "kreuzer"   # ein weiteres Führungsschiff erst ab einem halben Verband
+		if i > 0:
+			var lead: bool = i % FLAG_EVERY[faction] == 0 and (i != 12 or n >= 18)
+			if lead:
+				role = "schlachtschiff"
+			elif role == "schlachtschiff":
+				role = "kreuzer"
 		out.append({"id": out.size(), "name": base if turn == 0 else "%s %d" % [base, turn + 1],
 			"class": class_of(faction, role), "captain": captains[(i - 1) % captains.size()] if i > 0 and not captains.is_empty() else ""})
 	return out
