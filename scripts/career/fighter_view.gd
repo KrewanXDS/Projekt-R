@@ -95,7 +95,7 @@ func _board(c: Squadron.Craft) -> void:
 func look(rel: Vector2) -> void:
 	var k := 0.0019 * float(Settings.value("spiel/maus"))
 	aim_yaw -= rel.x * k
-	aim_pitch = clampf(aim_pitch - rel.y * k, -1.35, 1.35)
+	aim_pitch = clampf(aim_pitch - rel.y * k * (-1.0 if Settings.value("spiel/jaeger_umkehren") else 1.0), -1.35, 1.35)
 	# Die Zielrichtung darf dem Jäger nicht davonlaufen.
 	var f := _facing.get_euler()
 	aim_yaw = f.y + clampf(wrapf(aim_yaw - f.y, -PI, PI), -0.75, 0.75)

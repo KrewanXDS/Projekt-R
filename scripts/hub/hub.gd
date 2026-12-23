@@ -80,8 +80,7 @@ func _ready() -> void:
 	Settings.apply()
 	space.apply_quality(Settings.value("grafik/stufe"))
 	to_main_menu()
-	if sound.hum:
-		sound.hum.play()
+	sound.start_hum()
 
 
 func _tunnel_mesh() -> void:
@@ -428,7 +427,7 @@ func _pan_keys(dt: float) -> void:
 		if m.y < 4.0: v.y -= 1.0
 		if m.x > overlay.size.x - 5.0: v.x += 1.0
 		if m.y > overlay.size.y - 5.0: v.y += 1.0
-	focus = (focus + v * _zoom * 0.85 * dt).limit_length(HoloMap.RADIUS * 0.85)
+	focus = (focus + v * _zoom * 0.85 * dt * float(Settings.value("spiel/kartentempo"))).limit_length(HoloMap.RADIUS * 0.85)
 
 
 func _find_station() -> void:

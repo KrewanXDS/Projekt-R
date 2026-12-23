@@ -32,7 +32,10 @@ func _ready() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
+	var sound := Sound.new()
+	add_child(sound)
 	Settings.apply()
+	sound.start_hum()
 	space.apply_quality(Settings.value("grafik/stufe"))
 	career = Career.load_saved()
 	rebuild()
@@ -182,11 +185,12 @@ func _file_page() -> Control:
 	for i in ShipDB.DIFFICULTY.size():
 		hard.append(UiKit.button(ShipDB.DIFFICULTY[i], _difficulty.bind(i), "", "", int(Settings.value("spiel/gegner")) == i))
 	items.append(UiKit.row(hard))
-	var last: Array = [] if career.done() else [_wide_button("Einsatz beginnen (Eingabe)", start, "", "", 400)]
+	var last: Array = [] if career.done() else [_wide_button("Einsatz beginnen (Eingabe)", start, "", "", 330)]
 	last.append(_wide_button("Neue Laufbahn", func() -> void:
 		_ask_new = true
-		rebuild(), "", "", 210))
-	last.append(_wide_button("Hauptmenü", func() -> void: left.emit(), "", "", 210))
+		rebuild(), "", "", 180))
+	last.append(_wide_button("Optionen", func() -> void: OptionsWindow.open(root.get_parent()), "", "", 150))
+	last.append(_wide_button("Hauptmenü", func() -> void: left.emit(), "", "", 160))
 	items.append(UiKit.row(last, 12))
 	return UiKit.column(items, 12)
 

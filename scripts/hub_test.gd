@@ -12,12 +12,16 @@ static func run(app: App, dir: String, only: String) -> void:
 	_dir = dir
 	_only = only.split(",", false)
 	seed(3)
-	Settings.value("grafik/stufe")
 	SaveGames.dir = "user://test_spielstaende"            # keine Dateien des Spielers anfassen
+	Career.path = "user://test_kampagne.sav"
+	Settings.file = "user://test_einstellungen.cfg"
+	Settings._values.clear()
+	Settings.value("grafik/stufe")
 	var h := app.hub
 	h.set_process(false)
 	app.get_viewport().disable_3d = true                 # nur für Bilder einschalten, sonst dauert es ewig
 	await _shot(h, "1_hauptmenue", 0.6)
+	await _options(h)
 	h.ui.show_popup("neu")
 	await _shot(h, "2_neue_kampagne")
 	h.playing = true
@@ -138,6 +142,7 @@ static func run(app: App, dir: String, only: String) -> void:
 	h.bridge.yaw = 0.5
 	await _shot(h, "14_konfoederation", 1.0)
 	SaveGames.remove(SaveGames.path_of(SaveGames.BEFORE_BATTLE))
+	DirAccess.remove_absolute(Settings.file)
 	print("Brücke geprüft")
 	app.get_tree().quit(1 if _failed else 0)
 
@@ -175,6 +180,20 @@ static func _battle(app: App, foe: String) -> void:
 	m._process(0.02)
 	await _wait(app)
 	_picture(app, "12_schlacht_" + foe)
+	m.toggle_menu()
+	m.open_options()
+	m._process(0.0)
+	await _wait(app)
+	_picture(app, "23_optionen_schlacht_" + foe)
+	_expect(app.find_children("*", "OptionsWindow", true, false).size() == 1, "Optionen öffnen sich in der Schlacht")
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.pressed = true
+	app.get_viewport().push_input(esc)
+	await _wait(app)
+	_expect(app.find_children("*", "OptionsWindow", true, false).is_empty() and m.menu_open, "Esc schließt nur die Optionen")
+	_picture(app, "24_menue_schlacht_" + foe)
+	m.toggle_menu()
 	for e in m.battle.enemies_of(0):
 		e.take_hit(1e9, e.position, "", "kanone", m.battle.flagship)
 	for i in 300:
@@ -186,6 +205,45 @@ static func _battle(app: App, foe: String) -> void:
 	_expect(app.battle == null and h.is_inside_tree() and g.battle.is_empty(), "Zurück auf der Brücke")
 	_expect(g.fleet(target.id).is_empty(), "Besiegte Flotte ist weg")
 	await _shot(h, "13_danach_" + foe, 1.0)
+
+
+## Jede Seite der Optionen, jeder Regler, Zurücksetzen und was davon am Ton ankommt.
+static func _options(h: Hub) -> void:
+	for bus: String in Settings.BUSES:
+		_expect(AudioServer.get_bus_index(bus) >= 0, "Bus %s gibt es" % bus)
+	for what: String in Sound.FILES:
+		_expect(Settings.BUSES.has(Sound.bus_of(what)), "Ton %s hat einen Regler" % what)
+	h.ui.show_popup("optionen")
+	for t: Array in OptionsView.TABS:
+		OptionsView.tab = t[0]
+		Settings.revision += 1
+		await _shot(h, "9_optionen_" + t[0], 0.4)
+		var view: OptionsView = h.ui.find_children("*", "OptionsView", true, false)[0]
+		var before := str(Settings._values)
+		for s: HSlider in view.find_children("*", "HSlider", true, false):
+			s.value = s.min_value
+		if t[0] == "ton":
+			for bus: String in Settings.BUSES:
+				_expect(AudioServer.is_bus_mute(AudioServer.get_bus_index(bus)), "Regler auf null macht %s stumm" % bus)
+			Settings.put("ton/dynamik", 2)
+			Settings.apply()
+			_expect(AudioServer.is_bus_effect_enabled(0, 0), "Nachtmodus wirkt")
+		view._reset()
+		_expect(str(Settings._values) == before, "Zurücksetzen der Seite " + t[1])
+	_expect(is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(0)), 0.8) and not AudioServer.is_bus_mute(0) and not AudioServer.is_bus_effect_enabled(0, 0), "Ton ist wieder wie vorher")
+	Settings.put("ton/im_hintergrund", false)
+	Settings.focused = false
+	Settings.apply()
+	_expect(AudioServer.is_bus_mute(0), "Stumm im Hintergrund")
+	Settings.focused = true
+	Settings.put("ton/im_hintergrund", true)
+	Settings.apply()
+	Settings._values.clear()
+	Settings.put("ton/waffen", 0.35)
+	Settings._values.clear()
+	_expect(is_equal_approx(Settings.value("ton/waffen"), 0.35), "Einstellungen überstehen einen Neustart")
+	Settings.put("ton/waffen", 1.0)
+	h.ui.close_popup()
 
 
 ## Drückt jede Taste auf der Brücke und auf der Karte.

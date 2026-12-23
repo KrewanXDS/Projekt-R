@@ -151,7 +151,7 @@ func _draw() -> void:
 func _menu() -> void:
 	draw_rect(Rect2(0, 0, 700, size.y), Color(0.0, 0.01, 0.03, 0.62))
 	text(Vector2(90, 250), "PROJEKT R", 86, TEXT, bold)
-	text(Vector2(94, 300), "Schlacht-Prototyp %s" % ProjectSettings.get_setting("application/config/version"), 24, DIM)
+	text(Vector2(94, 300), "Einzelne Schlacht", 24, DIM)
 	var y := 400.0
 	button(Rect2(90, y, 420, 62), "Schlacht beginnen", main.start_deploy, false, 26)
 	var lines := [
@@ -159,7 +159,7 @@ func _menu() -> void:
 		["Flotten: %s" % ShipDB.FLEET_SIZE[main.fleet][0], main.cycle_fleet],
 		["Schlachtfeld: %s" % ("Zufällig" if main.ground == 0 else Terrain.LABEL.values()[main.ground - 1]), main.cycle_ground],
 		["Gegner: %s" % ShipDB.DIFFICULTY[main.difficulty], main.cycle_difficulty],
-		["Grafik: %s" % Space.QUALITY[main.quality], main.cycle_quality],
+		["Optionen", main.open_options],
 		["Tastenübersicht (H)", main.toggle_help],
 		["Hauptmenü", main.quit],
 	]
@@ -732,22 +732,21 @@ func _top_line() -> void:
 	text(Vector2(c - 330, 44), "%s  %d%s" % [ShipDB.FACTIONS[b.factions[0]].short, own, more[0]], 22, ShipDB.FACTIONS[b.factions[0]].ui, bold, HORIZONTAL_ALIGNMENT_RIGHT, 260)
 	text(Vector2(c + 70, 44), "%d%s  %s" % [foe, more[1], ShipDB.FACTIONS[b.factions[1]].short], 22, ShipDB.FACTIONS[b.factions[1]].ui, bold)
 	text(Vector2(c - 60, 42), "%d:%02d" % [int(b.time) / 60, int(b.time) % 60], 18, DIM, font, HORIZONTAL_ALIGNMENT_CENTER, 120)
-	if main.paused:
+	if main.paused and not main.menu_open:
 		text(Vector2(0, 104), "PAUSE", 40, WARN, bold, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		text(Vector2(0, 130), "Befehle werden trotzdem angenommen. Leertaste setzt fort.", 17, DIM, font, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	if main.menu_open:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0.01, 0.03, 0.6))
-		var m := size * 0.5 - Vector2(210, 240)
+		var m := size * 0.5 - Vector2(210, 150)
+		text(m + Vector2(0, -30), "Menü", 40, TEXT, bold, HORIZONTAL_ALIGNMENT_CENTER, 420)
 		button(Rect2(m, Vector2(420, 56)), "Weiter", main.toggle_menu, false, 24)
 		button(Rect2(m + Vector2(0, 70), Vector2(420, 50)), "Tempo: x%s" % str(main.speed), main.cycle_speed)
-		button(Rect2(m + Vector2(0, 134), Vector2(420, 50)), "Grafik: %s" % Space.QUALITY[main.quality], main.cycle_quality)
-		button(Rect2(m + Vector2(0, 198), Vector2(420, 50)), "Ton: %s" % ("aus" if AudioServer.is_bus_mute(0) else "an"), main.toggle_sound)
-		button(Rect2(m + Vector2(0, 262), Vector2(420, 50)), "Vollbild an / aus", main.toggle_fullscreen)
-		button(Rect2(m + Vector2(0, 326), Vector2(420, 50)), "Tastenübersicht (H)", main.toggle_help)
-		button(Rect2(m + Vector2(0, 390), Vector2(420, 50)), leave_label(),
+		button(Rect2(m + Vector2(0, 134), Vector2(420, 50)), "Optionen", main.open_options)
+		button(Rect2(m + Vector2(0, 198), Vector2(420, 50)), "Tastenübersicht (H)", main.toggle_help)
+		button(Rect2(m + Vector2(0, 262), Vector2(420, 50)), leave_label(),
 			main.start_deploy if main.campaign.is_empty() else main.withdraw)
 		if main.campaign.is_empty():
-			button(Rect2(m + Vector2(0, 454), Vector2(420, 50)), "Hauptmenü", main.quit)
+			button(Rect2(m + Vector2(0, 326), Vector2(420, 50)), "Hauptmenü", main.quit)
 	elif not main.show_help and b.time < 30.0:
 		_hints(start_hints())
 

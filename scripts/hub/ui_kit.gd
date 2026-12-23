@@ -52,7 +52,24 @@ static func theme() -> Theme:
 		b.content_margin_left = 12.0
 		b.content_margin_right = 12.0
 		t.set_stylebox(s[0], "Button", b)
-	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	t.set_stylebox("focus", "Button", box(Color(BLUE, 0.10), BLUE, 6.0, 2))
+	for s in ["normal", "hover", "pressed", "disabled", "focus"]:
+		t.set_stylebox(s, "OptionButton", t.get_stylebox(s, "Button"))
+	t.set_font("font", "OptionButton", bold())
+	t.set_color("font_color", "OptionButton", TEXT)
+	t.set_stylebox("panel", "PopupMenu", box(Color(0.01, 0.025, 0.05, 0.98), LINE, 8.0))
+	t.set_stylebox("hover", "PopupMenu", box(Color(0.10, 0.28, 0.45), BLUE, 4.0))
+	t.set_color("font_color", "PopupMenu", TEXT)
+	t.set_constant("v_separation", "PopupMenu", 10)
+	for s: Array in [["slider", Color(1, 1, 1, 0.12)], ["grabber_area", Color(BLUE, 0.75)], ["grabber_area_highlight", BLUE]]:
+		var b := box(s[1], Color.TRANSPARENT, 0.0, 0)
+		b.content_margin_top = 3.0
+		b.content_margin_bottom = 3.0
+		t.set_stylebox(s[0], "HSlider", b)
+	for s: Array in [["grabber", TEXT], ["grabber_highlight", Color.WHITE], ["grabber_disabled", DIM]]:
+		var img := Image.create_empty(10, 24, false, Image.FORMAT_RGBA8)
+		img.fill(s[1])
+		t.set_icon(s[0], "HSlider", ImageTexture.create_from_image(img))
 	t.set_color("font_color", "Button", TEXT)
 	t.set_color("font_hover_color", "Button", Color.WHITE)
 	t.set_color("font_disabled_color", "Button", Color(DIM, 0.6))
@@ -92,7 +109,11 @@ static func button(text: String, what: Callable, tip := "", problem := "", activ
 	b.tooltip_text = tip + ("\n" if tip != "" and problem != "" else "") + problem
 	b.add_theme_font_size_override("font_size", size)
 	if active:
-		b.add_theme_stylebox_override("normal", box(Color(0.10, 0.26, 0.42, 0.95), BLUE, 6.0, 2))
+		var on := box(Color(0.10, 0.26, 0.42, 0.95), BLUE, 6.0, 2)
+		on.content_margin_left = 12.0
+		on.content_margin_right = 12.0
+		b.add_theme_stylebox_override("normal", on)
+	b.pressed.connect(Sound.click)
 	b.pressed.connect(what)
 	return b
 

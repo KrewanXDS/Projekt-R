@@ -17,6 +17,7 @@ var body: Node3D                     # Asteroiden, Nebel und Ähnliches statt ei
 
 
 func _ready() -> void:
+	add_to_group("raum")
 	var dir := SUN_DIR.normalized()
 	sun = DirectionalLight3D.new()
 	add_child(sun)
@@ -147,8 +148,12 @@ func _dust() -> void:
 
 func apply_quality(q: int) -> void:
 	var vp := get_viewport()
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q < 2 else Viewport.SCALING_3D_MODE_BILINEAR
-	vp.scaling_3d_scale = [0.67, 0.85, 1.0][q]
+	var own := clampf(Settings.value("grafik/aufloesung"), 0.0, 1.0)
+	var res: float = own if own > 0.0 else [0.67, 0.85, 1.0][q]
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if res < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = res
+	env.adjustment_brightness = Settings.value("grafik/helligkeit")
+	env.glow_enabled = Settings.value("grafik/leuchten")
 	vp.msaa_3d = [Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q > 0 else Viewport.SCREEN_SPACE_AA_DISABLED
 	env.ssao_enabled = q > 0

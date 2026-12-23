@@ -21,7 +21,7 @@ func step(dt: float) -> void:
 	if Input.is_physical_key_pressed(KEY_S): v.z += 1.0
 	if Input.is_physical_key_pressed(KEY_A): v.x -= 1.0
 	if Input.is_physical_key_pressed(KEY_D): v.x += 1.0
-	focus += Basis(Vector3.UP, turn) * v * _zoom * 0.9 * dt
+	focus += Basis(Vector3.UP, turn) * v * _zoom * 0.9 * dt * float(Settings.value("spiel/kartentempo"))
 	focus = focus.clamp(Vector3(-6500, 0, -6500), Vector3(6500, 0, 6500))
 	_zoom = lerpf(_zoom, zoom, minf(1.0, dt * 9.0))
 	place()
