@@ -103,6 +103,7 @@ func _add_shield(f: Dictionary) -> void:
 	shield_mat.shader = preload("res://shaders/shield.gdshader")
 	var c: Color = f.ui
 	shield_mat.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
+	shield_mat.set_shader_parameter("radii", radii)
 	shield_mat.set_shader_parameter("hits", hits)
 	var m := MeshInstance3D.new()
 	var sm := SphereMesh.new()
@@ -142,7 +143,7 @@ func _row(secs: Array, kind: String, count: int, xf: float, arc: float) -> void:
 			var pos := Vector3(s * p.x * (0.5 if kind == "kanone" else xf), y, z) * L
 			var fwd := 0.75 if i == 0 else 0.25
 			var dir := Vector3(s, 0.1, -fwd).normalized()
-			var size := (6.5 if kind == "kanone" else 3.0) * clampf(L / 500.0, 0.45, 1.5)
+			var size := (6.5 if kind == "kanone" else 3.0) * clampf(L / 620.0, 0.3, 1.5)
 			var node := _turret(kind, size)
 			node.position = pos
 			node.rotation.y = -s * PI * 0.5
@@ -155,12 +156,12 @@ func _add_parts(model: Dictionary) -> void:
 	var L := ship.length
 	var secs: Array = model.secs
 	# Schildgeneratoren sitzen als Kuppeln auf dem Rücken
-	var n := 1 if L < 340.0 else (2 if L < 600.0 else 3)
+	var n := 1 if L < 320.0 else (2 if L < 700.0 else 3)
 	for i in n:
 		var z := [0.02, 0.24, -0.16][i] as float if n == 3 else (0.2 if n == 2 else 0.32)
 		var p := ShipBuilder.profile(secs, z)
 		var x := 0.0 if n == 1 or (n == 3 and i == 2) else (-1.0 if i % 2 == 0 else 1.0)
-		var size := clampf(L * 0.024, 3.6, 17.0)
+		var size := clampf(L * 0.015, 2.4, 15.0)
 		var pos := Vector3(x * p.x * 0.66, p.y + 0.004, z) * L
 		if x == 0.0:
 			pos.y = ShipBuilder.crest(model.spine, z) * L
@@ -170,7 +171,7 @@ func _add_parts(model: Dictionary) -> void:
 		part_spots.append({"kind": "schild", "pos": pos + Vector3(0, size * 0.4, 0), "dir": Vector3(x, 0, 0), "node": node})
 	for i in _nozzles.size():
 		part_spots.append({"kind": "triebwerk", "pos": model.engines[i][0], "dir": Vector3(0, 0, 1), "nozzle": i, "node": null})
-	var deck := _bridge_block(clampf(L * 0.03, 5.0, 17.0))
+	var deck := _bridge_block(clampf(L * 0.03, 3.6, 26.0))
 	deck.position = (model.bridge as Vector3) - Vector3(0, 0.4, 0)
 	add_child(deck)
 	bridge_node = deck

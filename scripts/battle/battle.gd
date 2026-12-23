@@ -30,8 +30,8 @@ const JUMP_CHARGE := 6.0
 const CHAT_GAP := 22.0          # Abstand zwischen Sprüchen, die niemand verlangt hat
 const ASK_GAP := 70.0           # Abstand zwischen Rückfragen der Kapitäne
 ## Plätze der Kapitäne neben dem Flaggschiff
-const STATIONS: Array[Vector3] = [Vector3(-800, 0, -50), Vector3(800, 0, -50), Vector3(-1500, 0, -100), Vector3(-450, 0, 450), Vector3(550, 0, 500)]
-const STATIONS_BIG: Array[Vector3] = [Vector3(-950, 0, -100), Vector3(950, 0, -100), Vector3(-1850, 0, 0), Vector3(1850, 0, 0), Vector3(0, 0, -800)]
+const STATIONS: Array[Vector3] = [Vector3(-950, 0, -50), Vector3(900, 0, -50), Vector3(-1500, 0, -100), Vector3(-620, 0, 700), Vector3(800, 0, 650)]
+const STATIONS_BIG: Array[Vector3] = [Vector3(-1150, 0, -100), Vector3(1150, 0, -100), Vector3(-2150, 0, 0), Vector3(2150, 0, 0), Vector3(0, 0, -1150)]
 
 var ships: Array[Ship] = []
 var captains: Array[Captain] = []
@@ -504,7 +504,7 @@ func avoidance(s: Ship) -> Vector3:
 			continue
 		var d := s.position - o.position
 		d.y = 0
-		var r := (s.length + o.length) * 0.62
+		var r := (s.length + o.length) * 0.54
 		var l := d.length()
 		if l < r and l > 1.0:
 			out += d / l * (1.0 - l / r) * 2.6

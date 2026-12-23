@@ -3,6 +3,8 @@ extends RefCounted
 ## Baut die Schiffsrümpfe zur Laufzeit: gestreckte Rumpfkörper, Panzerplatten und
 ## viele Aufbauten. Die Oberfläche selbst kommt aus shaders/hull.gdshader.
 
+const WIDE := {"r_schlacht": 1.45, "r_traeger": 1.3, "r_kreuzer": 1.4, "r_rakete": 1.3, "r_fregatte": 1.2, "k_lanze": 1.15}
+
 static var cache := {}
 
 var verts := PackedVector3Array()
@@ -12,6 +14,7 @@ var length := 100.0
 var main_secs: Array = []
 var engines: Array = []          # [Position, Radius]
 var spine: Array = []            # alle Rumpfteile auf der Mittellinie
+var girth := 1.0                 # verbreitert alle Rumpfteile, große Schiffe der Republik sind Keile statt Balken
 var bridge_z := 0.18             # hier sitzt die Brücke, als Anteil der Länge
 
 
@@ -26,6 +29,7 @@ static func get_model(cls: String, faction: String) -> Dictionary:
 func _build(cls: String, faction: String) -> Dictionary:
 	length = ShipDB.CLASSES[cls].length
 	rng.seed = hash(cls + faction)
+	girth = WIDE.get(cls, 1.0)
 	if ShipDB.CLASSES[cls].faction == "republik":
 		_republik(ShipDB.CLASSES[cls].role)
 	else:
@@ -62,7 +66,7 @@ func _republik(role: String) -> void:
 				_engine(Vector3(s * 0.050, 0.010, 0.46), 0.022)
 				_engine(Vector3(s * 0.050, -0.026, 0.46), 0.014)
 			_engine(Vector3(0, -0.004, 0.46), 0.024)
-			_hoop(0.33, 0.150, 0.010, 0.030)
+			_hoop(0.33, 0.118, 0.008, 0.030)
 			_loft([[-0.24, 0.012, -0.03, -0.052], [-0.16, 0.030, -0.03, -0.072], [0.26, 0.032, -0.03, -0.076], [0.36, 0.014, -0.03, -0.058]], 0.0, 1.2)
 			bridge_z = 0.19
 		"traeger":
@@ -245,8 +249,8 @@ func _hoop(z: float, r: float, thick: float, wide: float) -> void:
 	for i in n:
 		var a0 := TAU * i / n
 		var a1 := TAU * (i + 1) / n
-		var d0 := Vector3(cos(a0), sin(a0), 0)
-		var d1 := Vector3(cos(a1), sin(a1), 0)
+		var d0 := Vector3(cos(a0) * girth, sin(a0), 0)
+		var d1 := Vector3(cos(a1) * girth, sin(a1), 0)
 		var c := (d0 + d1) * 0.5 * r * L + Vector3(0, 0, z * L)
 		var ro := (r + thick) * L
 		var ri := (r - thick) * L
@@ -262,7 +266,7 @@ func _hoop(z: float, r: float, thick: float, wide: float) -> void:
 
 
 func _engine(p: Vector3, r: float) -> void:
-	var c := p * length
+	var c := Vector3(p.x * girth, p.y, p.z) * length
 	var rad := r * length
 	engines.append([c, rad])
 	# Düsenring
@@ -323,6 +327,9 @@ func _ring(sec: Array, x: float) -> PackedVector3Array:
 
 
 func _loft(secs: Array, x: float, greeble: float) -> void:
+	x *= girth
+	for s: Array in secs:
+		s[1] *= girth
 	if x == 0.0:
 		spine.append(secs)
 	var rings := []
@@ -353,7 +360,7 @@ func _center(r: PackedVector3Array) -> Vector3:
 
 func _greebles(a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, density: float) -> void:
 	var area := (c - a).cross(d - b).length() * 0.5
-	var unit := clampf(length / 640.0, 0.45, 1.0)
+	var unit := clampf(length / 640.0, 0.30, 1.3)
 	var along := ((d - a) + (c - b)).normalized()
 	var across := n.cross(along).normalized()
 	var wide := ((b - a) + (c - d)).length() * 0.5

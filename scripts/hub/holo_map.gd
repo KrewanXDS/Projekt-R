@@ -246,7 +246,7 @@ func _ship_model(f: Dictionary, cls: String) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	m.mesh = ShipBuilder.get_model(cls, f.owner).mesh
 	var length: float = ShipDB.CLASSES[cls].length
-	m.scale = Vector3.ONE * (0.034 + length / 640.0 * 0.026) / length
+	m.scale = Vector3.ONE * (0.034 + length / 900.0 * 0.03) / length
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/holo.gdshader")
 	var c := GalaxyDB.empire_color(f.owner)

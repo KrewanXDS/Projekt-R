@@ -276,4 +276,14 @@ static func gallery(m: Main, dir: String) -> void:
 		m.bird.focus = m.battle.flagship.position * 0.5
 		m.bird.snap()
 		await _shot(m, "%s/g_kampf%d.png" % [dir, f], 0.1)
+		var own := m.battle.squadrons.filter(func(x: Squadron) -> bool: return x.side == 0 and not x.crafts.is_empty())
+		var q: Squadron = own[0] if not own.is_empty() else null
+		m.bird.focus = q.center if q else m.battle.flagship.position
+		m.bird.zoom = 420.0
+		m.bird.snap()
+		await _shot(m, "%s/g_nah%d.png" % [dir, f], 0.1)
+		m.bird.focus = m.battle.flagship.position
+		m.bird.zoom = 1500.0
+		m.bird.snap()
+		await _shot(m, "%s/g_mitte%d.png" % [dir, f], 0.1)
 	m.get_tree().quit()

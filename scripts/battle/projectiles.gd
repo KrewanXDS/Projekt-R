@@ -59,7 +59,7 @@ func launch(by: Ship, from: Vector3, t: Ship, sub: String, kind: String) -> void
 	b.target = t
 	b.by = by
 	b.sub = sub
-	b.hits = randf() < float(w.acc) + (0.12 if t.length > 300.0 else 0.0) - (0.35 if by.leaderless > 0.0 else 0.0)
+	b.hits = randf() < float(w.acc) + (0.12 if t.length > 320.0 else 0.0) - (0.35 if by.leaderless > 0.0 else 0.0)
 	b.size = w.size
 	b.color = ShipDB.FACTIONS[by.faction].bolt
 	var h := t.half_size
@@ -197,10 +197,10 @@ func render() -> void:
 			x = Vector3.RIGHT
 		x = x.normalized()
 		var z := x.cross(dir)
-		var th := b.size * 2.2
-		var ln := b.size * 14.0
+		var th := b.size * 1.5
+		var ln := b.size * 8.5
 		if b.kind in ["torpedo", "bombe"]:
-			th = 5.0 if b.kind == "torpedo" else 3.2
-			ln = 4.0
+			th = 3.6 if b.kind == "torpedo" else 2.2
+			ln = 3.0
 		mm.set_instance_transform(i, Transform3D(x * th, dir * ln, z * th, b.pos))
 		mm.set_instance_color(i, b.color)

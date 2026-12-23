@@ -11,7 +11,7 @@ var _zoom := 3600.0
 
 func _init() -> void:
 	fov = 50.0
-	near = 5.0
+	near = 2.0
 	far = 150000.0
 
 
@@ -28,7 +28,7 @@ func step(dt: float) -> void:
 
 
 func wheel(dir: float) -> void:
-	zoom = clampf(zoom * pow(1.16, dir), 420.0, 9500.0)
+	zoom = clampf(zoom * pow(1.16, dir), 150.0, 9500.0)
 
 
 func snap() -> void:
@@ -37,7 +37,9 @@ func snap() -> void:
 
 
 func place() -> void:
-	var b := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, -tilt)
+	# Von nah sieht man die Schiffe schräg von der Seite, von fern wie auf einer Karte.
+	var flat := deg_to_rad(24.0) * (1.0 - smoothstep(500.0, 4200.0, _zoom))
+	var b := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, flat - tilt)
 	transform = Transform3D(b, focus + b.z * _zoom)
 
 

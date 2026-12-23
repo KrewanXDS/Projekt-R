@@ -538,7 +538,7 @@ func step(dt: float) -> void:
 		m.visible = s.alive() and s.visible and Vector2(p.x, p.z).length() < HOLO_R * 0.97
 		if not m.visible:
 			continue
-		var k := (0.17 + s.length / 640.0 * 0.26) / s.length
+		var k := (0.17 + s.length / 900.0 * 0.30) / s.length
 		var hover := 0.30 + p.y * 1.5
 		m.transform = Transform3D((inv.basis * s.basis.orthonormalized()).scaled(Vector3.ONE * k), Vector3(p.x, hover, p.z))
 		var on := 1.0
