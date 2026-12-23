@@ -16,7 +16,7 @@ static func save(g: Galaxy, title: String) -> bool:
 	var f := FileAccess.open(path + ".neu", FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_var({"title": title, "player": g.player, "day": g.day, "saved": Time.get_datetime_string_from_system(false, true),
+	f.store_var({"title": title, "player": g.player, "turn": g.turn, "saved": Time.get_datetime_string_from_system(false, true),
 		"systems": g.systems_of(g.player).size(), "version": Galaxy.SAVE_VERSION})
 	f.store_var(g.to_dict())
 	f.close()

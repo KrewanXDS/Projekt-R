@@ -24,6 +24,7 @@ var bird: BirdCamera
 var hud: Hud
 var quality := 2
 var difficulty := 1
+var own_side := 0                     # freie Schlacht: 0 Republik, 1 Konföderation
 var fleet := 0                        # Index in ShipDB.FLEET_SIZE
 var ground := 0                       # 0 zufällig, sonst Gelände aus Terrain.LABEL
 var show_help := false
@@ -48,7 +49,7 @@ var menu_time := 0.0
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--autotest"):
-			AutoTest.simulate(self, int(a.get_slice("=", 1)), int(a.get_slice("=", 2)), int(a.get_slice("=", 3)))
+			AutoTest.simulate(self, int(a.get_slice("=", 1)), int(a.get_slice("=", 2)), int(a.get_slice("=", 3)), int(a.get_slice("=", 4)))
 			return
 	randomize()
 	space = Space.new()
@@ -70,7 +71,10 @@ func _ready() -> void:
 		start_deploy()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shots="):
-			AutoTest.shots(self, a.get_slice("=", 1))
+			if a.ends_with("=galerie"):
+				AutoTest.gallery(self, a.get_slice("=", 1))
+			else:
+				AutoTest.shots(self, a.get_slice("=", 1))
 
 
 func _load_settings() -> void:
@@ -93,6 +97,7 @@ func _new_battle() -> void:
 	battle.difficulty = difficulty
 	battle.campaign = campaign
 	battle.fleet_size = ShipDB.FLEET_SIZE[fleet][1]
+	battle.factions.assign(["republik", "konfoederation"] if own_side == 0 else ["konfoederation", "republik"])
 	battle.terrain_kind = "" if ground == 0 else Terrain.LABEL.keys()[ground - 1]
 	add_child(battle)
 	battle.create_fleets()
@@ -251,6 +256,11 @@ func cycle_difficulty() -> void:
 	_save_settings()
 	if mode == Mode.MENU:
 		_new_battle()
+
+
+func cycle_side() -> void:
+	own_side = 1 - own_side
+	_new_battle()
 
 
 func cycle_fleet() -> void:

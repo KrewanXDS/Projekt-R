@@ -9,6 +9,7 @@ var mounts: Array[Dictionary] = []
 var radii := Vector3.ONE
 var half_size := Vector3.ONE
 var part_spots: Array[Dictionary] = []   # {kind, pos, dir, node, mounts}
+var bridge_node: Node3D                 # auf dem eigenen Flaggschiff ausgeblendet, dort steht die Kamera
 var _nozzles: Array[Array] = []
 var hull_mat: ShaderMaterial
 var shield_mat: ShaderMaterial
@@ -42,8 +43,7 @@ func setup(s: Ship) -> void:
 	_add_engines(model.engines, f)
 	_add_shield(f)
 	_add_mounts(model.secs)
-	if L >= ShipDB.PARTS_FROM:
-		_add_parts(model)
+	_add_parts(model)
 
 
 static func _make_grime() -> Texture2D:
@@ -142,7 +142,7 @@ func _row(secs: Array, kind: String, count: int, xf: float, arc: float) -> void:
 			var pos := Vector3(s * p.x * (0.5 if kind == "kanone" else xf), y, z) * L
 			var fwd := 0.75 if i == 0 else 0.25
 			var dir := Vector3(s, 0.1, -fwd).normalized()
-			var size := (6.5 if kind == "kanone" else 3.0) * clampf(L / 500.0, 0.6, 1.2)
+			var size := (6.5 if kind == "kanone" else 3.0) * clampf(L / 500.0, 0.45, 1.5)
 			var node := _turret(kind, size)
 			node.position = pos
 			node.rotation.y = -s * PI * 0.5
@@ -157,19 +157,24 @@ func _add_parts(model: Dictionary) -> void:
 	# Schildgeneratoren sitzen als Kuppeln auf dem Rücken
 	var n := 1 if L < 340.0 else (2 if L < 600.0 else 3)
 	for i in n:
-		var z := [0.02, 0.24, -0.16][i] as float if n == 3 else 0.2
+		var z := [0.02, 0.24, -0.16][i] as float if n == 3 else (0.2 if n == 2 else 0.32)
 		var p := ShipBuilder.profile(secs, z)
 		var x := 0.0 if n == 1 or (n == 3 and i == 2) else (-1.0 if i % 2 == 0 else 1.0)
-		var size := clampf(L * 0.024, 7.0, 15.0)
+		var size := clampf(L * 0.024, 3.6, 17.0)
 		var pos := Vector3(x * p.x * 0.66, p.y + 0.004, z) * L
 		if x == 0.0:
-			pos.y = half_size.y * 0.62
+			pos.y = ShipBuilder.crest(model.spine, z) * L
 		var node := _dome(size)
 		node.position = pos
 		add_child(node)
 		part_spots.append({"kind": "schild", "pos": pos + Vector3(0, size * 0.4, 0), "dir": Vector3(x, 0, 0), "node": node})
 	for i in _nozzles.size():
 		part_spots.append({"kind": "triebwerk", "pos": model.engines[i][0], "dir": Vector3(0, 0, 1), "nozzle": i, "node": null})
+	var deck := _bridge_block(clampf(L * 0.03, 5.0, 17.0))
+	deck.position = (model.bridge as Vector3) - Vector3(0, 0.4, 0)
+	add_child(deck)
+	bridge_node = deck
+	part_spots.append({"kind": "bruecke", "pos": model.bridge, "dir": Vector3.ZERO, "node": deck})
 	part_spots.append({"kind": "reaktor", "pos": Vector3(0, -half_size.y * 0.4, 0.12 * L), "dir": Vector3.ZERO})
 	if ship.spec.torpedo > 0:
 		part_spots.append({"kind": "torpedo", "pos": Vector3(0, -0.01, -0.38) * L, "dir": Vector3(0, 0, -1)})
@@ -177,6 +182,27 @@ func _add_parts(model: Dictionary) -> void:
 		if ShipDB.SQUADRONS.has(id):
 			part_spots.append({"kind": "hangar", "pos": Vector3(0, 0.02, -0.20) * L, "dir": Vector3.ZERO})
 			break
+
+
+## Kommandobrücke: flacher Aufbau mit Fensterband.
+func _bridge_block(w: float) -> Node3D:
+	var root := Node3D.new()
+	for d: Array in [[Vector3(w, w * 0.34, w * 0.8), Vector3(0, w * 0.17, 0)], [Vector3(w * 0.72, w * 0.16, w * 0.55), Vector3(0, w * 0.42, w * 0.05)]]:
+		var m := MeshInstance3D.new()
+		m.mesh = Bridge.chamfer_box(d[0], w * 0.07)
+		m.position = d[1]
+		m.material_override = hull_mat
+		root.add_child(m)
+	var glass := MeshInstance3D.new()
+	glass.mesh = Bridge.chamfer_box(Vector3(w * 0.9, w * 0.07, w * 0.06), w * 0.01)
+	glass.position = Vector3(0, w * 0.2, -w * 0.39)
+	var g := StandardMaterial3D.new()
+	var c: Color = ShipDB.FACTIONS[ship.faction].window
+	g.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	g.albedo_color = Color(c.r * 2.2, c.g * 2.2, c.b * 2.2)
+	glass.material_override = g
+	root.add_child(glass)
+	return root
 
 
 func _dome(size: float) -> Node3D:

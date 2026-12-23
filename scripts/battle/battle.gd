@@ -8,13 +8,23 @@ signal flagship_hit(amount: float)
 signal flagship_changed               # du übernimmst ein anderes Schiff
 signal finished(victory: bool, reason: String)
 
-const CREW := {
-	"steuer": ["Steuer · Ltn. Haas", Color(0.75, 0.88, 1.0)],
-	"waffen": ["Waffen · Ltn. Moreau", Color(0.75, 0.88, 1.0)],
-	"technik": ["Technik · Chief Adeyemi", Color(0.75, 0.88, 1.0)],
-	"sensorik": ["Sensorik · Fhr. Tanaka", Color(0.75, 0.88, 1.0)],
-	"funk": ["Funk · Fhr. Weiss", Color(0.75, 0.88, 1.0)],
+const CREWS := {
+	"republik": {
+		"steuer": ["Steuer · Ltn. Haas", Color(0.75, 0.88, 1.0)],
+		"waffen": ["Waffen · Ltn. Moreau", Color(0.75, 0.88, 1.0)],
+		"technik": ["Technik · Chief Drogaan", Color(0.75, 0.88, 1.0)],
+		"sensorik": ["Sensorik · Fhr. Ilyaan", Color(0.75, 0.88, 1.0)],
+		"funk": ["Funk · Fhr. Weiss", Color(0.75, 0.88, 1.0)],
+	},
+	"konfoederation": {
+		"steuer": ["Steuer · Pilotin Rask", Color(0.75, 0.88, 1.0)],
+		"waffen": ["Waffen · Schütze Otero", Color(0.75, 0.88, 1.0)],
+		"technik": ["Technik · Maat Brell", Color(0.75, 0.88, 1.0)],
+		"sensorik": ["Sensorik · Lotse Tanaka", Color(0.75, 0.88, 1.0)],
+		"funk": ["Funk · Maat Sorin", Color(0.75, 0.88, 1.0)],
+	},
 }
+static var CREW: Dictionary = CREWS.republik     # Crew der eigenen Seite, siehe create_fleets
 const GROUP_LABEL := {"alpha": "Alpha", "beta": "Beta"}
 const JUMP_CHARGE := 6.0
 const CHAT_GAP := 22.0          # Abstand zwischen Sprüchen, die niemand verlangt hat
@@ -35,9 +45,9 @@ var running := false
 var over := false
 var time := 0.0
 ## Gesetzt, wenn die Schlacht von der Galaxiekarte kommt: {title, planet, seed, player, enemy}.
-## player und enemy: {faction, mods, ships}, Schiffe wie in ShipDB.PLAYER_FLEET.
+## player und enemy: {faction, mods, ships}.
 var campaign := {}
-var fleet_size := 0             # Einzelschlacht: 0 feste Flotten, sonst Schiffe je Seite
+var fleet_size := 6             # freie Schlacht: Schiffe der Republik, die Konföderation hat doppelt so viele
 var terrain := Terrain.new()
 var terrain_kind := ""          # leer: aus der Kampagne oder zufällig
 var supply: Array[Array] = [[], []]   # Verstärkung je Seite, springt nach, sobald Platz ist
@@ -50,8 +60,7 @@ var last_ask := -99.0           # letzte Rückfrage
 var _noted := {}
 var _living: Array[Array] = [[], []]
 var _living_at := -1.0
-var player_list: Array = ShipDB.PLAYER_FLEET
-var factions: Array[String] = ["union", "dominion"]
+var factions: Array[String] = ["republik", "konfoederation"]
 var groups := {
 	"alpha": {"pos": Vector3(-2300, 0, -2000), "yaw": -PI * 0.5, "state": "bereit", "t": 0.0},
 	"beta": {"pos": Vector3(2300, 0, -2000), "yaw": PI * 0.5, "state": "bereit", "t": 0.0},
@@ -84,21 +93,28 @@ func _init() -> void:
 
 
 func create_fleets() -> void:
-	var enemies: Array = ShipDB.ENEMY_FLEET + ShipDB.ENEMY_EXTRA[difficulty]
-	if not campaign.is_empty():
-		player_list = campaign.player.ships
+	var own: Array
+	var enemies: Array
+	if campaign.is_empty():
+		for i in 2:
+			var n := fleet_size * (1 if factions[i] == "republik" else 2)
+			if i == 0:
+				own = ShipDB.lineup(factions[i], n, CaptainDB.of(factions[i]))
+			else:
+				enemies = ShipDB.lineup(factions[i], roundi(n * ShipDB.ENEMY_SHARE[difficulty]))
+	else:
+		own = campaign.player.ships
 		enemies = campaign.enemy.ships
-		factions = [campaign.player.faction, campaign.enemy.faction]
-	elif fleet_size > 0:
-		player_list = _filled(ShipDB.PLAYER_FLEET, fleet_size)
-		enemies = _filled(enemies, fleet_size + (difficulty - 1) * fleet_size / 8)
+		factions.assign([campaign.player.faction, campaign.enemy.faction])
+	CREW = CREWS.get(factions[0], CREWS.republik)
+	Portrait.crew_faction = factions[0]
 	var ground: String = terrain_kind if terrain_kind != "" else campaign.get("terrain", "")
 	if ground == "":
 		ground = ["asteroiden", "nebel", "truemmer", "offen", "schwarzes_loch"][randi() % 5]
 	terrain.build(ground, int(float(campaign.get("seed", randf() * 9999.0)) * 13.0) + 7)
 	if DisplayServer.get_name() != "headless":
 		terrain.show_all()
-	_create_side(player_list, 0)
+	_create_side(own, 0)
 	flagship = ships[0]
 	flagship.is_flagship = true
 	var first_enemy := ships.size()
@@ -106,38 +122,19 @@ func create_fleets() -> void:
 	enemy_flagship = ships[first_enemy]
 
 
-## Füllt die feste Flotte mit Begleitschiffen auf.
-func _filled(base: Array, n: int) -> Array:
-	var out := base.duplicate()
-	while out.size() < n:
-		var k := out.size()
-		out.append({"name": "%s %d" % ["Wacht" if base == ShipDB.PLAYER_FLEET else "Klinge", k - base.size() + 1],
-			"class": ShipDB.FILLER[k % ShipDB.FILLER.size()], "captain": "", "pos": Vector3.ZERO})
-	return out
-
-
 ## Erstes Schiff führt, bis zu fünf weitere führen Verbände, alle übrigen begleiten sie.
 func _create_side(list: Array, side: int) -> void:
-	var fixed := campaign.is_empty() and fleet_size == 0
 	var leads: Array[int] = []
-	if fixed and side == 0:
-		leads.assign(range(1, list.size()))
-	elif not fixed:
-		var classes := {}
-		for round_no in 2:            # erst von jeder Klasse eines, dann der Reihe nach
-			for i in range(1, list.size()):
-				var can: bool = side == 1 or list[i].get("captain", "") != ""
-				if can and leads.size() < 5 and i not in leads and (round_no == 1 or not classes.has(list[i]["class"])):
-					classes[list[i]["class"]] = true
-					leads.append(i)
+	var classes := {}
+	for round_no in 2:            # erst von jeder Klasse eines, dann der Reihe nach
+		for i in range(1, list.size()):
+			var can: bool = side == 1 or list[i].get("captain", "") != ""
+			if can and leads.size() < 5 and i not in leads and (round_no == 1 or not classes.has(list[i]["class"])):
+				classes[list[i]["class"]] = true
+				leads.append(i)
 	var made: Array[Ship] = []
 	for i in list.size():
 		made.append(_spawn(list[i], side, factions[side], i))
-	if fixed:
-		if side == 0:
-			for i in leads:
-				_give_captain(made[i], list[i])
-		return
 	var big := list.size() > leads.size() + 1
 	var base := Vector3(0, 0, 2700.0 if side == 0 else -2900.0)
 	var heads: Array[Ship] = [made[0]]
@@ -156,12 +153,16 @@ func _create_side(list: Array, side: int) -> void:
 		var s := made[i]
 		s.lead = heads[n % heads.size()]
 		n += 1
-		if heads.size() + n > ShipDB.MAX_FIELD:
+		if heads.size() + n > field_max(side):
 			s.state = Ship.St.RESERVE
 			s.visible = false
 			supply[side].append(s)
 	for h in heads:
 		place_wing(h)
+
+
+func field_max(side: int) -> int:
+	return ShipDB.FACTIONS[factions[side]].field
 
 
 func _give_captain(s: Ship, info: Dictionary) -> void:
@@ -189,8 +190,8 @@ func wing(lead_ship: Ship) -> Array[Ship]:
 ## Platz eines Begleiters hinter und neben seinem Führungsschiff.
 func _slot(h: Ship, i: int) -> Vector3:
 	var row := i / 2
-	var x := (300.0 + h.length * 0.35) * (-1.0 if i % 2 == 0 else 1.0)
-	return Vector3(x * (0.75 + 0.35 * (row % 2)), 0, 120.0 + 420.0 * row)
+	var x := (150.0 + h.length * 0.5) * (-1.0 if i % 2 == 0 else 1.0)
+	return Vector3(x * (0.75 + 0.35 * (row % 2)), 0, 80.0 + (200.0 + h.length * 0.45) * row)
 
 
 func place_wing(h: Ship) -> void:
@@ -328,7 +329,7 @@ func _step_supply(dt: float) -> void:
 		if supply[side].is_empty() or over:
 			continue
 		_supply_cd[side] -= dt
-		if _supply_cd[side] > 0.0 or enemies_of(1 - side).size() >= ShipDB.MAX_FIELD:
+		if _supply_cd[side] > 0.0 or enemies_of(1 - side).size() >= field_max(side):
 			continue
 		_supply_cd[side] = 3.0
 		var s: Ship = supply[side].pop_front()
@@ -380,7 +381,7 @@ func _step_enemy() -> void:
 		for s in enemies_of(0):
 			if s != enemy_flagship:
 				s.give_order("angriff", pick_target(s))
-				if s.cls in ["fregatte", "torpedoschiff", "kreuzer"] and randf() < 0.45:
+				if s.role in ["fregatte", "torpedo", "kreuzer"] and randf() < 0.45:
 					s.give_order("flanke", s.target)
 
 
@@ -467,7 +468,7 @@ func pick_target(s: Ship) -> Ship:
 			continue
 		var score := (s.distance_to(e) + (3000.0 if e.hidden else 0.0)) * randf_range(0.8, 1.25)
 		score *= 0.65 + 0.35 * e.hull / e.max_hull
-		if s.cls == "fregatte" and e.cls == "schlachtschiff":
+		if s.role == "fregatte" and e.role == "schlachtschiff":
 			score *= 1.35
 		if s.side == 1 and e.is_flagship:
 			score *= 0.92
@@ -485,7 +486,7 @@ func best_target() -> Ship:
 		if not e.alive():
 			continue
 		var score := flagship.distance_to(e) / 1000.0 + (3.0 if e.hidden else 0.0) + 2.2 * e.hull / e.max_hull
-		score -= {"traeger": 0.7, "torpedoschiff": 0.8, "reparaturschiff": 0.9}.get(e.cls, 0.0)
+		score -= {"traeger": 0.7, "torpedo": 0.8, "hilfe": 0.9}.get(e.role, 0.0)
 		if e.weak_known:
 			score -= 0.6
 		if score < bs:

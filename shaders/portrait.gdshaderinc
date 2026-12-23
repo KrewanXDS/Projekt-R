@@ -13,6 +13,8 @@ uniform float headset = 0.0;
 uniform float skin = 0.75;       // Helligkeit der Haut
 uniform float hair_tone = 0.3;
 uniform float turn = 0.25;
+uniform int species = 0;          // 0 Mensch, 1 Selkaner (hoher Schädel, große Augen), 2 Thurr (Hörner, Schuppen)
+uniform float visor = 0.0;       // Helm mit leuchtendem Sichtband
 uniform float phase = 0.0;
 uniform float talk = 0.0;        // 1, solange gesprochen wird
 
@@ -61,13 +63,31 @@ vec2 head(vec3 q, float time) {
 	// Wangenknochen und Brauenbogen
 	d = smin(d, ell(s - vec3(0.36, -0.10, 0.48), vec3(0.17, 0.10, 0.14)), 0.16);
 	d = smin(d, cap(s, vec3(0.08, 0.17, 0.70), vec3(0.42, 0.18, 0.52), 0.055), 0.13);
+	if (species == 1) {
+		// Langer Hinterkopf mit drei Kämmen
+		d = smin(d, ell(p - vec3(0, 0.62, -0.34), vec3(0.50, 0.62, 0.72)), 0.30);
+		float ridge = min(cap(p, vec3(0, 0.62, 0.50), vec3(0, 1.22, -0.45), 0.045), cap(s, vec3(0.24, 0.52, 0.48), vec3(0.26, 1.08, -0.45), 0.040));
+		d = smin(d, ridge, 0.10);
+	} else if (species == 2) {
+		// Schwerer Brauenwulst, Hörner und Knochenplatten am Kiefer
+		d = smin(d, cap(s, vec3(0.0, 0.24, 0.72), vec3(0.50, 0.28, 0.46), 0.10), 0.10);
+		d = smin(d, cap(s, vec3(0.42, 0.52, 0.34), vec3(0.72, 0.92, -0.10), 0.13 - 0.09 * clamp((p.y - 0.5) * 2.2, 0.0, 1.0)), 0.08);
+		d = smin(d, cap(s, vec3(0.72, 0.92, -0.10), vec3(0.62, 1.16, -0.46), 0.045), 0.05);
+		d = smin(d, cap(p, vec3(0, 0.40, 0.62), vec3(0, 0.98, -0.20), 0.055), 0.12);
+		d = smin(d, cap(s, vec3(0.42, -0.50, 0.34), vec3(0.62, -0.62, 0.10), 0.055), 0.08);
+		d -= 0.012 * smoothstep(0.45, 0.75, pnoise(p * vec3(13, 17, 13))) * smoothstep(0.05, 0.30, abs(p.x) + max(p.y - 0.3, 0.0));
+	}
 	// Augenhöhlen
 	d = smax(d, -ell(s - vec3(0.245, 0.045, 0.80), vec3(0.175, 0.10, 0.17)), 0.12);
 	// Nase
 	float n = cap(p, vec3(0, 0.10, 0.68), vec3(0, -0.20, 0.86 + 0.06 * nose), 0.052);
 	n = smin(n, length(p - vec3(0, -0.215, 0.85 + 0.05 * nose)) - 0.075, 0.07);
 	n = smin(n, length(s - vec3(0.078, -0.235, 0.775)) - 0.052, 0.05);
-	d = smin(d, n, 0.08);
+	if (species == 1) {              // nur zwei Nüstern
+		d = smax(d, -(length(s - vec3(0.045, -0.20, 0.74)) - 0.026), 0.02);
+	} else {
+		d = smin(d, n, 0.08);
+	}
 	// Lippen
 	float smile = s.x * s.x * 0.35;
 	float up = ell(p - vec3(0, -0.425 + smile, 0.685), vec3(0.185, 0.036, 0.10));
@@ -78,23 +98,24 @@ vec2 head(vec3 q, float time) {
 	// Ohren
 	float ear = ell(s - vec3(0.70, -0.02, -0.06), vec3(0.06, 0.17, 0.11));
 	ear = smax(ear, -ell(s - vec3(0.75, 0.0, -0.02), vec3(0.03, 0.10, 0.06)), 0.03);
-	d = smin(d, ear, 0.05);
+	if (species == 0) d = smin(d, ear, 0.05);
 	// Hals
 	d = smin(d, cap(p, vec3(0, -0.55, -0.14), vec3(0, -1.5, -0.22), 0.36 * mix(1.0, jaw, 0.6)), 0.14);
 	vec2 res = vec2(d, 0.0);
 	if (lips < res.x + 0.004) res = vec2(min(lips, res.x), 4.0);
 	// Augen und Lider
 	vec3 ec = vec3(0.245, 0.035, 0.575);
-	float eye = length(s - ec) - 0.108;
+	float eye = species == 1 ? ell(s - ec - vec3(0.02, 0.01, 0.0), vec3(0.165, 0.125, 0.125)) : length(s - ec) - 0.108;
 	if (eye < res.x) res = vec2(eye, 3.0);
 	float blink = smoothstep(0.985, 1.0, sin(time * 0.9 + phase * 3.0));
 	vec3 lp = s - ec;
 	float lid = max(length(lp) - 0.122, -(lp.y - mix(0.030, -0.09, blink) + lp.x * 0.10));
 	lid = min(lid, max(length(lp) - 0.119, lp.y + 0.048));
+	if (species == 1 && blink < 0.5) lid = 10.0;
 	if (lid < res.x) res = vec2(smin(lid, res.x, 0.02), 0.0);
 	// Augenbrauen
 	float bw = cap(s, vec3(0.115, 0.175, 0.745), vec3(0.385, 0.20, 0.585), 0.012 + 0.020 * brow);
-	if (bw < res.x) res = vec2(bw, 6.0);
+	if (species == 0 && bw < res.x) res = vec2(bw, 6.0);
 	// Bart
 	if (beard > 0.3) {
 		float b = d - (0.018 + 0.05 * beard) - (pnoise(p * vec3(26, 10, 26)) - 0.5) * 0.035;
@@ -148,6 +169,18 @@ vec2 head(vec3 q, float time) {
 		if (c < res.x) res = vec2(c, 2.0);
 		float badge = length(p - vec3(0, 0.63, 0.82)) - 0.075;
 		if (badge < res.x) res = vec2(badge, 5.0);
+	}
+	if (visor > 0.5) {
+		// Pilotenhelm: Schale, Wangenschutz und Sichtband
+		float shell2 = ell(p - vec3(0, 0.26, -0.12), vec3(0.86, 0.86, 0.98));
+		float open2 = ell(p - vec3(0, -0.18, 0.86), vec3(0.52, 0.52, 0.50));
+		float helm = smax(max(shell2, -(p.y + 0.42)), -open2, 0.03);
+		helm = min(helm, cap(p, vec3(0, 0.98, 0.46), vec3(0, 1.10, -0.60), 0.07));
+		helm = min(helm, length((s - vec3(0.84, 0.06, -0.06)) * vec3(1.5, 1, 1)) - 0.17);
+		if (helm < res.x) res = vec2(helm, 5.0);
+		float band = max(ell(p - vec3(0, 0.10, -0.02), vec3(0.82, 0.74, 0.93)), abs(p.y - 0.055) - 0.135);
+		band = max(band, -(p.z - 0.10));
+		if (band < res.x) res = vec2(band, 7.0);
 	}
 	if (glasses > 0.5) {
 		vec3 g = s - vec3(0.25, 0.035, 0.755 - s.x * 0.22);
@@ -241,7 +274,13 @@ vec4 portrait(vec2 uv, float time) {
 			v.xz = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * v.xz;
 			vec2 iris = vec2(abs(v.x) - 0.245 + sign(v.x) * sin(a) * 0.05, v.y - 0.035);
 			float ir = length(iris);
-			alb = mix(0.88, 0.30, smoothstep(0.052, 0.046, ir));
+			if (species == 1) {          // große dunkle Augen
+				alb = 0.05;
+				ir = 1.0;
+			} else {
+			alb = mix(species == 2 ? 0.62 : 0.88, 0.30, smoothstep(0.052, 0.046, ir));
+			}
+			if (species == 2) ir = length(iris * vec2(2.4, 0.5));   // Schlitzpupille
 			alb = mix(alb, 0.02, smoothstep(0.024, 0.019, ir));
 			gloss = 1.2;
 		} else if (m == 4) {
@@ -250,6 +289,9 @@ vec4 portrait(vec2 uv, float time) {
 		} else if (m == 5) {
 			alb = 0.85;
 			gloss = 0.8;
+		} else if (m == 7) {
+			alb = 0.75 + 0.45 * smoothstep(0.03, 0.0, abs(fract(q.y * 14.0) - 0.5) - 0.42);
+			gloss = 1.0;
 		} else if (m == 6) {
 			alb = hair_tone * 0.7;
 		} else {

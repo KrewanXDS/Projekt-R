@@ -119,7 +119,7 @@ func _decide() -> void:
 			returning = recall()
 		return
 	var reach := INF if mode == "jagd" else (DOGFIGHT_RANGE * 1.4 if mode == "schutz" else DOGFIGHT_RANGE)
-	if kind == "jaeger":
+	if kind != "bomber":
 		for s in battle.squadrons:
 			if s.side != side and not s.crafts.is_empty():
 				var d := s.center.distance_to(center)
