@@ -142,12 +142,12 @@ const SHIPS := {
 	"r_kreuzer": {"cost": {"credits": 315, "metall": 295}, "work": 55.0, "upkeep": 38.0, "range": 155.0, "yard": 2, "score": 2.1, "support": 0.0},
 	"r_traeger": {"cost": {"credits": 545, "metall": 490}, "work": 84.0, "upkeep": 63.0, "range": 135.0, "yard": 3, "score": 3.8, "support": 150.0},
 	"r_schlacht": {"cost": {"credits": 870, "metall": 825}, "work": 115.0, "upkeep": 96.0, "range": 120.0, "yard": 3, "score": 5.9, "support": 45.0},
-	"k_jagd": {"cost": {"credits": 65, "metall": 55}, "work": 14.0, "upkeep": 7.0, "range": 215.0, "yard": 1, "score": 0.4, "support": 0.0},
-	"k_torpedo": {"cost": {"credits": 105, "metall": 95}, "work": 20.0, "upkeep": 12.0, "range": 200.0, "yard": 1, "score": 0.7, "support": 0.0},
-	"k_stoer": {"cost": {"credits": 110, "metall": 90}, "work": 20.0, "upkeep": 13.0, "range": 190.0, "yard": 2, "score": 0.8, "support": 30.0},
-	"k_zerstoerer": {"cost": {"credits": 155, "metall": 145}, "work": 28.0, "upkeep": 19.0, "range": 180.0, "yard": 2, "score": 1.1, "support": 0.0},
-	"k_traeger": {"cost": {"credits": 270, "metall": 240}, "work": 42.0, "upkeep": 31.0, "range": 155.0, "yard": 3, "score": 1.9, "support": 75.0},
-	"k_lanze": {"cost": {"credits": 430, "metall": 410}, "work": 58.0, "upkeep": 48.0, "range": 145.0, "yard": 3, "score": 2.9, "support": 20.0},
+	"k_jagd": {"cost": {"credits": 75, "metall": 60}, "work": 18.0, "upkeep": 8.0, "range": 215.0, "yard": 1, "score": 0.4, "support": 0.0},
+	"k_torpedo": {"cost": {"credits": 120, "metall": 105}, "work": 26.0, "upkeep": 14.0, "range": 200.0, "yard": 1, "score": 0.7, "support": 0.0},
+	"k_stoer": {"cost": {"credits": 125, "metall": 100}, "work": 26.0, "upkeep": 15.0, "range": 190.0, "yard": 2, "score": 0.8, "support": 30.0},
+	"k_zerstoerer": {"cost": {"credits": 175, "metall": 165}, "work": 36.0, "upkeep": 21.0, "range": 180.0, "yard": 2, "score": 1.1, "support": 0.0},
+	"k_traeger": {"cost": {"credits": 305, "metall": 270}, "work": 55.0, "upkeep": 35.0, "range": 155.0, "yard": 3, "score": 1.9, "support": 75.0},
+	"k_lanze": {"cost": {"credits": 485, "metall": 465}, "work": 75.0, "upkeep": 54.0, "range": 145.0, "yard": 3, "score": 2.9, "support": 20.0},
 }
 const YARD_WORK := 30.0              # schafft eine Werft der Stufe 1 je Runde
 
