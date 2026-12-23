@@ -32,10 +32,13 @@ var groups := {
 	"alpha": {"pos": Vector3(-2300, 0, -2000), "yaw": -PI * 0.5, "state": "bereit", "t": 0.0},
 	"beta": {"pos": Vector3(2300, 0, -2000), "yaw": PI * 0.5, "state": "bereit", "t": 0.0},
 }
-var requests: Array[Dictionary] = []
-var repair_cd := 0.0
+var requests: Array[Dictionary] = []   # {ship, face, who, sub, color, text, yes_label, no_label, yes, no, t, max}
+var comms: Comms
+var squadrons: Array[Squadron] = []
+var fighters: Fighters
+var autopilot := false          # im Selbsttest führt der Rechner auch das Flaggschiff
 var _timers: Array[Dictionary] = []
-var _enemy_engaged := false
+var engaged := false            # Feindberührung
 var _scan := 0.0
 var _said_hull := {}
 
@@ -46,6 +49,10 @@ func _init() -> void:
 	fx = Fx.new()
 	fx.battle = self
 	sound = Sound.new()
+	fighters = Fighters.new()
+	fighters.battle = self
+	add_child(fighters)
+	comms = Comms.new(self)
 	add_child(projectiles)
 	add_child(fx)
 	add_child(sound)
@@ -91,13 +98,9 @@ func start() -> void:
 			s.give_order("folgen")
 		else:
 			s.give_order("angriff")
-	flagship.helm = "manuell"
-	flagship.throttle = 0.5
-	for m in flagship.mounts:
-		if m.kind == "torpedo":
-			m.cd = 0.0
+	flagship.helm = "auto"
 	crew("sensorik", "Feindverband voraus. %d Kontakte, darunter ein Schlachtschiff." % enemies_of(0).size())
-	after(5.0, func() -> void: crew("waffen", "Alle Geschütze besetzt. Warte auf Ihre Zielvorgabe, Admiral."))
+	after(5.0, func() -> void: crew("waffen", "Blaster feuern von selbst. Klicken Sie ein Ziel an, Admiral."))
 
 
 func after(seconds: float, what: Callable) -> void:
@@ -114,7 +117,6 @@ func step(dt: float) -> void:
 	if not running:
 		return
 	time += dt
-	repair_cd = maxf(0.0, repair_cd - dt)
 	for t in _timers.duplicate():
 		t.t -= dt
 		if t.t <= 0.0:
@@ -125,11 +127,15 @@ func step(dt: float) -> void:
 			s.step(dt)
 	for c in captains:
 		c.step(dt)
+	for q in squadrons:
+		q.step(dt)
+	squadrons = squadrons.filter(func(q: Squadron) -> bool: return not q.crafts.is_empty())
 	projectiles.step(dt)
 	fx.step(dt)
 	_step_groups(dt)
 	_step_enemy()
 	_step_requests(dt)
+	comms.step(dt)
 	_step_crew(dt)
 
 
@@ -174,13 +180,19 @@ func _alarm_enemy(pos: Vector3) -> void:
 
 
 func _step_enemy() -> void:
-	if _enemy_engaged:
+	if engaged:
 		return
 	for s in enemies_of(0):
 		var e := nearest_enemy(s)
 		if e and s.distance_to(e) < 2500.0:
-			_enemy_engaged = true
-	if _enemy_engaged:
+			engaged = true
+	if engaged:
+		if not autopilot and flagship.alive():
+			var t := best_target()
+			ask_crew("sensorik", "Feind kommt in Reichweite. Ich habe einen Plan für den Angriff auf die %s." % t.ship_name, "Lassen Sie hören", "Nicht nötig",
+				func() -> void:
+					comms.open(8)
+					comms.choose(0))
 		for s in enemies_of(0):
 			if s != enemy_flagship:
 				s.give_order("angriff", pick_target(s))
@@ -192,13 +204,17 @@ func _step_requests(dt: float) -> void:
 	if requests.is_empty():
 		return
 	var r: Dictionary = requests[0]
-	var s: Ship = r.captain.ship
-	if s.state != Ship.St.ACTIVE:
+	var s: Ship = r.ship
+	if s and s.state != Ship.St.ACTIVE:
 		requests.pop_front()
 		return
+	if comms.contact != 0:
+		return                      # wartet, solange du mit jemandem sprichst
 	r.t -= dt
 	if r.t <= 0.0:
-		answer(false)
+		requests.pop_front()
+		if s and (r.no as Callable).is_valid():
+			(r.no as Callable).call()
 
 
 func _step_crew(dt: float) -> void:
@@ -206,15 +222,20 @@ func _step_crew(dt: float) -> void:
 	var t := flagship.target
 	if t and t.alive() and not t.weak_known and flagship.distance_to(t) < 2600.0:
 		_scan += dt
-		if _scan > 30.0:
+		if _scan > 38.0:
 			_scan = 0.0
-			t.weak_known = true
-			crew("sensorik", "Schwachstelle der %s gefunden: %s! Mit R anvisieren." % [t.ship_name, ShipDB.SUB_LABEL[t.weak_sub]])
+			reveal_weakness(t)
 	for limit: float in [0.7, 0.45, 0.2]:
 		if flagship.hull < flagship.max_hull * limit and not _said_hull.has(limit):
 			_said_hull[limit] = true
 			crew("technik", "Rumpf bei %d Prozent! %s" % [int(100.0 * flagship.hull / flagship.max_hull),
-				"Mit L schicke ich Reparaturtrupps los." if limit > 0.3 else "Lange hält sie das nicht mehr aus!"])
+				"Ein Reparaturschiff in der Nähe würde helfen." if limit > 0.3 else "Lange hält sie das nicht mehr aus!"])
+
+
+func reveal_weakness(t: Ship) -> void:
+	if t.alive() and not t.weak_known:
+		t.weak_known = true
+		crew("sensorik", "Schwachstelle der %s gefunden: %s! Wer auf sie feuert, zielt jetzt darauf." % [t.ship_name, ShipDB.SUB_LABEL[t.weak_sub]])
 
 
 # --- Abfragen ---------------------------------------------------------------
@@ -233,10 +254,14 @@ func leader(side: int) -> Ship:
 
 
 func nearest_enemy(s: Ship) -> Ship:
+	return nearest_enemy_at(s.position, s.side)
+
+
+func nearest_enemy_at(pos: Vector3, side: int) -> Ship:
 	var best: Ship = null
 	var bd := INF
-	for e in enemies_of(s.side):
-		var d := s.distance_to(e)
+	for e in enemies_of(side):
+		var d := pos.distance_to(e.position)
 		if d < bd:
 			bd = d
 			best = e
@@ -253,6 +278,21 @@ func pick_target(s: Ship) -> Ship:
 			score *= 1.35
 		if s.side == 1 and e.is_flagship:
 			score *= 0.92
+		if score < bs:
+			bs = score
+			best = e
+	return best
+
+
+## Lohnendstes Ziel für das Flaggschiff: nah, angeschlagen oder gefährlich.
+func best_target() -> Ship:
+	var best: Ship = null
+	var bs := INF
+	for e in enemies_of(0):
+		var score := flagship.distance_to(e) / 1000.0 + 2.2 * e.hull / e.max_hull
+		score -= {"traeger": 0.7, "torpedoschiff": 0.8, "reparaturschiff": 0.9}.get(e.cls, 0.0)
+		if e.weak_known:
+			score -= 0.6
 		if score < bs:
 			bs = score
 			best = e
@@ -295,8 +335,8 @@ func call_group(id: String) -> void:
 		sound.ui("order")
 
 
-func order_ships(list: Array[Ship], type: String, tgt: Ship = null, pos := Vector3.ZERO) -> void:
-	var spoken := false
+func order_ships(list: Array[Ship], type: String, tgt: Ship = null, pos := Vector3.ZERO, talk := true) -> void:
+	var spoken := not talk
 	for i in list.size():
 		var s := list[i]
 		if s.state != Ship.St.ACTIVE or s.is_flagship:
@@ -314,6 +354,38 @@ func order_ships(list: Array[Ship], type: String, tgt: Ship = null, pos := Vecto
 	sound.ui("order")
 
 
+func set_target(t: Ship, talk := true) -> void:
+	if flagship.target != t:
+		flagship.target_sub = ""
+		flagship.sub_fixed = false
+	flagship.target = t
+	if talk:
+		crew("waffen", "Ziel erfasst: %s." % t.ship_name)
+	sound.ui("order")
+
+
+## Fähigkeit auslösen und das Ergebnis melden.
+func use_ability(s: Ship, i: int) -> void:
+	if i >= s.abilities.size():
+		return
+	var id: String = s.abilities[i].id
+	var err := s.use_ability(i)
+	var label: String = ShipDB.ABILITIES[id].label
+	if err != "":
+		if s.captain:
+			radio.emit(s.captain.speaker(), "%s: %s." % [label, err], s.captain.data.color)
+		else:
+			crew("waffen", "%s: %s." % [label, err])
+		return
+	sound.ui("order")
+	if s.captain:
+		s.captain.say("ack", [], true)
+	else:
+		crew("funk" if id in ["jaeger", "bomber"] else "waffen", {
+			"jaeger": "Jägerstaffel ist draußen!", "bomber": "Bomber sind gestartet!", "torpedos": "Torpedos unterwegs!",
+			"schildschub": "Schilde sind wieder voll da!", "feuersturm": "Alle Rohre, Dauerfeuer!"}.get(id, label + "!"))
+
+
 func focus_all(t: Ship) -> void:
 	if not t.alive():
 		return
@@ -329,7 +401,7 @@ func focus_all(t: Ship) -> void:
 
 
 func ask(c: Captain, text: String, yes_label: String, no_label: String, yes: Callable, no: Callable, urgent := false) -> void:
-	var r := {"captain": c, "text": text, "yes_label": yes_label, "no_label": no_label,
+	var r := {"ship": c.ship, "face": c.id, "who": c.speaker(), "sub": c.data["trait"], "color": c.data.color, "text": text, "yes_label": yes_label, "no_label": no_label,
 		"yes": yes, "no": no, "t": 20.0, "max": 20.0}
 	if urgent and requests.size() > 1:
 		requests.insert(1, r)         # nie die Bitte austauschen, die gerade zu sehen ist
@@ -341,6 +413,25 @@ func ask(c: Captain, text: String, yes_label: String, no_label: String, yes: Cal
 	sound.ui("call")
 
 
+## Rückfrage der eigenen Crew.
+func ask_crew(post: String, text: String, yes_label: String, no_label: String, yes: Callable, no := Callable()) -> void:
+	requests.append({"ship": null, "face": post, "who": CREW[post][0], "sub": "", "color": CREW[post][1], "text": text,
+		"yes_label": yes_label, "no_label": no_label, "yes": yes, "no": no, "t": 14.0, "max": 14.0})
+	radio.emit(CREW[post][0], text, CREW[post][1])
+	sound.ui("call")
+
+
+## Porträt zu einem Sprecher im Funk.
+func face_of(speaker: String) -> String:
+	for post: String in CREW:
+		if CREW[post][0] == speaker:
+			return post
+	for c in captains:
+		if c.speaker() == speaker:
+			return c.id
+	return speaker
+
+
 func answer(yes: bool) -> void:
 	if requests.is_empty():
 		return
@@ -350,13 +441,43 @@ func answer(yes: bool) -> void:
 		what.call()
 
 
-func repair() -> void:
-	if repair_cd > 0.0:
-		crew("technik", "Die Trupps sind noch %d Sekunden beschäftigt." % int(ceilf(repair_cd)))
-		return
-	repair_cd = 45.0
-	var sub := flagship.repair_worst()
-	crew("technik", "Reparaturtrupps unterwegs%s." % (": " + ShipDB.SUB_LABEL[sub] if sub != "" else ", wir flicken den Rumpf"))
+## Startet eine Staffel oder schickt die schon fliegende auf ein neues Ziel.
+func launch_squadron(s: Ship, kind: String, t: Ship) -> String:
+	for q in squadrons:
+		if q.home == s and q.kind == kind:
+			if q.returning:
+				return "Staffel kehrt gerade zurück"
+			q.target = t
+			return ""
+	var h: Dictionary = s.hangar[kind]
+	if h.count < 2:
+		return "Staffel wird neu ausgerüstet"
+	squadrons.append(Squadron.new(self, s, kind, h.count, t))
+	h.count = 0
+	return ""
+
+
+func crafts_out(s: Ship, kind: String) -> int:
+	var n := 0
+	for q in squadrons:
+		if q.home == s and q.kind == kind:
+			n += q.crafts.size()
+	return n
+
+
+func repair_field(by: Ship, dt: float) -> void:
+	for s in enemies_of(1 - by.side):
+		if s.state != Ship.St.ACTIVE or s.distance_to(by) > ShipDB.REPAIR_RANGE:
+			continue
+		s.hull = minf(s.max_hull, s.hull + (30.0 + s.max_hull * 0.008) * dt)
+		for f in 4:
+			s.shields[f] = minf(s.max_shield, s.shields[f] + s.max_shield * 0.025 * dt)
+		for sub in ShipDB.SUBS:
+			s.subs[sub] = minf(1.0, float(s.subs[sub]) + 0.05 * dt)
+		if s != by and randf() < dt * 5.0:
+			var a := by.global_transform * (Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)) * by.half_size * 0.6)
+			var b := s.global_transform * (Vector3(randf_range(-1, 1), 0.6, randf_range(-1, 1)) * s.half_size * 0.7)
+			fx.repair_spark(a, b)
 
 
 # --- Ereignisse -------------------------------------------------------------
@@ -375,7 +496,7 @@ func on_sub_down(s: Ship, sub: String) -> void:
 	if s.captain:
 		s.captain.on_sub_down(sub)
 	elif s.is_flagship:
-		crew("technik", "%s ausgefallen! Mit L Reparatur anfordern!" % ShipDB.SUB_LABEL[sub])
+		crew("technik", "%s ausgefallen!" % ShipDB.SUB_LABEL[sub])
 		sound.ui("alarm")
 	else:
 		crew("sensorik", "%s der %s ist ausgefallen!" % [ShipDB.SUB_LABEL[sub], s.ship_name])
@@ -402,7 +523,18 @@ func on_ship_killed(s: Ship, by: Ship) -> void:
 			c.say("loss", [s.ship_name], true)
 		for c: Captain in friends:
 			c.trust = maxf(0.0, c.trust - 0.05)
+	if s == flagship.target and not enemies_of(0).is_empty():
+		after(1.5, _suggest_next)
 	_check_end()
+
+
+## Nach einem Abschuss schlägt die Waffenstation das nächste Ziel vor.
+func _suggest_next() -> void:
+	var t := best_target()
+	if t == null or not flagship.alive() or autopilot:
+		return
+	ask_crew("waffen", "Ziel vernichtet. Ich empfehle als Nächstes die %s (%s)." % [t.ship_name, t.spec.label], "Einverstanden", "Anderes Ziel ...",
+		set_target.bind(t, false), comms.open.bind(7))
 
 
 func on_ship_gone(s: Ship) -> void:

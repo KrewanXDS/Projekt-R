@@ -19,8 +19,8 @@ static func simulate(main: Node, runs: int, difficulty: int) -> void:
 		var stats := {"funk": 0, "bitten": 0}
 		b.radio.connect(func(_a: String, _t: String, _c: Color) -> void: stats.funk += 1)
 		b.ships[3].group = "alpha"
+		b.autopilot = true
 		b.start()
-		b.flagship.helm = "kurs"
 		while not res.done and b.time < 1500.0:
 			b.step(0.034)
 			if not b.requests.is_empty() and b.requests[0].t < 17.0:
@@ -28,13 +28,6 @@ static func simulate(main: Node, runs: int, difficulty: int) -> void:
 				b.answer(true)
 			if b.time > 60.0 and b.groups.alpha.state == "bereit":
 				b.call_group("alpha")
-			var f := b.flagship
-			if f.alive() and f.target and f.target.alive():
-				f.helm = "breitseite" if f.distance_to(f.target) < 1700.0 else "kurs"
-				if f.torpedoes_ready() == 3:
-					f.fire_torpedoes()
-				if b.repair_cd <= 0.0 and f.hull < f.max_hull * 0.8:
-					b.repair()
 		wins += int(res.won)
 		var own := b.enemies_of(1).size()
 		print("Schlacht %d: %s nach %d s, eigene Schiffe %d, Feinde %d, Flaggschiff %d %%, Funk %d, Bitten %d" % [
@@ -56,35 +49,38 @@ static func shots(m: Main, dir: String) -> void:
 	m.start_battle()
 	await _shot(m, dir + "/3_bruecke.png", 2.0)
 	var b := m.battle
-	b.flagship.helm = "kurs"
-	m._next_target()
-	m.selection.assign(b.captains.map(func(c: Captain) -> Ship: return c.ship))
-	m._order("angriff")
-	_run(m, 45.0)
+	_run(m, 1.0)
+	b.comms.open(1)
+	await _shot(m, dir + "/3b_gespraech.png", 0.6)
+	b.comms.close()
+	b.autopilot = true
+	_run(m, 48.0)
+	b.autopilot = false
 	m.bridge.shake = 0.0
 	var l: Vector3 = b.flagship.global_transform.affine_inverse() * b.flagship.target.position
-	m.bridge.yaw = atan2(-l.x, -l.z)
+	m.bridge.yaw = clampf(atan2(-l.x, -l.z), -0.7, 0.7)
 	await _shot(m, dir + "/4_kampf.png", 0.3)
+	b.comms.open(8)
+	b.comms.choose(0)
+	await _shot(m, dir + "/4c_plan.png", 0.2)
+	b.comms.close()
 	b.call_group("alpha")
 	m.set_bird(true)
 	m.bird.zoom = 2600.0
 	m.bird.focus = b.flagship.position + b.flagship.forward() * 800.0
 	m.bird.snap()
-	m.bridge.yaw = 2.6
-	m.bridge.pitch = -0.1
+	m.bridge.yaw = 2.0
 	m.set_bird(false)
 	await _shot(m, dir + "/4b_rueckwand.png", 0.0)
 	m.set_bird(true)
 	_run(m, 7.0)
 	await _shot(m, dir + "/5_vogel.png", 0.3)
-	var t := b.flagship.target
-	m.bird.set_process(false)
 	m.mode = Main.Mode.END
 	m.hud.visible = false
-	for i in 2:
-		var s := t if i == 0 and t else b.flagship
+	for i in 5:
+		var s: Ship = [b.flagship, b.captains[1].ship, b.captains[3].ship, b.captains[4].ship, b.ships[7]][i]
 		m.bird.look_at_from_position(s.position + s.basis.orthonormalized() * Vector3(0.75, 0.32, -0.75) * s.length, s.position)
-		await _frame(m, dir + "/%d_schiff.png" % (6 + i))
+		await _frame(m, dir + "/6_schiff%d.png" % i)
 	m.hud.visible = true
 	m.mode = Main.Mode.BATTLE
 	m.toggle_help()
@@ -106,6 +102,10 @@ static func shots(m: Main, dir: String) -> void:
 	m.get_tree().quit()
 
 
+static func b_over(m: Main) -> bool:
+	return m.mode != Main.Mode.BATTLE
+
+
 ## Drückt jede Taste einmal auf der Brücke und einmal in der Vogelperspektive.
 static func _press_all(m: Main) -> void:
 	for view in 2:
@@ -118,6 +118,18 @@ static func _press_all(m: Main) -> void:
 				e.pressed = true
 				m._unhandled_input(e)
 				m._process(0.02)
+		for n in range(1, 10):           # jedes Gespräch mit jeder Antwort
+			for k in 9:
+				if b_over(m):
+					break
+				m.battle.comms.open(n)
+				m.battle.comms.choose(k)
+				m.battle.comms.choose(0)
+				m._process(0.02)
+				m.battle.comms.close()
+			m._digit(n, false)
+			m._process(0.02)
+			m.battle.comms.close()
 		for btn: MouseButton in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_WHEEL_UP]:
 			for down in [true, false]:
 				var e := InputEventMouseButton.new()
@@ -151,6 +163,7 @@ static func _shot(m: Main, path: String, seconds: float) -> void:
 
 static func _frame(m: Main, path: String) -> void:
 	m.battle.projectiles.render()
+	m.battle.fighters.render()
 	m.battle.fx.render()
 	for i in 3:
 		await RenderingServer.frame_post_draw

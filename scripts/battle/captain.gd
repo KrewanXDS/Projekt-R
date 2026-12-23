@@ -64,6 +64,28 @@ func step(dt: float) -> void:
 	_check_protect()
 
 
+## Vorschlag des Kapitäns, je nach Persönlichkeit: {text, type, target}
+func suggest() -> Dictionary:
+	var weakest: Ship = null
+	var big: Ship = null
+	for e in battle.enemies_of(0):
+		if weakest == null or e.hull / e.max_hull + ship.distance_to(e) / 9000.0 < weakest.hull / weakest.max_hull + ship.distance_to(weakest) / 9000.0:
+			weakest = e
+		if e.cls in ["traeger", "torpedoschiff", "schlachtschiff"] and (big == null or ship.distance_to(e) < ship.distance_to(big)):
+			big = e
+	if weakest == null:
+		return {"text": "Hier ist nichts mehr zu tun.", "type": "folgen", "target": null}
+	if ship.hull < ship.max_hull * (0.15 + 0.35 * float(data.vorsicht)):
+		return {"text": "Ich würde mich zurückziehen.", "type": "rueckzug", "target": null}
+	if ship.cls in ["reparaturschiff"]:
+		return {"text": "Ich bleibe am besten dicht bei Ihnen und halte alle am Laufen.", "type": "decken", "target": null}
+	if float(data.mut) > 0.7 and big:
+		return {"text": "Lassen Sie mich der %s in die Flanke fallen." % big.ship_name, "type": "flanke", "target": big}
+	if float(data.vorsicht) > 0.7:
+		return {"text": "Ich würde bei Ihnen bleiben und Sie decken.", "type": "decken", "target": null}
+	return {"text": "Die %s ist am leichtesten zu knacken. Ich würde sie übernehmen." % weakest.ship_name, "type": "angriff", "target": weakest}
+
+
 func _check_hull() -> void:
 	var h := ship.hull / ship.max_hull
 	if h < 0.6 and not said.has("hull60"):
@@ -101,7 +123,7 @@ func _check_scan(dt: float) -> void:
 	if t == null or not t.alive() or t.weak_known or ship.distance_to(t) > 2300.0:
 		return
 	scan_time += dt * (1.5 if id == "okafor" else 1.0)
-	if scan_time < 26.0:
+	if scan_time < 34.0:
 		return
 	scan_time = randf_range(-14.0, 0.0)
 	t.weak_known = true

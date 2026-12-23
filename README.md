@@ -14,16 +14,16 @@ Für ein Update reicht es, `ProjektR.pck` zu ersetzen, solange die Godot-Version
 
 | Taste | Wirkung |
 | --- | --- |
-| H | alle Tasten anzeigen |
-| Leertaste | Pause, Befehle bleiben möglich |
+| 1 bis 9 | auf der Brücke: Kapitäne und Crew rufen, im Gespräch die Antwort wählen |
+| Q, E, R | Spezialfähigkeiten |
+| J, N | Vorschlag annehmen oder ablehnen |
+| G | Eingriffsgruppe rufen |
 | V | Brücke oder Vogelperspektive |
-| Tab, R | Ziel und Teilziel wählen |
-| C, B, X | Kurs aufs Ziel, Breitseite, Stopp |
-| G, F | Torpedos, Feuer frei oder einstellen |
-| 1 bis 5, 0 | Schiffe wählen |
-| F1 bis F6 | Angriff, Flanke, Formation, Halten, Decken, Rückzug |
-| J, K | Eingriffsgruppe Alpha oder Beta rufen |
-| Eingabe, Rücktaste | Bitte eines Kapitäns annehmen oder ablehnen |
+| Leertaste | Pause, Befehle bleiben möglich |
+| H, Esc | Hilfe, Menü |
+
+Auf der Brücke sitzt du im Kommandosessel und führst über Gespräche. In der Vogelperspektive wählst du Schiffe mit
+Linksklick und schickst sie mit Rechtsklick los.
 
 ## Entwicklung
 

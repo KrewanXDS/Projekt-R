@@ -47,7 +47,7 @@ func _ready() -> void:
 
 
 func launch(by: Ship, from: Vector3, t: Ship, sub: String, kind: String) -> void:
-	if bolts.size() >= MAX:
+	if bolts.size() >= MAX - 100:
 		return
 	var w: Dictionary = ShipDB.WEAPONS[kind]
 	var b := Bolt.new()
@@ -73,6 +73,9 @@ func launch(by: Ship, from: Vector3, t: Ship, sub: String, kind: String) -> void
 	goal += t.forward() * t.speed * time
 	b.vel = (goal - from).normalized() * b.speed
 	b.life = time * 1.5 + 0.6
+	if kind == "bombe":
+		b.life = 5.0
+		b.color = Color(1.0, 0.8, 0.45)
 	if kind == "torpedo":
 		b.vel = (by.forward() * 0.6 + b.vel.normalized()).normalized() * b.speed
 		b.life = 16.0
@@ -82,13 +85,30 @@ func launch(by: Ship, from: Vector3, t: Ship, sub: String, kind: String) -> void
 	battle.sound.shot(kind, from, by.is_flagship)
 
 
+## Nur Leuchtspur ohne Wirkung, für Flugabwehr und Luftkampf.
+func tracer(from: Vector3, to: Vector3, faction: String, size: float) -> void:
+	if bolts.size() >= MAX:
+		return
+	var b := Bolt.new()
+	b.pos = from
+	b.speed = 1400.0
+	b.kind = "spur"
+	b.hits = false
+	b.size = size
+	b.color = ShipDB.FACTIONS[faction].bolt
+	b.vel = (to - from).normalized() * b.speed
+	b.life = from.distance_to(to) / b.speed + 0.03
+	bolts.append(b)
+	battle.sound.shot("jaeger", from, false)
+
+
 func step(dt: float) -> void:
 	var i := 0
 	while i < bolts.size():
 		var b := bolts[i]
 		b.life -= dt
 		var t := b.target
-		if b.kind == "torpedo" and t.alive():
+		if b.kind in ["torpedo", "bombe"] and t.alive():
 			var want := (t.global_transform * b.aim - b.pos).normalized()
 			b.vel = b.vel.normalized().slerp(want, minf(1.0, dt * 1.6)) * b.speed
 		var next := b.pos + b.vel * dt
@@ -101,6 +121,8 @@ func step(dt: float) -> void:
 			battle.fx.impact(b.pos, b.color, b.size)
 			if b.kind == "torpedo":
 				battle.fx.explosion(b.pos, 38.0)
+			elif b.kind == "bombe":
+				battle.fx.explosion(b.pos, 24.0)
 		if hit or b.life <= 0.0:
 			bolts[i] = bolts[bolts.size() - 1]
 			bolts.pop_back()
@@ -144,8 +166,8 @@ func render() -> void:
 		var z := x.cross(dir)
 		var th := b.size * 2.2
 		var ln := b.size * 14.0
-		if b.kind == "torpedo":
-			th = 5.0
+		if b.kind in ["torpedo", "bombe"]:
+			th = 5.0 if b.kind == "torpedo" else 3.2
 			ln = 4.0
 		mm.set_instance_transform(i, Transform3D(x * th, dir * ln, z * th, b.pos))
 		mm.set_instance_color(i, b.color)

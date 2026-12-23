@@ -79,6 +79,16 @@ func explosion(pos: Vector3, size: float, ring := true) -> void:
 		_add(T.RING, pos, size * 3.0, 1.4, Color(0.6, 0.75, 1.0))
 
 
+func ring(pos: Vector3, size: float, color: Color) -> void:
+	_add(T.RING, pos, size, 1.6, color)
+
+
+## Kette grüner Funken vom Reparaturschiff zum Ziel.
+func repair_spark(from: Vector3, to: Vector3) -> void:
+	for i in 7:
+		_add(T.FLASH, from.lerp(to, i / 6.0), 9.0 if i < 6 else 22.0, 0.45, Color(0.3, 1.0, 0.55))
+
+
 func hyper_flash(pos: Vector3, size: float) -> void:
 	_add(T.HYPER, pos, size * 2.6, 1.0, Color.WHITE)
 
