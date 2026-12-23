@@ -48,7 +48,7 @@ func render() -> void:
 ## Kleiner Rumpf mit Flügeln, Kanzel und Triebwerksglut. Vorn ist -Z.
 func _mesh(faction: String, kind: String) -> ArrayMesh:
 	var f: Dictionary = ShipDB.FACTIONS[faction]
-	var union := faction == "union"
+	var union: bool = f.form == "union"
 	var big := kind == "bomber"
 	var hull := SurfaceTool.new()
 	hull.begin(Mesh.PRIMITIVE_TRIANGLES)

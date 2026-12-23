@@ -1,0 +1,220 @@
+class_name HubTest
+## Spielt die Brücke durch: Karte, alle Tasten, alle Fenster, Speichern und eine Schlacht. Aufruf nach "--":
+##   --hubtest            nur prüfen, läuft auch ohne Bild
+##   --hubtest=/ordner    dabei Bilder aufnehmen
+##   --hubtest=/ordner=8,9    nur Bilder, deren Name so beginnt
+
+static var _dir := ""
+static var _only := PackedStringArray()
+
+
+static func run(app: App, dir: String, only: String) -> void:
+	_dir = dir
+	_only = only.split(",", false)
+	seed(3)
+	Settings.value("grafik/stufe")
+	SaveGames.dir = "user://test_spielstaende"            # keine Dateien des Spielers anfassen
+	var h := app.hub
+	h.set_process(false)
+	app.get_viewport().disable_3d = true                 # nur für Bilder einschalten, sonst dauert es ewig
+	await _shot(h, "1_hauptmenue", 0.6)
+	h.ui.show_popup("neu")
+	await _shot(h, "2_neue_kampagne")
+	h.playing = true
+	h._set_galaxy(GalaxyGen.create("union", 1, 1, 11))
+	h.ui.close_all()
+	h._set_view(Hub.View.BRIDGE)
+	h.bridge.pitch = -0.10
+	h.bridge.yaw = 0.0
+	await _shot(h, "3_bruecke_planet", 0.4)
+	h.toggle_view()
+	h.zoom = 2.3
+	h.focus = Vector2.ZERO
+	await _shot(h, "4_karte", 2.0)
+	var g := h.galaxy
+	h.show_system(g.me().capital)
+	await _shot(h, "5_system", 1.5)
+	g.order_ship(g.me().capital, "fregatte")
+	g.build(g.me().capital, "labor")
+	g.research("union", "waffen")
+	g.research("union", "s_torpedoschiff")
+	h.show_fleet(h.flag_fleet())
+	var goal := -1
+	for s: Dictionary in g.systems:
+		if s.owner == "" and g.find_path("union", h.flag_fleet().at, s.id).size() >= 2:
+			goal = s.id
+			break
+	h.order_move(goal)
+	_expect(not h.flag_fleet().path.is_empty(), "Flotte bekommt einen Weg")
+	h.action("pause")
+	for i in 30:
+		h._process(0.1)
+	_expect(h.in_hyperspace(), "Flaggschiff ist unterwegs")
+	h.paused = true
+	await _shot(h, "6_flotte", 0.5)
+	h._set_view(Hub.View.BRIDGE)
+	await _shot(h, "7_hyperraum", 1.5)
+	for p: Array in HubUi.PANELS:
+		h.ui.toggle_panel(p[0])
+		await _shot(h, "8_" + p[0], 0.4)
+	h.ui.close_panel()
+	for p: String in ["pause", "optionen", "hilfe", "laden", "willkommen"]:
+		h.ui.show_popup(p)
+		await _shot(h, "9_" + p, 0.4)
+		h.ui.close_popup()
+	await _keys(h)
+	# Spielstand hin und zurück
+	h.playing = true
+	h.ui.close_all()
+	_expect(SaveGames.save(g, "Test"), "Speichern")
+	var copy := SaveGames.load_game(SaveGames.path_of("Test"))
+	_expect(copy != null and str(copy.to_dict()) == str(g.to_dict()), "Laden ergibt denselben Stand")
+	SaveGames.remove(SaveGames.path_of("Test"))
+	# Krieg und Schlacht
+	for id: String in ["dominion", "liga"]:
+		await _battle(app, id)
+		# Danach vom kleinsten Schiff aus, damit auch andere Flaggschiffe geprüft sind.
+		var small: Dictionary = h.flag_fleet().ships.filter(func(s: Dictionary) -> bool: return s["class"] == "fregatte")[0]
+		g.set_flagship(small.id)
+	h.show_system(g.systems.filter(func(s: Dictionary) -> bool: return s.special == "titanwerft")[0].id)
+	await _shot(h, "15_titanwerft", 1.0)
+	h.show_system(g.systems.filter(func(s: Dictionary) -> bool: return s.hub)[0].id)
+	await _shot(h, "16_knotenpunkt", 1.0)
+	var cloud := g.systems.filter(func(s: Dictionary) -> bool: return s.planet == "nebel")
+	if cloud.is_empty():
+		cloud = [g.systems[3]]
+		cloud[0].planet = "nebel"
+		h.map.show_galaxy(g)
+	h.show_system(cloud[0].id)
+	h.zoom = 0.7
+	await _shot(h, "19_nebel_karte", 1.5)
+	# Große Flotte und die Orte ohne Planet
+	var own := h.flag_fleet()
+	while own.ships.size() < GalaxyDB.MAX_SHIPS:
+		own.ships.append(g.new_ship("union", GalaxyDB.SHIP_ORDER[own.ships.size() % 6]))
+	h.show_fleet(own)
+	h.ui._open_class = "traeger"
+	h.ui._mark_class(own.ships.slice(2, 5), 1)
+	await _shot(h, "17_flotte_50", 0.5)
+	h.selected.clear()
+	h._set_view(Hub.View.BRIDGE)
+	h.bridge.yaw = 0.35
+	for kind: String in ["asteroiden", "nebel", "truemmer", "schwarzesloch"]:
+		h.space.set_planet(kind, 12.3)
+		await _shot(h, "18_" + kind, 0.4)
+	h._set_galaxy(GalaxyGen.create("konklave", 2, 1, 5))
+	h.ui.close_all()
+	h._set_view(Hub.View.BRIDGE)
+	h.bridge.yaw = 0.5
+	await _shot(h, "14_konklave", 1.0)
+	SaveGames.remove(SaveGames.path_of(SaveGames.BEFORE_BATTLE))
+	print("Brücke geprüft")
+	app.get_tree().quit(1 if _failed else 0)
+
+
+static var _failed := false
+
+
+static func _expect(ok: bool, what: String) -> void:
+	if not ok:
+		_failed = true
+		printerr("FEHLER: " + what)
+
+
+static func _battle(app: App, foe: String) -> void:
+	var h := app.hub
+	var g := h.galaxy
+	if not g.at_war("union", foe):
+		g.rel("union", foe).status = "frieden"
+		g.declare_war("union", foe)
+	var own := h.flag_fleet()
+	var target := g.fleets_of(foe)[0] as Dictionary
+	own.at = target.at if target.at >= 0 else target.to
+	own.path = []
+	own.retreat = false
+	target.at = own.at
+	target.path = []
+	g._check_battles()
+	_expect(not g.battle.is_empty() and h.ui.popup == "schlacht", "Schlacht gegen %s meldet sich" % foe)
+	h._set_view(Hub.View.TABLE)
+	await _shot(h, "10_schlachtmeldung_" + foe, 1.0)
+	h.battle_lead()
+	var m := app.battle
+	_expect(m != null and m.battle.ships.size() == own.ships.size() + target.ships.size(), "Schlacht übernimmt beide Flotten")
+	m.set_process(false)
+	await _wait(app)
+	_picture(app, "11_aufstellung_" + foe)
+	m.start_battle()
+	m._process(0.02)
+	await _wait(app)
+	_picture(app, "12_schlacht_" + foe)
+	for e in m.battle.enemies_of(0):
+		e.take_hit(1e9, e.position, "", "kanone", m.battle.flagship)
+	for i in 300:
+		m.battle.step(0.034)
+	_expect(m.mode == Main.Mode.END and m.victory, "Schlacht endet mit Sieg")
+	m.quit()
+	await app.get_tree().process_frame
+	await app.get_tree().process_frame
+	_expect(app.battle == null and h.is_inside_tree() and g.battle.is_empty(), "Zurück auf der Brücke")
+	_expect(g.fleet(target.id).is_empty(), "Besiegte Flotte ist weg")
+	await _shot(h, "13_danach_" + foe, 1.0)
+
+
+## Drückt jede Taste auf der Brücke und auf der Karte.
+static func _keys(h: Hub) -> void:
+	for v in 2:
+		for cat: Array in MapHotkeys.LIST:
+			for k: Array in cat[1]:
+				if k[0] in ["vollbild", "schnellspeichern", "schnellladen", "ton"]:
+					continue
+				h.ui.close_all()
+				h._set_view(v)
+				h.selected.assign([h.flag_fleet().id])
+				var e := InputEventKey.new()
+				e.keycode = k[1][0]
+				e.pressed = true
+				h._unhandled_input(e)
+				h._process(0.02)
+		h.ui.close_all()
+		h._set_view(v)
+		for at: Vector2 in [Vector2(960, 540), Vector2(700, 400)]:
+			for b: MouseButton in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+				for down in [true, false]:
+					var e := InputEventMouseButton.new()
+					e.button_index = b
+					e.pressed = down
+					e.position = at
+					h._unhandled_input(e)
+				h._process(0.02)
+	h.paused = true
+	await h.get_tree().process_frame
+	print("Alle Tasten geprüft")
+
+
+static func _wait(app: App) -> void:
+	for i in 3:
+		await app.get_tree().process_frame
+
+
+static func _shot(h: Hub, title: String, seconds := 0.2) -> void:
+	var left := seconds
+	while left > 0.0:
+		h._process(0.05)
+		left -= 0.05
+	h.ui._tick = 0.0
+	h._process(0.01)
+	await _wait(h.get_parent())
+	h._process(0.01)
+	await _wait(h.get_parent())
+	_picture(h.get_parent(), title)
+
+
+static func _picture(app: App, title: String) -> void:
+	if _dir == "" or not (_only.is_empty() or title.get_slice("_", 0) in _only):
+		return
+	app.get_viewport().disable_3d = title[0] in ["8", "9"]
+	RenderingServer.force_draw()
+	app.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [_dir, title])
+	app.get_viewport().disable_3d = true
+	print("Bild: ", title)

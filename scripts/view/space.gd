@@ -3,10 +3,17 @@ extends Node3D
 ## Himmel, Sonne, Planet und Bildeinstellungen.
 
 const SUN_DIR := Vector3(0.62, 0.34, -0.42)      # Richtung zur Sonne
+const BODY_POS := Vector3(-15000, 1500, -34000)     # höher als Planeten, damit die Konsolen nichts verdecken
+const PLANET_POS := Vector3(-21000, -15500, -30000)
 const QUALITY: Array[String] = ["Niedrig", "Mittel", "Hoch"]
 
 var env: Environment
 var sun: DirectionalLight3D
+var planet: MeshInstance3D
+var planet_mat: ShaderMaterial
+var air: MeshInstance3D
+var air_mat: ShaderMaterial
+var body: Node3D                     # Asteroiden, Nebel und Ähnliches statt eines Planeten
 
 
 func _ready() -> void:
@@ -59,7 +66,7 @@ func _ready() -> void:
 	we.environment = env
 	add_child(we)
 
-	_planet(Vector3(-21000, -15500, -30000), 17000.0, dir)
+	_planet(PLANET_POS, 17000.0, dir)
 	_dust()
 
 
@@ -79,6 +86,8 @@ func _planet(pos: Vector3, r: float, dir: Vector3) -> void:
 	m.material_override = mat
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(m)
+	planet = m
+	planet_mat = mat
 	var a := MeshInstance3D.new()
 	var s2 := s.duplicate() as SphereMesh
 	s2.radius = r * 1.025
@@ -91,6 +100,30 @@ func _planet(pos: Vector3, r: float, dir: Vector3) -> void:
 	a.material_override = am
 	a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(a)
+	air = a
+	air_mat = am
+
+
+## Tauscht den Ort vor dem Fenster. kind wie in GalaxyDB.PLANETS.
+func set_planet(kind: String, seed_value: float) -> void:
+	if body:
+		body.queue_free()
+		body = null
+	if GalaxyDB.is_planet(kind):
+		PlanetLook.apply(planet_mat, kind, seed_value)
+		var c := PlanetLook.air(kind)
+		air_mat.set_shader_parameter("air", Vector3(c.r, c.g, c.b))
+	else:
+		body = BodyLook.wide(kind, seed_value, BODY_POS, SUN_DIR.normalized())
+		add_child(body)
+	show_site(true)
+
+
+func show_site(on: bool) -> void:
+	planet.visible = on and body == null
+	air.visible = planet.visible
+	if body:
+		body.visible = on
 
 
 func _dust() -> void:

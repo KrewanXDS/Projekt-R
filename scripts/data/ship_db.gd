@@ -13,7 +13,7 @@ const FACING_LABEL: Array[String] = ["Bug", "Steuerbord", "Heck", "Backbord"]
 
 const FACTIONS := {
 	"union": {
-		"label": "Terranische Union",
+		"label": "Terranische Union", "short": "Union", "form": "union",
 		"ui": Color(0.45, 0.78, 1.0),
 		"bolt": Color(0.25, 0.65, 1.0),
 		"hull": Color(0.50, 0.53, 0.56),
@@ -22,13 +22,41 @@ const FACTIONS := {
 		"engine": Color(0.35, 0.65, 1.0),
 	},
 	"dominion": {
-		"label": "Kharon-Dominion",
+		"label": "Kharon-Dominion", "short": "Dominion", "form": "dominion",
 		"ui": Color(1.0, 0.42, 0.32),
 		"bolt": Color(1.0, 0.22, 0.08),
 		"hull": Color(0.27, 0.235, 0.22),
 		"stripe": Color(0.38, 0.05, 0.03),
 		"window": Color(1.0, 0.35, 0.18),
 		"engine": Color(1.0, 0.42, 0.15),
+	},
+	# Liga, Konklave und Piraten nutzen vorerst die Rumpfformen der beiden ersten.
+	"liga": {
+		"label": "Orion-Handelsliga", "short": "Liga", "form": "union",
+		"ui": Color(1.0, 0.80, 0.30),
+		"bolt": Color(1.0, 0.70, 0.18),
+		"hull": Color(0.52, 0.47, 0.38),
+		"stripe": Color(0.50, 0.30, 0.03),
+		"window": Color(1.0, 0.88, 0.62),
+		"engine": Color(1.0, 0.75, 0.35),
+	},
+	"konklave": {
+		"label": "Aetherisches Konklave", "short": "Konklave", "form": "dominion",
+		"ui": Color(0.36, 0.95, 0.66),
+		"bolt": Color(0.15, 1.0, 0.50),
+		"hull": Color(0.40, 0.44, 0.43),
+		"stripe": Color(0.02, 0.28, 0.18),
+		"window": Color(0.55, 1.0, 0.80),
+		"engine": Color(0.30, 1.0, 0.65),
+	},
+	"piraten": {
+		"label": "Piraten", "short": "Piraten", "form": "dominion",
+		"ui": Color(0.80, 0.80, 0.80),
+		"bolt": Color(1.0, 0.45, 0.10),
+		"hull": Color(0.30, 0.29, 0.27),
+		"stripe": Color(0.10, 0.10, 0.10),
+		"window": Color(1.0, 0.65, 0.30),
+		"engine": Color(1.0, 0.55, 0.20),
 	},
 }
 

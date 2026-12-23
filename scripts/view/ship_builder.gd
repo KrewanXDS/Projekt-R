@@ -24,7 +24,7 @@ static func get_model(cls: String, faction: String) -> Dictionary:
 func _build(cls: String, faction: String) -> Dictionary:
 	length = ShipDB.CLASSES[cls].length
 	rng.seed = hash(cls + faction)
-	if faction == "union":
+	if ShipDB.FACTIONS[faction].form == "union":
 		_union(cls)
 	else:
 		_dominion(cls)

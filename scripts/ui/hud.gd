@@ -156,7 +156,7 @@ func _menu() -> void:
 	button(Rect2(90, y + 82, 420, 54), "Grafik: %s" % Space.QUALITY[main.quality], main.cycle_quality)
 	button(Rect2(90, y + 152, 420, 54), "Gegner: %s" % ShipDB.DIFFICULTY[main.difficulty], main.cycle_difficulty)
 	button(Rect2(90, y + 222, 420, 54), "Tastenübersicht (H)", main.toggle_help)
-	button(Rect2(90, y + 292, 420, 54), "Beenden", main.quit)
+	button(Rect2(90, y + 292, 420, 54), "Hauptmenü", main.quit)
 	text(Vector2(90, size.y - 60), RenderingServer.get_video_adapter_name(), 16, DIM)
 
 
@@ -179,7 +179,7 @@ func _deploy() -> void:
 	for s in b.ships:
 		_ship_marker(s, s == main.deploy_ship)
 
-	text(Vector2(0, 62), "AUFSTELLUNG", 40, TEXT, bold, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	text(Vector2(0, 62), "AUFSTELLUNG" if main.campaign.is_empty() else str(main.campaign.title).to_upper(), 40, TEXT, bold, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	draw_rect(Rect2(size.x * 0.5 - 570, 72, 1140, 32), Color(BG, 0.7))
 	text(Vector2(0, 94), "Schiffe mit der Maus ziehen. Eingriffsgruppen warten im Hyperraum und springen erst auf deinen Befehl an ihren Sprungpunkt.",
 		19, DIM, font, HORIZONTAL_ALIGNMENT_CENTER, size.x)
@@ -595,8 +595,8 @@ func _top_line() -> void:
 	var foe := b.enemies_of(0).size()
 	var c := size.x * 0.5
 	draw_rect(Rect2(c - 200, 14, 400, 44), Color(BG, 0.6))
-	text(Vector2(c - 330, 44), "Union  %d" % own, 22, ShipDB.FACTIONS.union.ui, bold, HORIZONTAL_ALIGNMENT_RIGHT, 260)
-	text(Vector2(c + 70, 44), "%d  Dominion" % foe, 22, ShipDB.FACTIONS.dominion.ui, bold)
+	text(Vector2(c - 330, 44), "%s  %d" % [ShipDB.FACTIONS[b.factions[0]].short, own], 22, ShipDB.FACTIONS[b.factions[0]].ui, bold, HORIZONTAL_ALIGNMENT_RIGHT, 260)
+	text(Vector2(c + 70, 44), "%d  %s" % [foe, ShipDB.FACTIONS[b.factions[1]].short], 22, ShipDB.FACTIONS[b.factions[1]].ui, bold)
 	text(Vector2(c - 60, 42), "%d:%02d" % [int(b.time) / 60, int(b.time) % 60], 18, DIM, font, HORIZONTAL_ALIGNMENT_CENTER, 120)
 	if main.paused:
 		text(Vector2(0, 104), "PAUSE", 40, WARN, bold, HORIZONTAL_ALIGNMENT_CENTER, size.x)
@@ -610,8 +610,10 @@ func _top_line() -> void:
 		button(Rect2(m + Vector2(0, 198), Vector2(420, 50)), "Ton: %s" % ("aus" if AudioServer.is_bus_mute(0) else "an"), main.toggle_sound)
 		button(Rect2(m + Vector2(0, 262), Vector2(420, 50)), "Vollbild an / aus", main.toggle_fullscreen)
 		button(Rect2(m + Vector2(0, 326), Vector2(420, 50)), "Tastenübersicht (H)", main.toggle_help)
-		button(Rect2(m + Vector2(0, 390), Vector2(420, 50)), "Schlacht neu beginnen", main.start_deploy)
-		button(Rect2(m + Vector2(0, 454), Vector2(420, 50)), "Beenden", main.quit)
+		button(Rect2(m + Vector2(0, 390), Vector2(420, 50)), "Schlacht neu beginnen" if main.campaign.is_empty() else "Rückzug der ganzen Flotte",
+			main.start_deploy if main.campaign.is_empty() else main.withdraw)
+		if main.campaign.is_empty():
+			button(Rect2(m + Vector2(0, 454), Vector2(420, 50)), "Hauptmenü", main.quit)
 	elif not main.show_help and b.time < 30.0:
 		if main.bird_view:
 			_hints(["Linksklick: wählen oder Ziel erfassen", "Rechtsklick: bewegen oder angreifen", "V: zurück auf die Brücke"])
@@ -656,9 +658,12 @@ func _end() -> void:
 		text(Vector2(x + 800, y), str(int(s.damage_dealt)), 18)
 		if s.captain and s.state != Ship.St.DEAD:
 			text(Vector2(x + 910, y), "loyal" if s.captain.trust > 0.7 else ("verlässlich" if s.captain.trust > 0.3 else "verstimmt"), 18)
+	if not main.campaign.is_empty():
+		button(Rect2(size.x * 0.5 - 330, y + 70, 660, 60), "Zurück auf die Brücke (Eingabe)", main.quit, false, 24)
+		return
 	button(Rect2(size.x * 0.5 - 330, y + 70, 320, 60), "Neue Schlacht", main.start_deploy, false, 24)
 	button(Rect2(size.x * 0.5 - 330, y + 146, 660, 48), "Gegner: %s" % ShipDB.DIFFICULTY[main.difficulty], main.cycle_difficulty)
-	button(Rect2(size.x * 0.5 + 10, y + 70, 320, 60), "Beenden", main.quit, false, 24)
+	button(Rect2(size.x * 0.5 + 10, y + 70, 320, 60), "Hauptmenü", main.quit, false, 24)
 
 
 func _help() -> void:

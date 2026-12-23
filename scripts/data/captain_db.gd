@@ -1,9 +1,10 @@
 class_name CaptainDB
 ## Persönlichkeiten der Kapitäne. mut, vorsicht und loyal reichen von 0 bis 1.
+## home: Schiffsname in den Sprüchen, wird durch das tatsächliche Schiff ersetzt.
 
 const CAPTAINS := {
 	"brandt": {
-		"name": "Greta Brandt", "trait": "Loyale Veteranin", "mut": 0.6, "vorsicht": 0.35, "loyal": 0.95,
+		"name": "Greta Brandt", "home": "Hammerfest", "trait": "Loyale Veteranin", "mut": 0.6, "vorsicht": 0.35, "loyal": 0.95,
 		"color": Color(0.62, 0.85, 1.0),
 		"lines": {
 			"hello": ["Hammerfest hört, Admiral. Was brauchen Sie?"],
@@ -27,7 +28,7 @@ const CAPTAINS := {
 		},
 	},
 	"okafor": {
-		"name": "Chidi Okafor", "trait": "Kühler Analytiker", "mut": 0.45, "vorsicht": 0.55, "loyal": 0.7,
+		"name": "Chidi Okafor", "home": "Aurora", "trait": "Kühler Analytiker", "mut": 0.45, "vorsicht": 0.55, "loyal": 0.7,
 		"color": Color(0.65, 1.0, 0.85),
 		"lines": {
 			"hello": ["Aurora hier. Ich höre."],
@@ -51,7 +52,7 @@ const CAPTAINS := {
 		},
 	},
 	"varga": {
-		"name": "Miklos Varga", "trait": "Draufgänger", "mut": 0.95, "vorsicht": 0.05, "loyal": 0.45,
+		"name": "Miklos Varga", "home": "Falke", "trait": "Draufgänger", "mut": 0.95, "vorsicht": 0.05, "loyal": 0.45,
 		"color": Color(1.0, 0.75, 0.35),
 		"lines": {
 			"hello": ["Hier Falke! Sagen Sie, dass es losgeht!"],
@@ -77,7 +78,7 @@ const CAPTAINS := {
 		},
 	},
 	"lindqvist": {
-		"name": "Elin Lindqvist", "trait": "Vorsichtige Taktikerin", "mut": 0.2, "vorsicht": 0.95, "loyal": 0.6,
+		"name": "Elin Lindqvist", "home": "Irrlicht", "trait": "Vorsichtige Taktikerin", "mut": 0.2, "vorsicht": 0.95, "loyal": 0.6,
 		"color": Color(0.85, 0.75, 1.0),
 		"lines": {
 			"hello": ["Irrlicht hört. Ist bei Ihnen alles in Ordnung?"],
@@ -102,7 +103,7 @@ const CAPTAINS := {
 		},
 	},
 	"reyes": {
-		"name": "Tomas Reyes", "trait": "Ehrgeiziger Aufsteiger", "mut": 0.75, "vorsicht": 0.4, "loyal": 0.35,
+		"name": "Tomas Reyes", "home": "Komet", "trait": "Ehrgeiziger Aufsteiger", "mut": 0.75, "vorsicht": 0.4, "loyal": 0.35,
 		"color": Color(1.0, 0.9, 0.6),
 		"lines": {
 			"hello": ["Komet, Kapitän Reyes persönlich. Was darf es sein?"],

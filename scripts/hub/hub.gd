@@ -1,0 +1,835 @@
+class_name Hub
+extends Node3D
+## Die Kampagne auf der Brücke des Mutterschiffs. Der Holotisch ist die Galaxiekarte, die Konsolen
+## öffnen Forschung, Schiffbau und so weiter. Vor dem Fenster liegt der Planet des Systems,
+## in dem das Flaggschiff steht, oder der Hyperraum.
+
+signal battle_wanted(setup: Dictionary)
+signal single_battle_wanted
+
+enum View { BRIDGE, TABLE }
+
+const SPEEDS: Array[float] = [0.5, 1.0, 2.5, 6.0, 14.0]     # Tage je Sekunde
+const ZOOM_MIN := 0.42
+const ZOOM_MAX := 2.55
+const STATIONS := [
+	["ansicht", "Galaxiekarte", Vector3(0, 1.1, -1.3)],
+	["forschung", "Forschung", Vector3(-3.3, 1.25, -5.0)],
+	["diplomatie", "Diplomatie", Vector3(3.3, 1.25, -5.0)],
+	["schiffbau", "Schiffbau", Vector3(-6.7, 1.25, -3.2)],
+	["flotten", "Flotten", Vector3(6.7, 1.25, -3.2)],
+	["reich", "Reich", Vector3(-8.1, 1.25, 0.2)],
+	["logbuch", "Logbuch", Vector3(8.1, 1.25, 0.2)],
+	["optionen", "Optionen", Vector3(8.1, 1.25, 3.6)],
+	["menue", "Hauptmenü", Vector3(-8.1, 1.25, 3.6)],
+]
+## So viele Kapitäne kann die Schlacht anzeigen und rufen. Weitere Schiffe folgen dem Flaggschiff.
+const LEADERS := 5
+## Gelände der Schlacht je Ort, alles andere ist offener Raum.
+const TERRAIN := {"asteroiden": "asteroiden", "nebel": "nebel", "truemmer": "truemmer", "schwarzesloch": "schwarzes_loch"}
+## Begleitschiffe vor dem Fenster, relativ zum Flaggschiff.
+const ESCORT := [Vector3(-520, -60, -1150), Vector3(560, -40, -1300), Vector3(-1150, 30, -1500), Vector3(1250, 60, -1750), Vector3(120, -130, -2300)]
+
+var galaxy: Galaxy
+var playing := false                 # false: Hauptmenü, die Galaxie auf dem Tisch ist nur Kulisse
+var paused := true
+var speed_i := 1
+var view: View = View.BRIDGE
+var space: Space
+var flagship: Ship
+var escorts: Array[Ship] = []
+var bridge: Bridge
+var map: HoloMap
+var ui: HubUi
+var overlay: MapOverlay
+var sound: Sound
+var labels: Array[Label3D] = []
+var station := -1                    # Station im Blick
+var selected: Array[int] = []        # Flotten
+var selected_system := -1
+var marked: Array[int] = []          # markierte Schiffe zum Abteilen
+var box_from := Vector2.INF
+var last_event := -1
+var focus := Vector2.ZERO            # Kartenmitte in Tischmetern
+var zoom := 2.4
+var _zoom := 2.4
+var _blend := 0.0                    # 0 Brücke, 1 Kartentisch
+var _hyper := 0.0
+var _flash := 0.0
+var _tunnel: ShaderMaterial
+var _tunnel_node: MeshInstance3D
+var _led := []                       # Schiffe, deren Kapitän in der Schlacht mitspricht
+var _look := ""                      # was gerade vor dem Fenster ist
+var _fleet_look := ""
+var _refresh := 0.0
+var _panning := false
+var _last_autosave := -1
+var _menu_time := 0.0
+
+
+func _ready() -> void:
+	space = Space.new()
+	add_child(space)
+	sound = Sound.new()
+	add_child(sound)
+	_tunnel_mesh()
+	map = HoloMap.new()
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	overlay = MapOverlay.new()
+	overlay.hub = self
+	layer.add_child(overlay)
+	ui = HubUi.new()
+	ui.hub = self
+	layer.add_child(ui)
+	Settings.apply()
+	space.apply_quality(Settings.value("grafik/stufe"))
+	to_main_menu()
+	if sound.hum:
+		sound.hum.play()
+
+
+func _tunnel_mesh() -> void:
+	_tunnel_node = MeshInstance3D.new()
+	var s := SphereMesh.new()
+	s.radius = 15000.0
+	s.height = 30000.0
+	_tunnel_node.mesh = s
+	_tunnel = ShaderMaterial.new()
+	_tunnel.shader = preload("res://shaders/hyperspace.gdshader")
+	_tunnel.render_priority = -10          # vor Glas und Beschriftung zeichnen
+	_tunnel_node.material_override = _tunnel
+	_tunnel_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tunnel_node.visible = false
+	add_child(_tunnel_node)
+
+
+# --- Spiel beginnen, laden, speichern ---------------------------------------------
+
+func to_main_menu() -> void:
+	playing = false
+	_set_galaxy(GalaxyGen.create("union", 1, 1, 7))
+	_set_view(View.BRIDGE)
+	ui.show_popup("haupt")
+
+
+func new_game(faction: String, size: int, difficulty: int) -> void:
+	playing = true
+	_set_galaxy(GalaxyGen.create(faction, size, difficulty, randi()))
+	ui.close_all()
+	_set_view(View.BRIDGE)
+	ui.show_popup("willkommen")
+
+
+func load_game(path: String) -> void:
+	var g := SaveGames.load_game(path)
+	if g == null:
+		ui.toast("Dieser Spielstand lässt sich nicht laden.", "warnung")
+		return
+	playing = true
+	_set_galaxy(g)
+	ui.close_all()
+	_set_view(View.TABLE)
+	ui.toast("Spielstand geladen.", "gut")
+
+
+func save_game(title: String) -> void:
+	if playing:
+		var ok := SaveGames.save(galaxy, title)
+		ui.toast("Gespeichert: %s" % title if ok else "Speichern fehlgeschlagen.", "gut" if ok else "warnung")
+
+
+func _set_galaxy(g: Galaxy) -> void:
+	galaxy = g
+	paused = true
+	selected.clear()
+	marked.clear()
+	selected_system = -1
+	last_event = -1
+	_last_autosave = int(g.day) / 30
+	g.note.connect(_on_note)
+	g.battle_ready.connect(func(_b: Dictionary) -> void: _battle_found())
+	g.offer_received.connect(func(_o: Dictionary) -> void:
+		sound.ui("call")
+		ui.show_popup("angebot"))
+	g.ended.connect(func(_v: bool) -> void: ui.show_popup("ende"))
+	g.borders_changed.connect(refresh_map)
+	ui.clear_toasts()
+	_fleet_look = ""
+	_look = ""
+	_update_ships()
+	map.show_galaxy(g)
+	_update_window(true)
+	var home := flag_fleet()
+	focus = _table2(g.fleet_pos(home)) if not home.is_empty() else Vector2.ZERO
+	zoom = 1.5
+	_zoom = zoom
+	ui.rebuild()
+
+
+# --- Flaggschiff und Blick aus dem Fenster -------------------------------------------
+
+func flag_fleet() -> Dictionary:
+	for f: Dictionary in galaxy.fleets_of(galaxy.player):
+		for s: Dictionary in f.ships:
+			if s.flag:
+				return f
+	return {}
+
+
+func flag_ship() -> Dictionary:
+	for s: Dictionary in flag_fleet().get("ships", []):
+		if s.flag:
+			return s
+	return {}
+
+
+## Baut Flaggschiff, Brücke und Begleitschiffe neu auf, wenn sich die Flotte geändert hat.
+func _update_ships() -> void:
+	var own := flag_ship()
+	var cls: String = own.get("class", "schlachtschiff")
+	var others := []
+	for s: Dictionary in flag_fleet().get("ships", []):
+		if not s.flag and others.size() < ESCORT.size():
+			others.append(s["class"])
+	var key := "%s %s %s" % [galaxy.player, cls, others]
+	if key == _fleet_look:
+		return
+	_fleet_look = key
+	for e in escorts:
+		e.queue_free()
+	escorts.clear()
+	if flagship == null or flagship.cls != cls or flagship.faction != galaxy.player:
+		_build_bridge(cls, own.get("name", "Morgenstern"))
+	for i in others.size():
+		var e := Ship.new()
+		add_child(e)
+		e.setup(null, {"name": "Begleiter", "class": others[i], "pos": ESCORT[i]}, 0, galaxy.player)
+		escorts.append(e)
+
+
+func _build_bridge(cls: String, ship_name: String) -> void:
+	var yaw := 0.0
+	var pitch := -0.12
+	var walker := Vector3(0, 0, 3.4)
+	if map.get_parent():
+		map.get_parent().remove_child(map)
+	if flagship:
+		yaw = bridge.yaw
+		pitch = bridge.pitch
+		walker = bridge.walker
+		flagship.queue_free()
+	labels.clear()
+	flagship = Ship.new()
+	add_child(flagship)
+	flagship.setup(null, {"name": ship_name, "class": cls, "pos": Vector3.ZERO}, 0, galaxy.player)
+	bridge = Bridge.new()
+	flagship.add_child(bridge)
+	bridge.seated = false
+	bridge.setup(null, flagship)
+	bridge.yaw = yaw
+	bridge.pitch = pitch
+	bridge.walker = walker
+	bridge.holo_root.add_child(map)
+	bridge.cam.current = true
+	for s: Array in STATIONS:
+		var l := Label3D.new()
+		l.text = s[1]
+		l.font = preload("res://fonts/Exo2.ttf")
+		l.font_size = 60
+		l.outline_size = 14
+		l.outline_modulate = Color(0, 0.02, 0.05, 0.8)
+		l.pixel_size = 0.0022 if s[0] == "ansicht" else 0.0040
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.position = s[2] + Vector3(0, 0.42 if s[0] != "ansicht" else 0.38, 0)
+		l.layers = 2
+		bridge.add_child(l)
+		labels.append(l)
+
+
+func in_hyperspace() -> bool:
+	var f := flag_fleet()
+	return not f.is_empty() and f.at < 0
+
+
+func window_system() -> int:
+	var f := flag_fleet()
+	return galaxy.anchor(f) if not f.is_empty() else int(galaxy.me().capital)
+
+
+func _update_window(instantly := false) -> void:
+	var hyper := in_hyperspace()
+	var key := "hyper" if hyper else str(window_system())
+	if key == _look:
+		return
+	var was := _look
+	_look = key
+	if not instantly and was != "":
+		_flash = 1.0
+		sound.ui("hyper", -12.0)
+	if instantly:
+		_hyper = 1.0 if hyper else 0.0
+	if not hyper:
+		var s: Dictionary = galaxy.systems[window_system()]
+		space.set_planet(s.planet, s.seed)
+
+
+func _step_window(dt: float) -> void:
+	_update_window()
+	_hyper = move_toward(_hyper, 1.0 if _look == "hyper" else 0.0, dt * 1.6)
+	_flash = maxf(0.0, _flash - dt * 1.4)
+	_tunnel_node.visible = _hyper > 0.0 or _flash > 0.0
+	_tunnel.set_shader_parameter("amount", smoothstep(0.0, 1.0, _hyper))
+	_tunnel.set_shader_parameter("flash", _flash * _flash)
+	# Im Hyperraum kommt das Licht blau von vorn, am Kartentisch wird der Raum dunkler.
+	var dim := 1.0 - 0.72 * _blend
+	space.sun.light_energy = lerpf(2.2, 0.45, _hyper) * dim
+	space.sun.light_color = Color(1.0, 0.94, 0.86).lerp(Color(0.45, 0.68, 1.0), _hyper)
+	space.show_site(_hyper < 1.0)
+	for l in bridge.room_lights:
+		l.light_energy = 3.6 * dim
+
+
+# --- Ablauf --------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	var dt := minf(delta, 0.1)
+	if playing and running():
+		galaxy.advance(dt * SPEEDS[speed_i])
+		_autosave()
+	_refresh -= dt
+	if _refresh <= 0.0:
+		_refresh = 0.25
+		_drop_lost()
+		_update_ships()
+		refresh_map()
+	_step_window(dt)
+	map.step(dt)
+	_step_camera(dt)
+	ui.step(dt)
+	overlay.queue_redraw()
+	var want := Input.MOUSE_MODE_VISIBLE if mouse_free() else Input.MOUSE_MODE_CAPTURED
+	if Input.mouse_mode != want:
+		Input.mouse_mode = want
+
+
+func running() -> bool:
+	return not paused and not ui.blocks_time() and galaxy.battle.is_empty()
+
+
+func mouse_free() -> bool:
+	return view == View.TABLE or ui.wants_mouse()
+
+
+func refresh_map() -> void:
+	map.refresh(selected, selected_system)
+
+
+func _drop_lost() -> void:
+	selected = selected.filter(func(id: int) -> bool: return not galaxy.fleet(id).is_empty() and map.is_seen(galaxy.fleet(id)))
+	marked = marked.filter(func(id: int) -> bool: return selected.any(func(f: int) -> bool:
+		return galaxy.fleet(f).ships.any(func(s: Dictionary) -> bool: return s.id == id)))
+
+
+func _autosave() -> void:
+	var every: int = [0, 1, 3][int(Settings.value("karte/autospeichern"))]
+	var month := int(galaxy.day) / 30
+	if every > 0 and month - _last_autosave >= every and galaxy.battle.is_empty():
+		_last_autosave = month
+		SaveGames.save(galaxy, SaveGames.AUTO)
+
+
+func _step_camera(dt: float) -> void:
+	_blend = move_toward(_blend, 1.0 if view == View.TABLE else 0.0, dt * 2.6)
+	_zoom = lerpf(_zoom, zoom, minf(1.0, dt * 10.0))
+	if view == View.BRIDGE and not ui.wants_mouse():
+		bridge.walk(dt)
+	if ui.popup == "haupt" or ui.popup == "neu":
+		_menu_time += dt
+		bridge.walker = Vector3(0.5, 0, 4.0)
+		bridge.yaw = sin(_menu_time * 0.07) * 0.10 + 0.12
+		bridge.pitch = -0.13
+	elif view == View.TABLE:
+		_pan_keys(dt)
+	bridge.step(dt)
+	var t := smoothstep(0.0, 1.0, _blend)
+	if t > 0.0:
+		bridge.cam.transform = bridge.cam.transform.interpolate_with(_table_view(), t)
+		bridge.cam.fov = lerpf(72.0, 48.0, t)
+	else:
+		bridge.cam.fov = 72.0
+	_find_station()
+
+
+func _table_view() -> Transform3D:
+	var k := inverse_lerp(ZOOM_MIN, ZOOM_MAX, _zoom)
+	var tilt := deg_to_rad(lerpf(52.0, 74.0, k))
+	var b := Basis(Vector3.RIGHT, -tilt)
+	return Transform3D(b, bridge.holo_root.position + Vector3(focus.x, 0, focus.y) + b.z * _zoom)
+
+
+func _pan_keys(dt: float) -> void:
+	var v := Vector2.ZERO
+	if Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): v.y -= 1.0
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.y += 1.0
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): v.x -= 1.0
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): v.x += 1.0
+	if Settings.value("spiel/randscrollen") and DisplayServer.window_is_focused():
+		var m := overlay.get_local_mouse_position()
+		if m.x < 4.0: v.x -= 1.0
+		if m.y < 4.0: v.y -= 1.0
+		if m.x > overlay.size.x - 5.0: v.x += 1.0
+		if m.y > overlay.size.y - 5.0: v.y += 1.0
+	focus = (focus + v * _zoom * 0.85 * dt).limit_length(HoloMap.RADIUS * 0.85)
+
+
+func _find_station() -> void:
+	station = -1
+	var active := view == View.BRIDGE and not ui.wants_mouse()
+	var best := 0.955
+	for i in STATIONS.size():
+		var to: Vector3 = (STATIONS[i][2] - bridge.cam.position).normalized()
+		var d := to.dot(-bridge.cam.basis.z)
+		if active and d > best:
+			best = d
+			station = i
+	for i in labels.size():
+		labels[i].visible = view == View.BRIDGE and _blend < 0.3 and ui.popup == "" and i != station
+		labels[i].modulate = Color(0.70, 0.86, 1.0, 0.85)
+
+
+func _set_view(v: View) -> void:
+	view = v
+	box_from = Vector2.INF
+	_panning = false
+	if v == View.BRIDGE:
+		ui.close_panel()
+
+
+func toggle_view() -> void:
+	_set_view(View.BRIDGE if view == View.TABLE else View.TABLE)
+	sound.ui("order")
+
+
+# --- Meldungen und Schlachten ----------------------------------------------------
+
+func _on_note(text: String, kind: String, sys: int) -> void:
+	if not playing:
+		return
+	if sys >= 0:
+		last_event = sys
+	ui.toast(text, kind)
+	var mine := kind == "krieg" and (GalaxyDB.empire_name(galaxy.player) in text or "belagert" in text or "gefallen" in text)
+	if mine:
+		sound.ui("alarm", -14.0)
+		if Settings.value("karte/pause_ereignis") and galaxy.battle.is_empty():
+			paused = true
+
+
+func _battle_found() -> void:
+	SaveGames.save(galaxy, SaveGames.BEFORE_BATTLE)
+	sound.ui("alarm", -10.0)
+	jump_to(galaxy.battle.sys)
+	ui.show_popup("schlacht")
+
+
+func battle_auto() -> void:
+	ui.close_popup()
+	galaxy.auto_resolve(galaxy.battle)
+	_after_battle()
+
+
+func battle_evade() -> void:
+	ui.close_popup()
+	galaxy.evade()
+	_after_battle()
+
+
+func battle_lead() -> void:
+	ui.close_popup()
+	battle_wanted.emit(battle_setup())
+
+
+func _after_battle() -> void:
+	paused = true
+	_drop_lost()
+	_update_ships()
+	refresh_map()
+	ui.rebuild()
+
+
+## Was die Schlacht über beide Flotten wissen muss. Siehe Battle.campaign.
+func battle_setup() -> Dictionary:
+	var pair := galaxy.battle_fleets()
+	var s: Dictionary = galaxy.systems[galaxy.battle.sys]
+	var out := {"title": "Schlacht um %s" % s.name, "planet": s.planet, "seed": s.seed, "terrain": TERRAIN.get(s.planet, "offen")}
+	for i in 2:
+		var f: Dictionary = pair[i]
+		var list: Array = f.ships.duplicate()
+		# Das Flaggschiff führt. Fehlt es, übernimmt das stärkste Schiff.
+		list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return galaxy.ship_power(f.owner, a) + (1e6 if a.flag else 0.0) > galaxy.ship_power(f.owner, b) + (1e6 if b.flag else 0.0))
+		var site := galaxy.site_mods(s.id, f.arrived < pair[1 - i].arrived)
+		var ships := []
+		for k in list.size():
+			var ship: Dictionary = list[k]
+			var base: Array = ShipDB.PLAYER_FLEET if i == 0 else ShipDB.ENEMY_FLEET
+			# Die Schlacht stellt selbst auf, das ist nur ein Startwert ohne Überschneidung.
+			var spot: Vector3 = base[k].pos if k < base.size() else Vector3((k % 10 - 4.5) * 480.0, 0, (3500.0 + (k / 10) * 650.0) * (1.0 if i == 0 else -1.0))
+			var mods := galaxy.ship_mods(f.owner, ship["class"])
+			mods.hull *= site.hull
+			mods.shield *= site.shield
+			var captain: Dictionary = ship.captain
+			ships.append({"id": ship.id, "name": ship.name, "class": ship["class"], "hull": ship.hull, "pos": spot, "mods": mods,
+				"captain": captain.get("persona", "brandt") if i == 0 and k > 0 and k <= LEADERS else "",
+				"captain_name": captain.get("name", "Erster Offizier"), "trust": captain.get("trust", 0.7)})
+		if i == 0:
+			_led = ships.filter(func(x: Dictionary) -> bool: return x.captain != "").map(func(x: Dictionary) -> int: return x.id)
+		out["player" if i == 0 else "enemy"] = {"faction": f.owner, "mods": galaxy.combat_mods(f.owner), "ships": ships}
+	return out
+
+
+func battle_done(result: Dictionary) -> void:
+	var pair := galaxy.battle_fleets()
+	for s: Dictionary in pair[0].ships:
+		var c: Dictionary = result.crew.get(s.id, {})
+		if not c.is_empty():
+			s.kills += int(c.kills)
+			if not s.captain.is_empty() and s.id in _led:
+				s.captain.trust = c.trust
+	galaxy.finish_battle(galaxy.battle, pair[0 if result.won else 1].id, result.hulls)
+	bridge.cam.current = true
+	_after_battle()
+
+
+# --- Auswahl und Befehle ----------------------------------------------------------
+
+func _table2(p: Vector2) -> Vector2:
+	return p * map.scale_k
+
+
+func jump_to(sys: int) -> void:
+	if sys >= 0:
+		focus = _table2(galaxy.systems[sys].pos)
+		zoom = minf(zoom, 1.1)
+
+
+func select_system(id: int) -> void:
+	selected.clear()
+	marked.clear()
+	selected_system = id
+	refresh_map()
+
+
+func select_fleet(id: int, add := false) -> void:
+	if not add:
+		selected.clear()
+	marked.clear()
+	selected_system = -1
+	if id in selected:
+		selected.erase(id)
+	else:
+		selected.append(id)
+	refresh_map()
+
+
+## Nur eigene Flotten nehmen Befehle an.
+func own_selected() -> Array:
+	return selected.map(func(id: int) -> Dictionary: return galaxy.fleet(id)).filter(
+		func(f: Dictionary) -> bool: return f.get("owner", "") == galaxy.player)
+
+
+func order_move(sys: int, queue := false) -> void:
+	var list := own_selected()
+	if list.is_empty():
+		return
+	var ok := false
+	var fleeing := false
+	for f: Dictionary in list:
+		fleeing = fleeing or f.retreat
+		ok = galaxy.move_fleet(f, sys, queue) or ok
+	if ok:
+		sound.ui("order")
+	elif fleeing:
+		ui.toast("Diese Flotte zieht sich gerade zurück.", "warnung")
+	else:
+		var o: String = galaxy.systems[sys].owner
+		ui.toast("Kein Weg dorthin. %s" % ("Ohne Bündnis oder Krieg darfst du nicht in das Gebiet von %s." % GalaxyDB.empire_name(o) if not galaxy.may_enter(galaxy.player, sys) else "Fremdes Gebiet versperrt die Route."), "warnung")
+
+
+func merge_selected() -> void:
+	var list := own_selected()
+	if list.size() == 1:
+		list.append_array(galaxy.fleets_at(list[0].at).filter(func(f: Dictionary) -> bool: return f.owner == galaxy.player and f.id != list[0].id))
+	var done := false
+	for i in range(1, list.size()):
+		done = galaxy.merge(list[0], list[i]) or done
+	if done:
+		select_fleet(list[0].id)
+		sound.ui("order")
+	else:
+		ui.toast("Hier gibt es nichts zu vereinen. Flotten müssen im selben System stehen und haben höchstens %d Schiffe." % GalaxyDB.MAX_SHIPS, "warnung")
+
+
+func split_selected() -> void:
+	var list := own_selected()
+	if list.size() != 1:
+		return
+	var f: Dictionary = list[0]
+	var ids: Array = marked.duplicate()
+	if ids.is_empty():               # ohne Markierung: die hintere Hälfte
+		ids = f.ships.slice(ceili(f.ships.size() / 2.0)).map(func(s: Dictionary) -> int: return s.id)
+	var n := galaxy.split(f, ids)
+	if n.is_empty():
+		ui.toast("Teilen geht nur in einem System und mit mindestens zwei Schiffen.", "warnung")
+	else:
+		select_fleet(n.id)
+		sound.ui("order")
+
+
+func stop_selected() -> void:
+	for f: Dictionary in own_selected():
+		galaxy.stop_fleet(f)
+	sound.ui("order")
+
+
+func repair_selected() -> void:
+	for f: Dictionary in own_selected():
+		var y := galaxy.nearest_yard(f)
+		if y < 0 or not galaxy.move_fleet(f, y):
+			ui.toast("Keine Werft erreichbar.", "warnung")
+
+
+func _cycle_fleet(idle_only: bool) -> void:
+	var list := galaxy.fleets_of(galaxy.player).filter(func(f: Dictionary) -> bool:
+		return not idle_only or (f.at >= 0 and f.path.is_empty()))
+	if list.is_empty():
+		ui.toast("Keine untätige Flotte.", "info")
+		return
+	var i := -1
+	for k in list.size():
+		if list[k].id in selected:
+			i = k
+	var f: Dictionary = list[(i + 1) % list.size()]
+	show_fleet(f)
+
+
+func show_fleet(f: Dictionary) -> void:
+	_set_view(View.TABLE)
+	select_fleet(f.id)
+	focus = _table2(galaxy.fleet_pos(f))
+	zoom = minf(zoom, 1.3)
+
+
+func show_system(id: int) -> void:
+	_set_view(View.TABLE)
+	select_system(id)
+	jump_to(id)
+
+
+func _next_free_system() -> void:
+	var list := galaxy.systems_of(galaxy.player).filter(func(s: Dictionary) -> bool:
+		return s.build.is_empty() and GalaxyDB.BUILDING_ORDER.any(func(b: String) -> bool:
+			return galaxy.building_problem(s.id, b) in ["", "Zu wenig Rohstoffe"]))
+	if list.is_empty():
+		ui.toast("Alle Systeme bauen oder sind voll ausgebaut.", "info")
+		return
+	var i := -1
+	for k in list.size():
+		if list[k].id == selected_system:
+			i = k
+	show_system(list[(i + 1) % list.size()].id)
+
+
+# --- Eingaben -------------------------------------------------------------------
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo:
+		var a := MapHotkeys.action_for(e)
+		if a != "":
+			action(a)
+			get_viewport().set_input_as_handled()
+	elif e is InputEventMouseMotion:
+		if not mouse_free():
+			bridge.look(e.relative)
+		elif _panning:
+			focus = (focus - e.relative * _zoom * 0.00083).limit_length(HoloMap.RADIUS * 0.85)
+	elif e is InputEventMouseButton:
+		_mouse_button(e)
+
+
+func set_speed(i: int) -> void:
+	speed_i = clampi(i, 0, SPEEDS.size() - 1)
+	paused = false
+
+
+func action(a: String) -> void:
+	match a:
+		"hilfe":
+			ui.toggle_popup("hilfe")
+			return
+		"ton":
+			Settings.toggle_mute()
+			ui.toast("Ton aus" if Settings.value("ton/stumm") else "Ton an", "info")
+			return
+		"vollbild":
+			Settings.toggle_fullscreen()
+			return
+		"menue":
+			_escape()
+			return
+	if ui.popup != "":
+		ui.popup_key(a)
+		return
+	if not playing:
+		return
+	match a:
+		"pause": paused = not paused
+		"tempo_1", "tempo_2", "tempo_3", "tempo_4", "tempo_5": set_speed(int(a.right(1)) - 1)
+		"schneller": set_speed(speed_i + 1)
+		"langsamer": set_speed(speed_i - 1)
+		"ansicht": toggle_view()
+		"benutzen":
+			if view == View.TABLE:
+				toggle_view()
+			else:
+				use_station()
+		"forschung", "schiffbau", "flotten", "diplomatie", "reich", "logbuch":
+			ui.toggle_panel(a)
+			sound.ui("order")
+		"optionen": ui.show_popup("optionen")
+		"naechster_bau": _next_free_system()
+		"flaggschiff":
+			if not flag_fleet().is_empty():
+				show_fleet(flag_fleet())
+		"zentrieren":
+			if not selected.is_empty():
+				focus = _table2(galaxy.fleet_pos(galaxy.fleet(selected[0])))
+			elif selected_system >= 0:
+				jump_to(selected_system)
+		"ereignis":
+			if last_event >= 0:
+				show_system(last_event)
+		"flotte_weiter": _cycle_fleet(false)
+		"untaetig": _cycle_fleet(true)
+		"flotte_1", "flotte_2", "flotte_3", "flotte_4":
+			for f: Dictionary in galaxy.fleets_of(galaxy.player):
+				if f.number == int(a.right(1)):
+					show_fleet(f)
+		"vereinen": merge_selected()
+		"teilen": split_selected()
+		"stopp": stop_selected()
+		"werft": repair_selected()
+		"schnellspeichern": save_game(SaveGames.QUICK)
+		"schnellladen": load_game(SaveGames.path_of(SaveGames.QUICK))
+
+
+func use_station() -> void:
+	if station >= 0:
+		action(STATIONS[station][0])
+
+
+func _escape() -> void:
+	if ui.popup != "":
+		ui.escape_popup()
+	elif ui.panel != "":
+		ui.close_panel()
+	elif view == View.TABLE and (not selected.is_empty() or selected_system >= 0):
+		select_system(-1)
+	elif view == View.TABLE:
+		toggle_view()
+	else:
+		ui.show_popup("pause")
+
+
+func _mouse_button(e: InputEventMouseButton) -> void:
+	if ui.popup != "":
+		return
+	if view == View.BRIDGE:
+		if e.pressed and e.button_index == MOUSE_BUTTON_LEFT and not ui.wants_mouse():
+			use_station()
+		return
+	match e.button_index:
+		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+			if e.pressed:
+				_wheel(e.button_index == MOUSE_BUTTON_WHEEL_UP, e.position)
+		MOUSE_BUTTON_MIDDLE:
+			_panning = e.pressed
+		MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				box_from = e.position
+			elif box_from != Vector2.INF:
+				var r := Rect2(box_from, e.position - box_from).abs()
+				box_from = Vector2.INF
+				_select_at(r, e.shift_pressed)
+		MOUSE_BUTTON_RIGHT:
+			if e.pressed:
+				var s := system_at(e.position)
+				if s < 0:                  # Rechtsklick auf eine fremde Flotte: zu ihrem System
+					var f := fleet_at(e.position)
+					s = galaxy.anchor(galaxy.fleet(f)) if f >= 0 else -1
+				if s >= 0:
+					order_move(s, e.shift_pressed)
+
+
+## Zoomt auf den Punkt unter dem Mauszeiger.
+func _wheel(closer: bool, at: Vector2) -> void:
+	var before := zoom
+	zoom = clampf(zoom * (0.86 if closer else 1.16), ZOOM_MIN, ZOOM_MAX)
+	if closer:
+		var p := table_point(at)
+		if p != Vector2.INF:
+			focus = p.lerp(focus, zoom / before).limit_length(HoloMap.RADIUS * 0.85)
+
+
+func table_point(at: Vector2) -> Vector2:
+	var cam := bridge.cam
+	var from := map.global_transform.affine_inverse() * cam.project_ray_origin(at)
+	var dir := map.global_basis.inverse() * cam.project_ray_normal(at)
+	if dir.y > -0.01:
+		return Vector2.INF
+	var p := from + dir * (-from.y / dir.y)
+	return Vector2(p.x, p.z)
+
+
+func fleet_at(at: Vector2) -> int:
+	var best := -1
+	var bd := 22.0
+	for id: int in map.ships:
+		var d := bridge.cam.unproject_position(map.fleet_point(id)).distance_to(at)
+		if galaxy.fleet(id).get("owner", "") == galaxy.player:
+			d *= 0.7
+		if d < bd:
+			bd = d
+			best = id
+	return best
+
+
+func system_at(at: Vector2) -> int:
+	var best := -1
+	var bd := 38.0
+	for s: Dictionary in galaxy.systems:
+		var d := bridge.cam.unproject_position(map.system_point(s.id)).distance_to(at)
+		if d < bd:
+			bd = d
+			best = s.id
+	return best
+
+
+func _select_at(r: Rect2, add: bool) -> void:
+	if r.size.length() < 10.0:
+		var f := fleet_at(r.position)
+		if f >= 0:
+			select_fleet(f, add)
+		else:
+			select_system(system_at(r.position))
+		sound.ui("order", -16.0)
+		return
+	if not add:
+		selected.clear()
+	marked.clear()
+	selected_system = -1
+	for f: Dictionary in galaxy.fleets_of(galaxy.player):
+		if f.id not in selected and map.ships.has(f.id) and r.has_point(bridge.cam.unproject_position(map.fleet_point(f.id))):
+			selected.append(f.id)
+	refresh_map()
