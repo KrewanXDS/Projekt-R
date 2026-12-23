@@ -44,6 +44,11 @@ jobs:
           "$RUNNER_TEMP/godot" --headless -- --hubtest 2>&1 | tee hub.log
           grep -q '^Brücke geprüft' hub.log
           ! grep -hE 'SCRIPT ERROR|FEHLER' galaxy.log hub.log
+      - name: Kampagnenmissionen durchspielen
+        run: |
+          "$RUNNER_TEMP/godot" --headless -- --careertest 2>&1 | tee career.log
+          grep -q 'Fehler: 0' career.log
+          ! grep -qE 'SCRIPT ERROR|FEHLER' career.log
       - name: Windows-Version bauen
         run: |
           mkdir -p build/ProjektR

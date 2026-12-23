@@ -58,7 +58,7 @@ func _ready() -> void:
 	add_child(bird)
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	hud = Hud.new()
+	hud = make_hud()
 	hud.main = self
 	layer.add_child(hud)
 	_load_settings()
@@ -77,6 +77,15 @@ func _ready() -> void:
 				AutoTest.shots(self, a.get_slice("=", 1))
 
 
+## Die Kampagne setzt hier ihre eigene Schlacht und Anzeige ein (scripts/career/).
+func make_battle() -> Battle:
+	return Battle.new()
+
+
+func make_hud() -> Hud:
+	return Hud.new()
+
+
 func _load_settings() -> void:
 	quality = Settings.value("grafik/stufe")
 	difficulty = Settings.value("spiel/gegner")
@@ -93,7 +102,7 @@ func _new_battle() -> void:
 		battle.queue_free()
 		remove_child(battle)
 	bridge = null
-	battle = Battle.new()
+	battle = make_battle()
 	battle.difficulty = difficulty
 	battle.campaign = campaign
 	battle.fleet_size = ShipDB.FLEET_SIZE[fleet][1]
