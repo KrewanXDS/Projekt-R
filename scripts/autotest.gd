@@ -268,7 +268,7 @@ static func gallery(m: Main, dir: String) -> void:
 		m.start_battle()
 		await _shot(m, "%s/g_bruecke%d.png" % [dir, f], 2.0)
 		m.battle.autopilot = true
-		_run(m, 42.0)
+		_run(m, 70.0)
 		m.set_bird(true)
 		m.bird.zoom = 3000.0
 		m.bird.focus = m.battle.flagship.position * 0.5
@@ -284,4 +284,9 @@ static func gallery(m: Main, dir: String) -> void:
 		m.bird.zoom = 1500.0
 		m.bird.snap()
 		await _shot(m, "%s/g_mitte%d.png" % [dir, f], 0.1)
+		m.battle.flagship.hull = m.battle.flagship.max_hull * 0.18          # schwer beschädigt: Feuer und Rauch
+		_run(m, 5.0)
+		m.bird.focus = m.battle.flagship.position
+		m.bird.snap()
+		await _shot(m, "%s/g_brand%d.png" % [dir, f], 0.1)
 	m.get_tree().quit()

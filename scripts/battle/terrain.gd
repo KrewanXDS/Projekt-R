@@ -198,7 +198,7 @@ func show_all() -> void:
 	if _rock_meshes.is_empty():
 		for i in 4:
 			_rock_meshes.append(_stone_mesh(i * 17 + 3, 96, 48))
-		_pebble = _stone_mesh(99, 24, 12)
+		_pebble = _stone_mesh(99, 20, 10)
 	for o in rocks:
 		if o.wreck:
 			if o.main:
@@ -287,13 +287,13 @@ func _show_field(z: Dictionary, stone: Material) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = _pebble
-	mm.instance_count = 420
-	for i in 420:
+	mm.instance_count = 850
+	for i in 850:
 		var a := rng.randf() * TAU
 		var d: float = z.r * sqrt(rng.randf())
-		var s := 3.0 + 34.0 * pow(rng.randf(), 4.0)
+		var s := 2.5 + 32.0 * pow(rng.randf(), 5.0)
 		var b := Basis.from_euler(Vector3(rng.randf(), rng.randf(), rng.randf()) * TAU).scaled(Vector3.ONE * s)
-		mm.set_instance_transform(i, Transform3D(b, Vector3(cos(a) * d, rng.randf_range(-170, 170) * (1.1 - d / z.r), sin(a) * d)))
+		mm.set_instance_transform(i, Transform3D(b, Vector3(cos(a) * d, rng.randf_range(-280, 280) * (1.1 - d / z.r), sin(a) * d)))
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.material_override = stone

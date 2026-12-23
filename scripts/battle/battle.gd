@@ -511,6 +511,28 @@ func avoidance(s: Ship) -> Vector3:
 	return out
 
 
+## Hält Rümpfe auseinander, die sich trotz des Ausweichens berühren. Das kleinere Schiff weicht mehr.
+func squeeze(s: Ship) -> Vector3:
+	var out := Vector3.ZERO
+	var nose := s.forward() * maxf(0.0, s.length * 0.5 - s.half_size.x)
+	var at := Vector3(s.position.x, 0, s.position.z)
+	for o in ships:
+		if o == s or o.state != Ship.St.ACTIVE:
+			continue
+		var p := Vector3(o.position.x, 0, o.position.z)
+		var reach := (s.length + o.length) * 0.5
+		if at.distance_squared_to(p) > reach * reach:
+			continue
+		var n := o.forward() * maxf(0.0, o.length * 0.5 - o.half_size.x)
+		var near := Geometry3D.get_closest_points_between_segments(at - nose, at + nose, p - n, p + n)
+		var d := near[0] - near[1]
+		var gap := s.half_size.x + o.half_size.x + 12.0 - d.length()
+		if gap > 0.0:
+			var away := d.normalized() if d.length() > 1.0 else (at - p + Vector3(1, 0, 0)).normalized()
+			out += away * gap * o.length / (s.length + o.length)
+	return out
+
+
 func group_ships(id: String) -> Array[Ship]:
 	var out: Array[Ship] = []
 	for s in ships:
