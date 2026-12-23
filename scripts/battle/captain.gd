@@ -1,0 +1,201 @@
+class_name Captain
+extends RefCounted
+## Verhalten eines Kapitäns: Funksprüche, Bitten und eigene Entscheidungen.
+
+var id := ""
+var data: Dictionary
+var ship: Ship
+var battle: Battle
+var trust := 0.5          # steigt und fällt mit deinen Entscheidungen
+var said := {}            # einmalige Meldungen
+var idle_time := 0.0
+var retreat_cd := 0.0
+var scan_time := 0.0
+var talk_cd := 0.0
+var refused_retreat := false
+var protect_asked := false
+var denied_retreat := 0
+
+
+func _init(captain_id: String, s: Ship, b: Battle) -> void:
+	id = captain_id
+	data = CaptainDB.CAPTAINS[id]
+	ship = s
+	battle = b
+	trust = data.loyal
+	scan_time = randf_range(-12.0, 6.0)
+
+
+func line(key: String, args: Array = []) -> String:
+	var lines: Dictionary = data.lines
+	if not lines.has(key):
+		return ""
+	var options: Array = lines[key]
+	var text: String = options[randi() % options.size()]
+	return text % args if "%s" in text else text
+
+
+func say(key: String, args: Array = [], urgent := false) -> void:
+	if talk_cd > 0.0 and not urgent:
+		return
+	var text := line(key, args)
+	if text == "":
+		return
+	talk_cd = 4.0
+	battle.radio.emit(speaker(), text, data.color)
+
+
+func speaker() -> String:
+	return "%s · %s" % [data.name, ship.ship_name]
+
+
+func ask(key: String, args: Array, yes_label: String, no_label: String, yes: Callable, no: Callable) -> void:
+	battle.ask(self, line(key, args), yes_label, no_label, yes, no, key == "retreat")
+
+
+func step(dt: float) -> void:
+	talk_cd -= dt
+	retreat_cd -= dt
+	if ship.state != Ship.St.ACTIVE or ship.order.type == "rueckzug":
+		return
+	_check_hull()
+	_check_scan(dt)
+	_check_idle(dt)
+	_check_protect()
+
+
+## Vorschlag des Kapitäns, je nach Persönlichkeit: {text, type, target}
+func suggest() -> Dictionary:
+	var weakest: Ship = null
+	var big: Ship = null
+	for e in battle.enemies_of(0):
+		if weakest == null or e.hull / e.max_hull + ship.distance_to(e) / 9000.0 < weakest.hull / weakest.max_hull + ship.distance_to(weakest) / 9000.0:
+			weakest = e
+		if e.cls in ["traeger", "torpedoschiff", "schlachtschiff"] and (big == null or ship.distance_to(e) < ship.distance_to(big)):
+			big = e
+	if weakest == null:
+		return {"text": "Hier ist nichts mehr zu tun.", "type": "folgen", "target": null}
+	if ship.hull < ship.max_hull * (0.15 + 0.35 * float(data.vorsicht)):
+		return {"text": "Ich würde mich zurückziehen.", "type": "rueckzug", "target": null}
+	if ship.cls in ["reparaturschiff"]:
+		return {"text": "Ich bleibe am besten dicht bei Ihnen und halte alle am Laufen.", "type": "decken", "target": null}
+	if float(data.mut) > 0.7 and big:
+		return {"text": "Lassen Sie mich der %s in die Flanke fallen." % big.ship_name, "type": "flanke", "target": big}
+	if float(data.vorsicht) > 0.7:
+		return {"text": "Ich würde bei Ihnen bleiben und Sie decken.", "type": "decken", "target": null}
+	return {"text": "Die %s ist am leichtesten zu knacken. Ich würde sie übernehmen." % weakest.ship_name, "type": "angriff", "target": weakest}
+
+
+func _check_hull() -> void:
+	var h := ship.hull / ship.max_hull
+	if h < 0.6 and not said.has("hull60"):
+		said["hull60"] = true
+		say("hull60", [], true)
+	if h < 0.3 and not said.has("hull30"):
+		said["hull30"] = true
+		say("hull30", [], true)
+	# Vorsichtige bitten früh um Rückzug, Draufgänger erst im letzten Moment.
+	var limit: float = 0.15 + 0.4 * float(data.vorsicht)
+	if h < limit and retreat_cd <= 0.0:
+		retreat_cd = 45.0
+		if denied_retreat > 0 and trust < 0.4 and data.lines.has("flee"):
+			say("flee", [], true)
+			ship.give_order("rueckzug")
+			return
+		ask("retreat", [], "Rückzug erlaubt", "Position halten", _retreat_yes, _retreat_no)
+
+
+func _retreat_yes() -> void:
+	trust = minf(1.0, trust + 0.15)
+	say("ack", [], true)
+	ship.give_order("rueckzug")
+
+
+func _retreat_no() -> void:
+	denied_retreat += 1
+	if float(data.mut) < 0.9:
+		trust = maxf(0.0, trust - 0.3 + 0.15 * float(data.loyal))
+	say("retreat_no", [], true)
+
+
+func _check_scan(dt: float) -> void:
+	var t := ship.target
+	if t == null or not t.alive() or t.weak_known or ship.distance_to(t) > 2300.0:
+		return
+	scan_time += dt * (1.5 if id == "okafor" else 1.0)
+	if scan_time < 34.0:
+		return
+	scan_time = randf_range(-14.0, 0.0)
+	t.weak_known = true
+	var sub: String = ShipDB.SUB_LABEL[t.weak_sub]
+	ask("weak", [sub, t.ship_name], "Alle Schiffe: Feuer bündeln", "Ziele beibehalten",
+		battle.focus_all.bind(t), Callable())
+
+
+func _check_idle(dt: float) -> void:
+	if ship.order.type not in ["folgen", "halten"]:
+		idle_time = 0.0
+		return
+	var e := battle.nearest_enemy(ship)
+	if e == null or ship.distance_to(e) > 2100.0:
+		return
+	idle_time += dt
+	var patience: float = 34.0 - 24.0 * float(data.mut)
+	if idle_time < patience:
+		return
+	idle_time = -40.0
+	ask("idle", [], "Angriff freigegeben", "In Formation bleiben", _idle_yes, _idle_no)
+
+
+func _idle_yes() -> void:
+	trust = minf(1.0, trust + 0.05)
+	say("ack", [], true)
+	ship.give_order("angriff", battle.nearest_enemy(ship))
+
+
+func _idle_no() -> void:
+	say("idle_no", [], true)
+	if data.lines.has("disobey") and randf() > trust:
+		battle.after(9.0, _disobey)
+
+
+func _disobey() -> void:
+	if ship.state == Ship.St.ACTIVE and ship.order.type in ["folgen", "halten"]:
+		say("disobey", [], true)
+		ship.give_order("angriff", battle.nearest_enemy(ship))
+
+
+func _check_protect() -> void:
+	var f := battle.flagship
+	if protect_asked or f.state != Ship.St.ACTIVE or ship.hull < ship.max_hull * 0.6:
+		return
+	if f.hull > f.max_hull * 0.6 or randf() > 0.004 * (float(data.loyal) + float(data.mut)):
+		return
+	for c: Captain in battle.captains:
+		c.protect_asked = true
+	ask("protect", [], "Ja, gib mir Deckung", "Nein, bleib auf Position",
+		func() -> void:
+			say("ack", [], true)
+			ship.give_order("decken"),
+		Callable())
+
+
+## Gibt false zurück, wenn der Kapitän den Befehl (noch) verweigert.
+func accept_order(type: String) -> bool:
+	if type == "rueckzug" and data.lines.has("refuse") and not refused_retreat and ship.hull > ship.max_hull * 0.12:
+		refused_retreat = true
+		say("refuse", [], true)
+		battle.after(12.0, func() -> void:
+			if ship.state == Ship.St.ACTIVE:
+				ship.give_order("rueckzug"))
+		return false
+	idle_time = 0.0
+	return true
+
+
+func on_shield_down(facing: int) -> void:
+	say("shield", [ShipDB.FACING_LABEL[facing]])
+
+
+func on_sub_down(sub: String) -> void:
+	say("sub", [ShipDB.SUB_LABEL[sub]], true)

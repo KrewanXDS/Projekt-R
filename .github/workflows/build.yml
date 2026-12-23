@@ -1,0 +1,57 @@
+# Prüft jede Änderung und legt bei jedem Stand auf main eine spielbare Windows-Version ab:
+# https://github.com/KrewanXDS/Projekt-R/releases/latest/download/ProjektR.zip
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: write
+
+env:
+  GODOT: 4.8-stable
+
+jobs:
+  windows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot laden
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/$GODOT"
+          curl -fsSLO "$base/Godot_v${GODOT}_linux.x86_64.zip"
+          curl -fsSLO "$base/Godot_v${GODOT}_export_templates.tpz"
+          curl -fsSL "$base/SHA512-SUMS.txt" | grep -E " Godot_v${GODOT}_(linux.x86_64.zip|export_templates.tpz)$" | sha512sum -c
+          unzip -q "Godot_v${GODOT}_linux.x86_64.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v${GODOT}_linux.x86_64" "$RUNNER_TEMP/godot"
+          dir="$HOME/.local/share/godot/export_templates/${GODOT/-/.}"
+          mkdir -p "$dir"
+          unzip -qoj "Godot_v${GODOT}_export_templates.tpz" 'templates/windows_*x86_64*' templates/version.txt -d "$dir"
+          rm Godot_v*
+      - name: Schlachten durchspielen
+        run: |
+          "$RUNNER_TEMP/godot" --headless --import
+          "$RUNNER_TEMP/godot" --headless -- --autotest=3=1 2>&1 | tee test.log
+          grep -q '^Siege:' test.log
+          ! grep -qE 'SCRIPT ERROR|KEIN ENDE' test.log
+      - name: Windows-Version bauen
+        run: |
+          mkdir -p build/ProjektR
+          "$RUNNER_TEMP/godot" --headless --export-release Windows build/ProjektR/ProjektR.exe
+          test -s build/ProjektR/ProjektR.exe && test -s build/ProjektR/ProjektR.pck
+          cd build && zip -qr ProjektR.zip ProjektR
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProjektR
+          path: build/ProjektR
+      - name: Version veröffentlichen
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep -oP 'config/version="\K[^"]+' project.godot)
+          gh release create "v$version-$GITHUB_RUN_NUMBER" build/ProjektR.zip --target "$GITHUB_SHA" \
+            --title "Projekt R $version (Stand $GITHUB_RUN_NUMBER)" --generate-notes

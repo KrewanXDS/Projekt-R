@@ -1,0 +1,246 @@
+class_name ShipVisual
+extends Node3D
+## Sichtbarer Teil eines Schiffs: Rumpf, Geschütztürme, Triebwerke und Schildtreffer.
+
+static var grime: Texture2D
+
+var ship: Ship
+var mounts: Array[Dictionary] = []
+var radii := Vector3.ONE
+var half_size := Vector3.ONE
+var sub_points := {}
+var hull_mat: ShaderMaterial
+var shield_mat: ShaderMaterial
+var engine_mat: ShaderMaterial
+var hits: Array[Vector4] = []
+var hit_i := 0
+var burn_t := 0.0
+
+
+func setup(s: Ship) -> void:
+	ship = s
+	var f: Dictionary = ShipDB.FACTIONS[s.faction]
+	var model := ShipBuilder.get_model(s.cls, s.faction)
+	var L := s.length
+	half_size = model.half
+	radii = Vector3(half_size.x * 1.45, half_size.y * 1.5, half_size.z * 1.16)
+	sub_points = {
+		"waffen": Vector3(0, half_size.y * 0.45, -0.14 * L),
+		"schilde": Vector3(0, half_size.y * 0.6, 0.30 * L),
+		"antrieb": Vector3(0, 0, 0.44 * L),
+		"reaktor": Vector3(0, 0, 0.12 * L),
+	}
+	if grime == null:
+		grime = _make_grime()
+	hull_mat = ShaderMaterial.new()
+	hull_mat.shader = preload("res://shaders/hull.gdshader")
+	hull_mat.set_shader_parameter("base_color", f.hull)
+	hull_mat.set_shader_parameter("stripe_color", f.stripe)
+	hull_mat.set_shader_parameter("window_color", f.window)
+	hull_mat.set_shader_parameter("ship_length", L)
+	hull_mat.set_shader_parameter("grime", grime)
+	var hull := MeshInstance3D.new()
+	hull.mesh = model.mesh
+	hull.material_override = hull_mat
+	add_child(hull)
+	_add_engines(model.engines, f)
+	_add_shield(f)
+	_add_mounts(model.secs)
+
+
+static func _make_grime() -> Texture2D:
+	var n := FastNoiseLite.new()
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = 0.008
+	n.fractal_octaves = 6
+	n.fractal_gain = 0.58
+	var img := n.get_seamless_image(512, 512)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+func _add_engines(list: Array, f: Dictionary) -> void:
+	engine_mat = ShaderMaterial.new()
+	engine_mat.shader = preload("res://shaders/engine.gdshader")
+	var c: Color = f.engine
+	engine_mat.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
+	var core := StandardMaterial3D.new()
+	core.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	core.albedo_color = Color(c.r * 2.5 + 1.0, c.g * 2.5 + 1.0, c.b * 2.5 + 1.0)
+	for e: Array in list:
+		var r: float = e[1]
+		var disc := MeshInstance3D.new()
+		var dm := CylinderMesh.new()
+		dm.top_radius = r * 0.92
+		dm.bottom_radius = r * 0.92
+		dm.height = 0.5
+		disc.mesh = dm
+		disc.material_override = core
+		disc.rotation.x = PI * 0.5
+		disc.position = e[0] + Vector3(0, 0, r * 0.15)
+		disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(disc)
+		disc.add_to_group("engine_core")
+		var flame := MeshInstance3D.new()
+		var fm := CylinderMesh.new()
+		fm.top_radius = r * 0.95
+		fm.bottom_radius = r * 0.10
+		fm.height = r * 7.0
+		fm.cap_top = false
+		fm.cap_bottom = false
+		fm.radial_segments = 24
+		flame.mesh = fm
+		flame.material_override = engine_mat
+		flame.rotation.x = -PI * 0.5
+		flame.position = e[0] + Vector3(0, 0, r * 4.2)
+		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(flame)
+
+
+func _add_shield(f: Dictionary) -> void:
+	for i in 6:
+		hits.append(Vector4.ZERO)
+	shield_mat = ShaderMaterial.new()
+	shield_mat.shader = preload("res://shaders/shield.gdshader")
+	var c: Color = f.ui
+	shield_mat.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
+	shield_mat.set_shader_parameter("hits", hits)
+	var m := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 48
+	sm.rings = 24
+	m.mesh = sm
+	m.scale = radii
+	m.material_override = shield_mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+
+
+func _add_mounts(secs: Array) -> void:
+	var spec := ship.spec
+	_row(secs, "kanone", spec.kanone, 0.62, cos(deg_to_rad(80)))
+	_row(secs, "laser", spec.laser, 0.9, cos(deg_to_rad(95)))
+	for i: int in spec.torpedo:
+		var x := (float(i) - (float(spec.torpedo) - 1.0) * 0.5) * 0.02
+		mounts.append({"kind": "torpedo", "pos": Vector3(x, -0.02, -0.40) * ship.length, "dir": Vector3.FORWARD,
+			"arc": cos(deg_to_rad(65)), "cd": 0.0, "node": null, "aim": null})
+
+
+## Verteilt Türme paarweise links und rechts auf dem Rumpf.
+func _row(secs: Array, kind: String, count: int, xf: float, arc: float) -> void:
+	var L := ship.length
+	var pairs := count / 2
+	var z0: float = secs[1][0] + 0.03
+	var z1: float = secs[secs.size() - 2][0] - 0.02
+	for i in pairs:
+		var k := (float(i) + 0.5) / pairs
+		var z := lerpf(z0, z1, k) + (0.025 if kind == "laser" else 0.0)
+		var p := ShipBuilder.profile(secs, z)
+		for s: float in [-1.0, 1.0]:
+			var y := p.y if xf < 0.7 else lerpf(p.z, p.y, 0.72)
+			var pos := Vector3(s * p.x * (0.5 if kind == "kanone" else xf), y, z) * L
+			var fwd := 0.75 if i == 0 else 0.25
+			var dir := Vector3(s, 0.1, -fwd).normalized()
+			var size := (6.5 if kind == "kanone" else 3.0) * clampf(L / 500.0, 0.6, 1.2)
+			var node := _turret(kind, size)
+			node.position = pos
+			node.rotation.y = -s * PI * 0.5
+			add_child(node)
+			mounts.append({"kind": kind, "pos": pos + Vector3(0, size * 0.7, 0), "dir": dir, "arc": arc, "cd": 0.0, "node": node, "aim": null})
+
+
+func _turret(kind: String, s: float) -> Node3D:
+	var root := Node3D.new()
+	var b := MeshInstance3D.new()
+	b.mesh = _turret_mesh(kind)
+	b.scale = Vector3.ONE * s
+	b.material_override = hull_mat
+	root.add_child(b)
+	return root
+
+
+static var _turret_meshes := {}
+
+static func _turret_mesh(kind: String) -> Mesh:
+	if _turret_meshes.has(kind):
+		return _turret_meshes[kind]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var base := CylinderMesh.new()
+	base.top_radius = 0.9
+	base.bottom_radius = 1.05
+	base.height = 0.5
+	base.radial_segments = 20
+	st.append_from(base, 0, Transform3D(Basis(), Vector3(0, 0.1, 0)))
+	var box := BoxMesh.new()
+	box.size = Vector3(1.5, 0.6, 1.5)
+	st.append_from(box, 0, Transform3D(Basis(), Vector3(0, 0.6, 0.1)))
+	box.size = Vector3(1.2, 0.3, 1.0)
+	st.append_from(box, 0, Transform3D(Basis(), Vector3(0, 1.0, 0.2)))
+	var n := 3 if kind == "kanone" else 2
+	var tube := CylinderMesh.new()
+	tube.top_radius = 0.10
+	tube.bottom_radius = 0.14
+	tube.height = 2.2
+	tube.radial_segments = 12
+	for i in n:
+		var x := (i - (n - 1) * 0.5) * 0.46
+		st.append_from(tube, 0, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(x, 0.65, -1.7)))
+	_turret_meshes[kind] = st.commit()
+	return _turret_meshes[kind]
+
+
+func stretch(k: float) -> void:
+	scale = Vector3(1, 1, k)
+
+
+func shield_hit(world: Vector3, strength: float) -> void:
+	var d := ((ship.global_transform.affine_inverse() * world) / radii).normalized()
+	hits[hit_i] = Vector4(d.x, d.y, d.z, strength)
+	hit_i = (hit_i + 1) % 6
+
+
+func shield_flash() -> void:
+	for i in 6:
+		var d := Vector3(randf_range(-1, 1), randf_range(-0.6, 1), randf_range(-1, 1)).normalized()
+		hits[i] = Vector4(d.x, d.y, d.z, 1.0)
+
+
+func step(dt: float) -> void:
+	for i in 6:
+		if hits[i].w > 0.0:
+			hits[i].w = maxf(0.0, hits[i].w - dt * 1.9)
+	shield_mat.set_shader_parameter("hits", hits)
+	if ship.state == Ship.St.DEAD:
+		return
+	var p := 0.35 + 0.65 * clampf(ship.speed / float(ship.spec.speed), 0.0, 1.5)
+	if ship.subs.antrieb <= 0.0:
+		p = 0.12 + 0.1 * randf()
+	engine_mat.set_shader_parameter("power", p)
+	if ship.effects.has("turbo"):
+		p = 2.0
+	var h := ship.hull / ship.max_hull
+	hull_mat.set_shader_parameter("damage", clampf((1.0 - h) * 0.85, 0.0, 1.0))
+	if h < 0.45:
+		burn_t -= dt
+		if burn_t <= 0.0:
+			burn_t = randf_range(0.25, 1.1) * (0.5 + h)
+			var q := Vector3(randf_range(-0.6, 0.6), randf_range(-0.2, 0.6), randf_range(-0.7, 0.8)) * half_size
+			ship.battle.fx.explosion(ship.global_transform * q, ship.length * randf_range(0.03, 0.08), false)
+	for m in mounts:
+		var node: Node3D = m.node
+		if node == null or m.aim == null or not (m.aim as Ship).alive():
+			continue
+		var l := ship.global_transform.affine_inverse() * (m.aim as Ship).position - node.position
+		node.rotation.y = lerp_angle(node.rotation.y, atan2(-l.x, -l.z), minf(1.0, dt * 2.5))
+
+
+func die() -> void:
+	hull_mat.set_shader_parameter("damage", 1.0)
+	hull_mat.set_shader_parameter("powered", 0.0)
+	engine_mat.set_shader_parameter("power", 0.0)
+	for c in get_children():
+		if c.is_in_group("engine_core"):
+			c.visible = false
