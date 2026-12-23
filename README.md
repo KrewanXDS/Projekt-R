@@ -41,7 +41,7 @@ Vor dem Fenster liegt der Planet des Systems, in dem dein Flaggschiff steht, ode
 Du gewinnst mit 75 Prozent aller Systeme oder wenn der Gegner untergeht.
 
 - **Runden:** Eine Runde ist ein Monat. Flotten ziehen sofort, so weit ihre Reichweite geht. Weite Wege gehen am Ende der nächsten Runden weiter. Beendest du die Runde, ziehen die anderen, danach wird gebaut, geforscht und erobert.
-- **Republik:** Menschen und Aliens mit großen, robusten Schiffen, bis zu 25 je Flotte. **Konföderation:** Schwärme leichter Schiffe mit viel Feuerkraft und wenig Schutz, bis zu 50 je Flotte. Dazu kommen neutrale Piraten.
+- **Republik:** Menschen und Aliens mit großen, robusten Schiffen, bis zu 25 je Flotte. **Konföderation:** Roboter, geführt von den Menschen, die sie gebaut haben (den Erbauern). Schwärme leichter Schiffe mit viel Feuerkraft und wenig Schutz, bis zu 50 je Flotte. Dazu kommen neutrale Piraten.
 - **Orte:** Planeten, Asteroidenfelder, Nebel, Trümmerfelder und Schwarze Löcher. Jeder Ort entwickelt sich, seine Stufe begrenzt die Gebäude.
 - **Knotenpunkte** liegen zentral, beschleunigen Reisen und starten weiter entwickelt. **Einzigartige Orte** (golden) wie die Titanwerften geben besondere Vorteile.
 - **Schiffe** schaltest du unter Forschung erst frei und verbesserst sie danach.

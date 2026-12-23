@@ -535,7 +535,7 @@ func _new_captain(e: Dictionary) -> Dictionary:
 	var full: String = CaptainDB.CAPTAINS[persona].name
 	if n >= personas.size():
 		persona = personas[rng.randi() % personas.size()]
-		full = "%s %s" % [GalaxyDB.CAPTAIN_FIRST[rng.randi() % GalaxyDB.CAPTAIN_FIRST.size()], GalaxyDB.CAPTAIN_LAST[rng.randi() % GalaxyDB.CAPTAIN_LAST.size()]]
+		full = GalaxyDB.captain_name(e.id, rng)
 	e.used_captains.append(full)
 	return {"persona": persona, "name": full, "trust": float(CaptainDB.CAPTAINS[persona].loyal)}
 
