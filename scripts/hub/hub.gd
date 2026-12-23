@@ -23,8 +23,6 @@ const STATIONS := [
 	["optionen", "Optionen", Vector3(8.1, 1.25, 3.6)],
 	["menue", "Hauptmenü", Vector3(-8.1, 1.25, 3.6)],
 ]
-## So viele Kapitäne kann die Schlacht anzeigen und rufen. Weitere Schiffe folgen dem Flaggschiff.
-const LEADERS := 5
 ## Gelände der Schlacht je Ort, alles andere ist offener Raum.
 const TERRAIN := {"asteroiden": "asteroiden", "nebel": "nebel", "truemmer": "truemmer", "schwarzesloch": "schwarzes_loch"}
 ## Begleitschiffe vor dem Fenster, relativ zum Flaggschiff.
@@ -58,7 +56,6 @@ var _hyper := 0.0
 var _flash := 0.0
 var _tunnel: ShaderMaterial
 var _tunnel_node: MeshInstance3D
-var _led := []                       # Schiffe, deren Kapitän in der Schlacht mitspricht
 var _look := ""                      # was gerade vor dem Fenster ist
 var _fleet_look := ""
 var _refresh := 0.0
@@ -212,12 +209,14 @@ func _build_bridge(cls: String, ship_name: String) -> void:
 	var yaw := 0.0
 	var pitch := -0.12
 	var walker := Vector3(0, 0, 3.4)
+	var seated := false
 	if map.get_parent():
 		map.get_parent().remove_child(map)
 	if flagship:
 		yaw = bridge.yaw
 		pitch = bridge.pitch
 		walker = bridge.walker
+		seated = bridge.seated
 		flagship.queue_free()
 	labels.clear()
 	flagship = Ship.new()
@@ -225,7 +224,7 @@ func _build_bridge(cls: String, ship_name: String) -> void:
 	flagship.setup(null, {"name": ship_name, "class": cls, "pos": Vector3.ZERO}, 0, galaxy.player)
 	bridge = Bridge.new()
 	flagship.add_child(bridge)
-	bridge.seated = false
+	bridge.seated = seated
 	bridge.setup(null, flagship)
 	bridge.yaw = yaw
 	bridge.pitch = pitch
@@ -342,10 +341,11 @@ func _autosave() -> void:
 func _step_camera(dt: float) -> void:
 	_blend = move_toward(_blend, 1.0 if view == View.TABLE else 0.0, dt * 2.6)
 	_zoom = lerpf(_zoom, zoom, minf(1.0, dt * 10.0))
-	if view == View.BRIDGE and not ui.wants_mouse():
+	if view == View.BRIDGE and not ui.wants_mouse() and not bridge.seated:
 		bridge.walk(dt)
 	if ui.popup == "haupt" or ui.popup == "neu":
 		_menu_time += dt
+		bridge.seated = false
 		bridge.walker = Vector3(0.5, 0, 4.0)
 		bridge.yaw = sin(_menu_time * 0.07) * 0.10 + 0.12
 		bridge.pitch = -0.13
@@ -404,6 +404,18 @@ func _set_view(v: View) -> void:
 	_panning = false
 	if v == View.BRIDGE:
 		ui.close_panel()
+
+
+## Der Kommandosessel ist von überall aus erreichbar, auch direkt von der Karte.
+func toggle_seat() -> void:
+	if view == View.TABLE:
+		_set_view(View.BRIDGE)
+		bridge.sit()
+	elif bridge.seated:
+		bridge.stand()
+	else:
+		bridge.sit()
+	sound.ui("order")
 
 
 func toggle_view() -> void:
@@ -481,10 +493,8 @@ func battle_setup() -> Dictionary:
 			mods.shield *= site.shield
 			var captain: Dictionary = ship.captain
 			ships.append({"id": ship.id, "name": ship.name, "class": ship["class"], "hull": ship.hull, "pos": spot, "mods": mods,
-				"captain": captain.get("persona", "brandt") if i == 0 and k > 0 and k <= LEADERS else "",
+				"captain": captain.get("persona", "brandt") if i == 0 and k > 0 else "",
 				"captain_name": captain.get("name", "Erster Offizier"), "trust": captain.get("trust", 0.7)})
-		if i == 0:
-			_led = ships.filter(func(x: Dictionary) -> bool: return x.captain != "").map(func(x: Dictionary) -> int: return x.id)
 		out["player" if i == 0 else "enemy"] = {"faction": f.owner, "mods": galaxy.combat_mods(f.owner), "ships": ships}
 	return out
 
@@ -495,7 +505,7 @@ func battle_done(result: Dictionary) -> void:
 		var c: Dictionary = result.crew.get(s.id, {})
 		if not c.is_empty():
 			s.kills += int(c.kills)
-			if not s.captain.is_empty() and s.id in _led:
+			if not s.captain.is_empty():
 				s.captain.trust = c.trust
 	galaxy.finish_battle(galaxy.battle, pair[0 if result.won else 1].id, result.hulls)
 	bridge.cam.current = true
@@ -689,6 +699,7 @@ func action(a: String) -> void:
 		"schneller": set_speed(speed_i + 1)
 		"langsamer": set_speed(speed_i - 1)
 		"ansicht": toggle_view()
+		"sessel": toggle_seat()
 		"benutzen":
 			if view == View.TABLE:
 				toggle_view()

@@ -12,6 +12,7 @@ const LIST := [
 		["schneller", [KEY_PLUS, KEY_KP_ADD], "+ / -", "Schneller, langsamer"],
 		["langsamer", [KEY_MINUS, KEY_KP_SUBTRACT], "", ""],
 		["ansicht", [KEY_V], "V", "Galaxiekarte / Brücke"],
+		["sessel", [KEY_Q], "Q", "In den Kommandosessel, aufstehen"],
 		["benutzen", [KEY_E], "E", "Brücke: Station benutzen"],
 		["flaggschiff", [KEY_HOME], "Pos1", "Karte: zum Flaggschiff"],
 		["zentrieren", [KEY_C], "C", "Karte: zur Auswahl"],

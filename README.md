@@ -28,6 +28,7 @@ Du gewinnst mit 60 Prozent aller Systeme.
 | --- | --- |
 | H | alle Tasten anzeigen, auch in der Schlacht |
 | V | Galaxiekarte oder Brücke |
+| Q | in den Kommandosessel setzen oder aufstehen |
 | Leertaste, 1 bis 5 | Pause, Geschwindigkeit |
 | F, P, G, K, R, L | Forschung, Schiffbau, Flotten, Diplomatie, Reich, Logbuch |
 | Rechtsklick | gewählte Flotte schicken, mit Umschalt Ziele anhängen |

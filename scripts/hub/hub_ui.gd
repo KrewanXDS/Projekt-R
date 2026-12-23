@@ -254,7 +254,8 @@ func _layout() -> void:
 			if hub.selected.is_empty():
 				h = "Mausrad Zoom, WASD schieben    Tab nächste Flotte    V Brücke    H alle Tasten"
 		elif panel == "":
-			h = "WASD gehen, Maus umsehen, E benutzen    V Galaxiekarte    Leertaste Pause    H alle Tasten"
+			h = "Q aufstehen, Maus umsehen, E benutzen" if hub.bridge.seated else "WASD gehen, Maus umsehen, E benutzen, Q hinsetzen"
+			h += "    V Galaxiekarte    Leertaste Pause    H alle Tasten"
 	_hint.text = h
 	_hint.size.x = size.x
 	_hint.position = Vector2(0, size.y - 34)
