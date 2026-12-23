@@ -120,13 +120,14 @@ func _new_page() -> Control:
 	_show_ship(draft.faction, ShipDB.class_of(draft.faction, "schlachtschiff"), "terran")
 	var field := LineEdit.new()
 	field.text = draft.name
-	field.placeholder_text = "Nachname"
+	field.placeholder_text = CareerDB.SIDES[draft.faction].hint
 	field.max_length = 24
 	field.custom_minimum_size = Vector2(300, 44)
 	field.text_changed.connect(func(t: String) -> void: draft.name = t)
 	var items: Array = [UiKit.label("KAMPAGNE", 46, UiKit.TEXT, true),
 		UiKit.wrap("Du beginnst als Kanonier an einem einzelnen Geschütz und arbeitest dich hoch: bessere Geschütze, ein eigener Jäger, ein eigenes Schiff und am Ende das Mutterschiff mit der ganzen Flotte.", 720),
-		UiKit.row(cards, 14), UiKit.row([UiKit.wide(UiKit.label("Wie heißt du?", 18), 180), field], 10)]
+		UiKit.wrap(CareerDB.SIDES[draft.faction].intro, 720, 18, ShipDB.FACTIONS[draft.faction].ui),
+		UiKit.row(cards, 14), UiKit.row([UiKit.wide(UiKit.label(CareerDB.SIDES[draft.faction].ask, 18), 180), field], 10)]
 	if career:
 		items.append(UiKit.label("Deine bisherige Laufbahn wird dabei überschrieben.", 16, UiKit.WARN))
 	items.append(UiKit.row([_wide_button("Dienst antreten", _begin, "", "", 350), _wide_button("Zurück", _cancel_new, "", "", 350)], 12))
@@ -167,12 +168,12 @@ func _file_page() -> Control:
 		items.append(_news())
 	items.append(_ladder())
 	if career.done():
-		items.append(UiKit.card(UiKit.column([UiKit.label("Ende der Kampagne", 24, UiKit.GOOD, true), UiKit.wrap(CareerDB.END_TEXT, 800, 18)], 10), UiKit.GOOD))
+		items.append(UiKit.card(UiKit.column([UiKit.label("Ende der Kampagne", 24, UiKit.GOOD, true), UiKit.wrap(CareerDB.SIDES[career.faction].ende, 800, 18)], 10), UiKit.GOOD))
 	else:
 		items.append(UiKit.card(UiKit.column([
 			UiKit.label("Mission %d von %d" % [career.mission + 1, CareerDB.MISSIONS.size()], 15, UiKit.DIM),
 			UiKit.label(m.title, 28, UiKit.TEXT, true),
-			UiKit.wrap(career.fill(m.text, m), 800, 18),
+			UiKit.wrap(career.text(m), 800, 18),
 			UiKit.row([UiKit.label("Deine Aufgabe:", 16, UiKit.DIM), UiKit.label(CareerDB.ROLE_LABEL[career.role(m)], 16, UiKit.BLUE)]),
 			UiKit.row([UiKit.label("Besonderheit:", 16, UiKit.DIM), UiKit.label(m.gimmick, 16, UiKit.WARN)]),
 			UiKit.row([UiKit.label("Gegner:", 16, UiKit.DIM), UiKit.label(ShipDB.FACTIONS[career.enemy_of(m)].label, 16), UiKit.label("   Gelände:", 16, UiKit.DIM), UiKit.label(Terrain.LABEL[m.terrain], 16)])], 8), Color(c, 0.5)))

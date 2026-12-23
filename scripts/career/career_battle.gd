@@ -28,6 +28,7 @@ var storm_t := 0.0
 var _waves: Array[Dictionary] = []
 var _ids := 5000
 var _wave_no := 0
+var _give_up := 780.0                 # ab dann zieht sich der Feind zurück
 var _allied := false
 var _judge := 0.0
 var _spark := 0.0
@@ -172,6 +173,11 @@ func start() -> void:
 	if mission.has("versteckt"):
 		enemy_flagship.give_order("halten")
 	after(2.5, func() -> void: hail(briefing()))
+	var side: Dictionary = CareerDB.SIDES[factions[0]]
+	if side.funk.has(mission.id):             # die Erbauer melden sich vor wichtigen Einsätzen selbst
+		after(9.0, func() -> void:
+			radio.emit(side.boss, side.funk[mission.id], side.boss_color)
+			sound.ui("call"))
 
 
 func briefing() -> String:
@@ -666,3 +672,15 @@ func own_squadrons() -> Array[Squadron]:
 	if role == "admiral":
 		return list
 	return list.filter(func(q: Squadron) -> bool: return q.home == flagship)
+
+
+## Zieht sich eine Mission zu lange hin, bricht der Feind Schiff für Schiff das Gefecht ab.
+func _step_enemy() -> void:
+	super()
+	if time < _give_up or mission.goal != "vernichten" or not supply[1].is_empty() or _arriving():
+		return
+	_give_up = time + 25.0
+	for s in enemies_of(0):
+		if s.state == Ship.St.ACTIVE:
+			s.start_retreat()
+			return

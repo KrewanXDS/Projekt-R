@@ -329,7 +329,7 @@ func _shot_down() -> void:
 		(battle as CareerBattle).pilot_lost("Du wurdest abgeschossen, Ersatzmaschinen gibt es keine mehr.")
 	else:
 		down = 5.0
-		battle.radio.emit(squad.call_sign, "Rot Eins ist getroffen! Schleudersitz ausgelöst, wir haben ihn!", squad.color)
+		battle.radio.emit(squad.call_sign, CareerDB.SIDES[battle.factions[0]].eject, squad.color)
 
 
 ## Nach dem Abschuss startet eine neue Maschine vom Mutterschiff. Bis dahin sieht man von oben zu.
