@@ -839,8 +839,11 @@ func _continue() -> void:
 
 func _p_main() -> Control:
 	var saves := SaveGames.list()
+	var news: Array = []
+	if Updater.note != "":
+		news = [UiKit.wrap(Updater.note, 420, 16, UiKit.WARN), _big("Download-Seite öffnen", Updater.open_download)]
 	return UiKit.column([UiKit.label("PROJEKT R", 74, UiKit.TEXT, true),
-		UiKit.label("Version %s" % ProjectSettings.get_setting("application/config/version"), 17, UiKit.DIM), HSeparator.new(),
+		UiKit.label(Updater.version_text(), 17, UiKit.DIM)] + news + [HSeparator.new(),
 		_big("Fortsetzen", _continue, "%s, %s" % [saves[0].title, GalaxyDB.date_text(saves[0].day)] if not saves.is_empty() else "", "" if not saves.is_empty() else "Noch kein Spielstand"),
 		_big("Neue Kampagne", show_popup.bind("neu")),
 		_big("Spiel laden", show_popup.bind("laden"), "", "" if not saves.is_empty() else "Noch kein Spielstand"),
@@ -939,7 +942,8 @@ func _p_options() -> Control:
 		UiKit.label("Steuerung", 18, UiKit.BLUE, true),
 		_choice("Mausempfindlichkeit", "spiel/maus", [["Langsam", 0.6], ["Normal", 1.0], ["Schnell", 1.5], ["Sehr schnell", 2.2]]),
 		_choice("Karte am Bildschirmrand schieben", "spiel/randscrollen", yes),
-		UiKit.label("Kampagne", 18, UiKit.BLUE, true),
+		UiKit.label("Spiel", 18, UiKit.BLUE, true),
+		_choice("Updates beim Start laden", "spiel/updates", yes),
 		_choice("Automatisch speichern", "karte/autospeichern", [["Aus", 0], ["Jeden Monat", 1], ["Alle drei Monate", 2]]),
 		_choice("Pause bei Angriffen auf dich", "karte/pause_ereignis", yes)], 9), close_popup, 760.0)
 

@@ -8,7 +8,11 @@ Aktueller Stand: **Grundgerüst der Kampagne** mit Galaxiekarte, dazu die Raumsc
 1. [ProjektR.zip herunterladen](https://github.com/KrewanXDS/Projekt-R/releases/latest/download/ProjektR.zip) und entpacken.
 2. `ProjektR.exe` starten. Windows warnt beim ersten Start, weil die Datei nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.
 
-Für ein Update reicht es, `ProjektR.pck` zu ersetzen, solange die Godot-Version gleich bleibt.
+Das war der einzige Download: Beim Start holt sich das Spiel neue Versionen selbst von GitHub (etwa 1 MB) und startet damit neu.
+Ohne Netz startet es einfach so. Abschalten kannst du das in den Optionen. Der Ordner muss beschreibbar sein, also nicht unter „Programme“.
+Nur wenn sich die Godot-Version ändert, musst du die ZIP noch einmal laden. Das Hauptmenü sagt dir dann Bescheid.
+
+Jeder Stand auf `main` wird geprüft und automatisch als [Release](https://github.com/KrewanXDS/Projekt-R/releases) veröffentlicht.
 
 ## Kampagne
 

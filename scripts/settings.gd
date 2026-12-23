@@ -12,6 +12,7 @@ const DEFAULTS := {
 	"spiel/gegner": 1,
 	"spiel/maus": 1.0,
 	"spiel/randscrollen": false,
+	"spiel/updates": true,           # liest auch updater.gd
 	"karte/autospeichern": 1,        # 0 aus, 1 monatlich, 2 alle drei Monate
 	"karte/pause_ereignis": true,
 }
