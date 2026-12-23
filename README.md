@@ -16,6 +16,10 @@ Der Holotisch auf der Brücke ist die Galaxiekarte, die Konsolen öffnen Forschu
 Vor dem Fenster liegt der Planet des Systems, in dem dein Flaggschiff steht, oder unterwegs der Hyperraum.
 Du gewinnst mit 60 Prozent aller Systeme.
 
+- **Orte:** Planeten, Asteroidenfelder, Nebel, Trümmerfelder und Schwarze Löcher. Jeder Ort entwickelt sich, seine Stufe begrenzt die Gebäude.
+- **Knotenpunkte** liegen zentral, beschleunigen Reisen und starten weiter entwickelt. **Einzigartige Orte** (golden) wie die Titanwerften geben besondere Vorteile.
+- **Schiffe** schaltest du unter Forschung erst frei und verbesserst sie danach. Eine Flotte fasst bis zu 50 Schiffe.
+
 | Taste | Wirkung |
 | --- | --- |
 | H | alle Tasten anzeigen, auch in der Schlacht |

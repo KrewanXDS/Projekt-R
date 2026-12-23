@@ -23,8 +23,9 @@ static func _research(g: Galaxy, id: String) -> void:
 		if g.research_problem(id, line) != "":
 			continue
 		var score := g.rng.randf() * 1.4 - float(e.tech[line])
-		if line in ["flottenbau", "bauwesen"]:
-			score += 0.5
+		if GalaxyDB.TECHS[line].has("ship"):
+			# Neue Klassen bald freischalten, danach die häufigsten verbessern.
+			score += 1.1 if int(e.tech[line]) == 0 else (0.6 if line in ["s_kreuzer", "s_fregatte", "s_schlachtschiff"] else 0.0)
 		if score > bs:
 			bs = score
 			best = line
@@ -47,6 +48,8 @@ static func _economy(g: Galaxy, id: String) -> void:
 			if not s.yard.is_empty() or orders > 2:
 				continue
 			# Große Schiffe zuerst, Spezialschiffe seltener.
+			if g.rng.randf() > 0.3 + 0.3 * int(s.buildings.get("werft", 0)):
+				continue              # kleine Werften bauen seltener, sonst gibt es nur Fregatten
 			for cls: String in ["schlachtschiff", "traeger", "kreuzer", "torpedoschiff", "reparaturschiff", "fregatte"]:
 				if g.rng.randf() < (0.2 if cls == "reparaturschiff" else 0.35 if cls in ["traeger", "torpedoschiff"] else 0.5) and g.order_ship(s.id, cls):
 					orders += 1
@@ -66,7 +69,7 @@ static func _economy(g: Galaxy, id: String) -> void:
 			match b:
 				"mine": score += 1.0 if e.metall < e.credits else 0.0
 				"handel": score += 1.2 if inc.credits < 4.0 else 0.3
-				"akademie": score += 1.0 if e.besatzung < 80.0 else -0.8
+				"siedlung": score += 0.9 if int(s.level) < g.level_cap(s) else -2.0
 				"werft": score += 1.0 if s.capital else -0.9
 				"festung": score += 0.4 if war else -0.6
 			if score > bs:
@@ -78,11 +81,12 @@ static func _economy(g: Galaxy, id: String) -> void:
 
 static func _fleets(g: Galaxy, id: String) -> void:
 	var own := g.fleets_of(id)
+	var limit := stack_size(g, id)
 	for f: Dictionary in own:
 		if f.at < 0 or not f.path.is_empty() or f.ships.is_empty():
 			continue
 		for o: Dictionary in g.fleets_at(f.at):
-			if o.owner == id and o.path.is_empty() and o.id != f.id and f.ships.size() + o.ships.size() <= GalaxyDB.MAX_SHIPS:
+			if o.owner == id and o.path.is_empty() and o.id != f.id and f.ships.size() + o.ships.size() <= limit:
 				g.merge(f, o)
 	var taken := {}                  # Ziele, zu denen schon jemand unterwegs ist
 	for f: Dictionary in g.fleets_of(id):
@@ -103,6 +107,14 @@ static func _fleets(g: Galaxy, id: String) -> void:
 		var goal := _goal(g, id, f, taken)
 		if goal >= 0 and g.move_fleet(f, goal):
 			taken[goal] = true
+
+
+## So groß lässt ein Reich seine Flotten werden. Es hält immer mehrere, damit nicht alles an einem Ort steht.
+static func stack_size(g: Galaxy, id: String) -> int:
+	var n := 0
+	for f: Dictionary in g.fleets_of(id):
+		n += f.ships.size()
+	return clampi(n / 3 + 4, 8, GalaxyDB.MAX_SHIPS)
 
 
 static func _guard(g: Galaxy, id: String, sys: int) -> float:
@@ -133,6 +145,7 @@ static func _goal(g: Galaxy, id: String, f: Dictionary, taken: Dictionary) -> in
 			if not border:
 				continue
 			worth = 1.6 if s.owner == "" else (3.0 if s.capital else 2.2)
+			worth += (0.8 if s.hub else 0.0) + (1.2 if s.special != "" else 0.0)
 		else:
 			continue
 		if guard * caution > mine or (guard > 0.0 and f.ships.size() < 2):
@@ -147,7 +160,7 @@ static func _goal(g: Galaxy, id: String, f: Dictionary, taken: Dictionary) -> in
 		return best
 	# Nichts zu tun: heim zur Hauptstadt und dort sammeln.
 	var cap: int = g.empires[id].capital
-	return cap if f.at != cap and f.ships.size() < 4 else -1
+	return cap if f.at != cap and f.ships.size() < 6 else -1
 
 
 static func _diplomacy(g: Galaxy, id: String) -> void:

@@ -54,26 +54,39 @@ func show_galaxy(g: Galaxy) -> void:
 	var quad := PlaneMesh.new()
 	quad.size = Vector2.ONE * 2.0
 	for s: Dictionary in g.systems:
-		var r := 0.024 if s.planet == "gas" else (0.021 if s.capital else 0.017)
-		var m := MeshInstance3D.new()
-		m.mesh = sphere
-		m.scale = Vector3.ONE * r
+		var r := 0.0135 + 0.0022 * int(s.level) + (0.005 if s.planet == "gas" else 0.0)
+		var sun := Vector3(0.4, 0.75, 0.5).normalized()
+		var m: Node3D
+		if GalaxyDB.is_planet(s.planet):
+			m = MeshInstance3D.new()
+			m.mesh = sphere
+			m.scale = Vector3.ONE * r
+		else:
+			m = BodyLook.make(s.planet, s.seed, sun, 0.35)
+			m.scale *= 0.024
 		m.position = to_table(s.pos) + Vector3(0, 0.034, 0)
 		m.rotation = Vector3(0.4, float(s.seed), 0.3)
-		var mat := ShaderMaterial.new()
-		mat.shader = preload("res://shaders/planet.gdshader")
-		PlanetLook.apply(mat, s.planet, s.seed)
-		mat.set_shader_parameter("ambient", 0.35)
-		mat.set_shader_parameter("sun_dir", Vector3(0.4, 0.75, 0.5).normalized())
-		m.material_override = mat
-		_plain(m)
+		if m is MeshInstance3D:
+			var mat := ShaderMaterial.new()
+			mat.shader = preload("res://shaders/planet.gdshader")
+			PlanetLook.apply(mat, s.planet, s.seed)
+			mat.set_shader_parameter("ambient", 0.35)
+			mat.set_shader_parameter("sun_dir", sun)
+			m.material_override = mat
+			_plain(m)
+		else:
+			m.rotation = Vector3(0.35, float(s.seed), 0.15)
+			for c: GeometryInstance3D in m.get_children():
+				_plain(c)
 		_content.add_child(m)
 		var ring := MeshInstance3D.new()
 		ring.mesh = quad
-		ring.scale = Vector3.ONE * 0.042
+		ring.scale = Vector3.ONE * (0.060 if s.hub else 0.046)
 		ring.position = to_table(s.pos) + Vector3(0, 0.004, 0)
 		var rm := ShaderMaterial.new()
 		rm.shader = preload("res://shaders/system_ring.gdshader")
+		rm.set_shader_parameter("hub", 1.0 if s.hub else 0.0)
+		rm.set_shader_parameter("special", 1.0 if s.special != "" else 0.0)
 		ring.material_override = rm
 		_plain(ring)
 		_content.add_child(ring)
@@ -91,7 +104,9 @@ func _lanes() -> void:
 			var a := to_table(s.pos)
 			var b := to_table(galaxy.systems[n].pos)
 			var d := (b - a).normalized()
-			var w := d.cross(Vector3.UP) * 0.0016
+			# Routen an Knotenpunkten sind breiter, dort reist man schneller.
+			var fast: bool = s.hub or galaxy.systems[n].hub
+			var w := d.cross(Vector3.UP) * (0.0032 if fast else 0.0013)
 			a += d * 0.032 + Vector3(0, 0.003, 0)
 			b += -d * 0.032 + Vector3(0, 0.003, 0)
 			for p: Vector3 in [a - w, a + w, b + w, a - w, b + w, b - w]:
@@ -156,7 +171,7 @@ func is_seen(f: Dictionary) -> bool:
 ## Bewegt die Schiffsmodelle an ihren Ort.
 func step(dt: float) -> void:
 	for n in nodes:
-		(n.planet as MeshInstance3D).rotate_object_local(Vector3.UP, dt * 0.12)
+		(n.planet as Node3D).rotate_object_local(Vector3.UP, dt * 0.12)
 	var used := {}
 	var slots := {}
 	for f: Dictionary in galaxy.fleets:

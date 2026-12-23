@@ -17,7 +17,7 @@ static func save(g: Galaxy, title: String) -> bool:
 	if f == null:
 		return false
 	f.store_var({"title": title, "player": g.player, "day": g.day, "saved": Time.get_datetime_string_from_system(false, true),
-		"systems": g.systems_of(g.player).size()})
+		"systems": g.systems_of(g.player).size(), "version": Galaxy.SAVE_VERSION})
 	f.store_var(g.to_dict())
 	f.close()
 	return DirAccess.rename_absolute(path + ".neu", path) == OK
@@ -41,7 +41,8 @@ static func list() -> Array[Dictionary]:
 			continue
 		var f := FileAccess.open(dir + "/" + file, FileAccess.READ)
 		var head: Variant = f.get_var() if f and f.get_length() > 8 else null
-		if head is Dictionary and head.has("saved"):
+		# Stände älterer Versionen passen nicht mehr zu den Regeln und bleiben außen vor.
+		if head is Dictionary and head.has("saved") and int(head.get("version", 1)) == Galaxy.SAVE_VERSION:
 			head.path = dir + "/" + file
 			head.time = FileAccess.get_modified_time(head.path)
 			out.append(head)

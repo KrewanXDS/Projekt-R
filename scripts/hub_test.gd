@@ -37,7 +37,7 @@ static func run(app: App, dir: String, only: String) -> void:
 	g.order_ship(g.me().capital, "fregatte")
 	g.build(g.me().capital, "labor")
 	g.research("union", "waffen")
-	g.research("union", "bauwesen")
+	g.research("union", "s_torpedoschiff")
 	h.show_fleet(h.flag_fleet())
 	var goal := -1
 	for s: Dictionary in g.systems:
@@ -76,6 +76,32 @@ static func run(app: App, dir: String, only: String) -> void:
 		# Danach vom kleinsten Schiff aus, damit auch andere Flaggschiffe geprüft sind.
 		var small: Dictionary = h.flag_fleet().ships.filter(func(s: Dictionary) -> bool: return s["class"] == "fregatte")[0]
 		g.set_flagship(small.id)
+	h.show_system(g.systems.filter(func(s: Dictionary) -> bool: return s.special == "titanwerft")[0].id)
+	await _shot(h, "15_titanwerft", 1.0)
+	h.show_system(g.systems.filter(func(s: Dictionary) -> bool: return s.hub)[0].id)
+	await _shot(h, "16_knotenpunkt", 1.0)
+	var cloud := g.systems.filter(func(s: Dictionary) -> bool: return s.planet == "nebel")
+	if cloud.is_empty():
+		cloud = [g.systems[3]]
+		cloud[0].planet = "nebel"
+		h.map.show_galaxy(g)
+	h.show_system(cloud[0].id)
+	h.zoom = 0.7
+	await _shot(h, "19_nebel_karte", 1.5)
+	# Große Flotte und die Orte ohne Planet
+	var own := h.flag_fleet()
+	while own.ships.size() < GalaxyDB.MAX_SHIPS:
+		own.ships.append(g.new_ship("union", GalaxyDB.SHIP_ORDER[own.ships.size() % 6]))
+	h.show_fleet(own)
+	h.ui._open_class = "traeger"
+	h.ui._mark_class(own.ships.slice(2, 5), 1)
+	await _shot(h, "17_flotte_50", 0.5)
+	h.selected.clear()
+	h._set_view(Hub.View.BRIDGE)
+	h.bridge.yaw = 0.35
+	for kind: String in ["asteroiden", "nebel", "truemmer", "schwarzesloch"]:
+		h.space.set_planet(kind, 12.3)
+		await _shot(h, "18_" + kind, 0.4)
 	h._set_galaxy(GalaxyGen.create("konklave", 2, 1, 5))
 	h.ui.close_all()
 	h._set_view(Hub.View.BRIDGE)

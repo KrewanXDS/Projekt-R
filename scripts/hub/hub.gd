@@ -23,6 +23,10 @@ const STATIONS := [
 	["optionen", "Optionen", Vector3(8.1, 1.25, 3.6)],
 	["menue", "Hauptmenü", Vector3(-8.1, 1.25, 3.6)],
 ]
+## So viele Kapitäne kann die Schlacht anzeigen und rufen. Weitere Schiffe folgen dem Flaggschiff.
+const LEADERS := 5
+## Gelände der Schlacht je Ort, alles andere ist offener Raum.
+const TERRAIN := {"asteroiden": "asteroiden", "nebel": "nebel", "truemmer": "truemmer", "schwarzesloch": "schwarzes_loch"}
 ## Begleitschiffe vor dem Fenster, relativ zum Flaggschiff.
 const ESCORT := [Vector3(-520, -60, -1150), Vector3(560, -40, -1300), Vector3(-1150, 30, -1500), Vector3(1250, 60, -1750), Vector3(120, -130, -2300)]
 
@@ -54,6 +58,7 @@ var _hyper := 0.0
 var _flash := 0.0
 var _tunnel: ShaderMaterial
 var _tunnel_node: MeshInstance3D
+var _led := []                       # Schiffe, deren Kapitän in der Schlacht mitspricht
 var _look := ""                      # was gerade vor dem Fenster ist
 var _fleet_look := ""
 var _refresh := 0.0
@@ -280,8 +285,7 @@ func _step_window(dt: float) -> void:
 	var dim := 1.0 - 0.72 * _blend
 	space.sun.light_energy = lerpf(2.2, 0.45, _hyper) * dim
 	space.sun.light_color = Color(1.0, 0.94, 0.86).lerp(Color(0.45, 0.68, 1.0), _hyper)
-	space.planet.visible = _hyper < 1.0
-	space.air.visible = _hyper < 1.0
+	space.show_site(_hyper < 1.0)
 	for l in bridge.room_lights:
 		l.light_energy = 3.6 * dim
 
@@ -458,21 +462,29 @@ func _after_battle() -> void:
 func battle_setup() -> Dictionary:
 	var pair := galaxy.battle_fleets()
 	var s: Dictionary = galaxy.systems[galaxy.battle.sys]
-	var out := {"title": "Schlacht um %s" % s.name, "planet": s.planet, "seed": s.seed}
+	var out := {"title": "Schlacht um %s" % s.name, "planet": s.planet, "seed": s.seed, "terrain": TERRAIN.get(s.planet, "offen")}
 	for i in 2:
 		var f: Dictionary = pair[i]
 		var list: Array = f.ships.duplicate()
 		# Das Flaggschiff führt. Fehlt es, übernimmt das stärkste Schiff.
 		list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 			return galaxy.ship_power(f.owner, a) + (1e6 if a.flag else 0.0) > galaxy.ship_power(f.owner, b) + (1e6 if b.flag else 0.0))
+		var site := galaxy.site_mods(s.id, f.arrived < pair[1 - i].arrived)
 		var ships := []
 		for k in list.size():
 			var ship: Dictionary = list[k]
-			var spot: Vector3 = (ShipDB.PLAYER_FLEET if i == 0 else ShipDB.ENEMY_FLEET)[k].pos
+			var base: Array = ShipDB.PLAYER_FLEET if i == 0 else ShipDB.ENEMY_FLEET
+			# Die Schlacht stellt selbst auf, das ist nur ein Startwert ohne Überschneidung.
+			var spot: Vector3 = base[k].pos if k < base.size() else Vector3((k % 10 - 4.5) * 480.0, 0, (3500.0 + (k / 10) * 650.0) * (1.0 if i == 0 else -1.0))
+			var mods := galaxy.ship_mods(f.owner, ship["class"])
+			mods.hull *= site.hull
+			mods.shield *= site.shield
 			var captain: Dictionary = ship.captain
-			ships.append({"id": ship.id, "name": ship.name, "class": ship["class"], "hull": ship.hull, "pos": spot,
-				"captain": captain.get("persona", "brandt") if i == 0 and k > 0 else "",
+			ships.append({"id": ship.id, "name": ship.name, "class": ship["class"], "hull": ship.hull, "pos": spot, "mods": mods,
+				"captain": captain.get("persona", "brandt") if i == 0 and k > 0 and k <= LEADERS else "",
 				"captain_name": captain.get("name", "Erster Offizier"), "trust": captain.get("trust", 0.7)})
+		if i == 0:
+			_led = ships.filter(func(x: Dictionary) -> bool: return x.captain != "").map(func(x: Dictionary) -> int: return x.id)
 		out["player" if i == 0 else "enemy"] = {"faction": f.owner, "mods": galaxy.combat_mods(f.owner), "ships": ships}
 	return out
 
@@ -483,7 +495,7 @@ func battle_done(result: Dictionary) -> void:
 		var c: Dictionary = result.crew.get(s.id, {})
 		if not c.is_empty():
 			s.kills += int(c.kills)
-			if not s.captain.is_empty():
+			if not s.captain.is_empty() and s.id in _led:
 				s.captain.trust = c.trust
 	galaxy.finish_battle(galaxy.battle, pair[0 if result.won else 1].id, result.hulls)
 	bridge.cam.current = true

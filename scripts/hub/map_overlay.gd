@@ -36,7 +36,12 @@ func _draw() -> void:
 			continue
 		var c := GalaxyDB.empire_color(s.owner)
 		var below := p + Vector2(0, 22.0 + 38.0 / hub._zoom)
-		_text(below, ("★ " if s.capital else "") + s.name, 15 + int(near * 3.0), c.lerp(Color.WHITE, 0.35))
+		_text(below, ("★ " if s.capital else "") + s.name, 15 + int(near * 3.0) + (3 if s.hub else 0), c.lerp(Color.WHITE, 0.35))
+		# Darunter, was den Ort ausmacht. Aus der Ferne nur das Wichtige.
+		if s.special != "" or (s.hub and near > 0.2) or near > 0.55:
+			below.y += 16
+			var what: String = GalaxyDB.SPECIALS[s.special].label if s.special != "" else ("Knotenpunkt" if s.hub else GalaxyDB.PLANETS[s.planet].label)
+			_text(below, what + (", Stufe %d" % int(s.level) if near > 0.55 else ""), 13, UiKit.WARN if s.special != "" else Color(0.72, 0.84, 0.95, 0.9))
 		if near > 0.55 and s.owner == g.player:
 			var parts: Array[String] = []
 			if not s.build.is_empty():

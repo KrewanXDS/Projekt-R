@@ -32,6 +32,9 @@ static func simulate(tree: SceneTree, runs: int, years: int, first := 0) -> void
 				if copy == null or str(copy.to_dict()) != str(g.to_dict()):
 					errors += 1
 					print("FEHLER: Spielstand kommt verändert zurück")
+		var biggest := 0
+		for f: Dictionary in g.fleets:
+			biggest = maxi(biggest, f.ships.size())
 		var line: Array[String] = []
 		for id: String in g.empires:
 			var techs := 0
@@ -41,7 +44,7 @@ static func simulate(tree: SceneTree, runs: int, years: int, first := 0) -> void
 			for f: Dictionary in g.fleets_of(id):
 				ships += f.ships.size()
 			line.append("%s%s %d Systeme, %d Schiffe, %d Techs, %d Cr" % [ShipDB.FACTIONS[id].short, "*" if id == g.player else "", g.systems_of(id).size(), ships, techs, int(g.empires[id].credits)])
-		print("Galaxie %d (%d ms): %s | %s | frei %d" % [i + 1, Time.get_ticks_msec() - start, stats, "; ".join(line), g.systems_of("").size()])
+		print("Galaxie %d (%d ms): %s | %s | frei %d | größte Flotte %d" % [i + 1, Time.get_ticks_msec() - start, stats, "; ".join(line), g.systems_of("").size(), biggest])
 	print("Galaxien geprüft: %d, Fehler: %d" % [runs, errors])
 	tree.quit(1 if errors > 0 else 0)
 
@@ -64,9 +67,17 @@ static func _check(g: Galaxy) -> int:
 		var e: Dictionary = g.empires[id]
 		if e.alive and g.systems[e.capital].owner != id:
 			bad.append("Hauptstadt verloren: " + id)
-		for r: String in ["credits", "metall", "besatzung"]:
+		for r: String in ["credits", "metall"]:
 			if e[r] < -0.01 or is_nan(e[r]):
 				bad.append("%s negativ: %s" % [r, id])
+	for s: Dictionary in g.systems:
+		if int(s.level) < 1 or int(s.level) > g.level_cap(s):
+			bad.append("Stufe %d auf %s" % [s.level, s.name])
+		if s.buildings.size() > g.slots(s):
+			bad.append("Zu viele Gebäude auf " + s.name)
+		for b: String in s.buildings:
+			if int(s.buildings[b]) > int(s.level):
+				bad.append("%s über Stufe des Ortes auf %s" % [b, s.name])
 	var flags := 0
 	for f: Dictionary in g.fleets_of(g.player):
 		flags += f.ships.filter(func(s: Dictionary) -> bool: return s.flag).size()
