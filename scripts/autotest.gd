@@ -143,6 +143,16 @@ static func shots(m: Main, dir: String) -> void:
 	await _shot(m, dir + "/10_ende.png", 0.0)
 	m.start_deploy()
 	await _shot(m, dir + "/11_neustart.png", 0.0)
+	# Flaggschiff verloren: die Brücke zieht auf das nächste Schiff um.
+	m.fleet = 1
+	m._new_battle()
+	m.start_deploy()
+	m.start_battle()
+	_run(m, 5.0)
+	m.battle.flagship.take_hit(99999.0, m.battle.flagship.position, "", "kanone", m.battle.enemy_flagship)
+	_run(m, 8.0)
+	await _shot(m, dir + "/11b_umzug.png", 0.1)
+	print("Bild 11 Umzug auf: ", m.battle.flagship.ship_name)
 	for i in 4:
 		m.ground = [1, 3, 4, 5][i]
 		m.fleet = 2 if i == 3 else 0
