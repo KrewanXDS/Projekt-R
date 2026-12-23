@@ -483,7 +483,7 @@ func _fleet_panel() -> void:
 		panel(r, GOOD if b.comms.contact == n else Color(LINE, 0.3))
 		var speaks: bool = not last_speaker.is_empty() and last_speaker.face == face and last_speaker.talk > 0.0
 		portrait(Rect2(x + 9, y + 5, 68, 68), face, Battle.CREW[face][1], speaks)
-		text(Vector2(x, y + 93), "%d %s" % [n, "Alle" if post == "alle" else CREW_SHORT[n]], 14, TEXT, bold, HORIZONTAL_ALIGNMENT_CENTER, 86)
+		text(Vector2(x, y + 93), crew_label(n), 14, TEXT, bold, HORIZONTAL_ALIGNMENT_CENTER, 86)
 		buttons.append({"rect": r, "call": main.contact.bind(n)})
 		x += 92.6
 
@@ -740,15 +740,27 @@ func _top_line() -> void:
 		button(Rect2(m + Vector2(0, 198), Vector2(420, 50)), "Ton: %s" % ("aus" if AudioServer.is_bus_mute(0) else "an"), main.toggle_sound)
 		button(Rect2(m + Vector2(0, 262), Vector2(420, 50)), "Vollbild an / aus", main.toggle_fullscreen)
 		button(Rect2(m + Vector2(0, 326), Vector2(420, 50)), "Tastenübersicht (H)", main.toggle_help)
-		button(Rect2(m + Vector2(0, 390), Vector2(420, 50)), "Schlacht neu beginnen" if main.campaign.is_empty() else "Rückzug der ganzen Flotte",
+		button(Rect2(m + Vector2(0, 390), Vector2(420, 50)), leave_label(),
 			main.start_deploy if main.campaign.is_empty() else main.withdraw)
 		if main.campaign.is_empty():
 			button(Rect2(m + Vector2(0, 454), Vector2(420, 50)), "Hauptmenü", main.quit)
 	elif not main.show_help and b.time < 30.0:
-		if main.bird_view:
-			_hints(["Linksklick: wählen oder Ziel erfassen", "Rechtsklick: bewegen oder angreifen", "Rechts ziehen: Blickrichtung vorgeben", "V: zurück auf die Brücke"])
-		else:
-			_hints(["1 bis 9: jemanden rufen", "Rechte Maustaste halten: umsehen", "F: aufstehen und hinsetzen", "V: Vogelperspektive, H: Tasten"])
+		_hints(start_hints())
+
+
+## Texte, die die Kampagne anders braucht.
+func start_hints() -> Array:
+	if main.bird_view:
+		return ["Linksklick: wählen oder Ziel erfassen", "Rechtsklick: bewegen oder angreifen", "Rechts ziehen: Blickrichtung vorgeben", "V: zurück auf die Brücke"]
+	return ["1 bis 9: jemanden rufen", "Rechte Maustaste halten: umsehen", "F: aufstehen und hinsetzen", "V: Vogelperspektive, H: Tasten"]
+
+
+func crew_label(n: int) -> String:
+	return "%d %s" % [n, "Alle" if n == 9 else CREW_SHORT[n]]
+
+
+func leave_label() -> String:
+	return "Schlacht neu beginnen" if main.campaign.is_empty() else "Rückzug der ganzen Flotte"
 
 
 func _hints(lines: Array) -> void:

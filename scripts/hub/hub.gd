@@ -6,6 +6,7 @@ extends Node3D
 
 signal battle_wanted(setup: Dictionary)
 signal single_battle_wanted
+signal career_wanted
 
 enum View { BRIDGE, TABLE }
 

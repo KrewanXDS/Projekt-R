@@ -4,6 +4,7 @@ extends Node
 
 var hub: Hub
 var battle: Main
+var career: CareerMenu                  # nur, solange der Kampagnenmodus läuft
 
 
 func _ready() -> void:
@@ -14,10 +15,14 @@ func _ready() -> void:
 		if a.begins_with("--autotest") or a.begins_with("--shots="):
 			add_child(Main.new())
 			return
+		if a.begins_with("--careertest") or a.begins_with("--careershots"):
+			CareerTest.run(self, a)
+			return
 	randomize()
 	hub = Hub.new()
 	hub.battle_wanted.connect(start_battle)
 	hub.single_battle_wanted.connect(start_battle.bind({}))
+	hub.career_wanted.connect(start_career, CONNECT_DEFERRED)
 	add_child(hub)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--hubtest"):
@@ -45,3 +50,40 @@ func _battle_left(result: Dictionary) -> void:
 	hub.bridge.cam.current = true
 	if not result.is_empty():
 		hub.battle_done(result)
+
+
+# --- Kampagne vom Kanonier zum Admiral (scripts/career/) -----------------------------
+
+func start_career() -> void:
+	if hub:
+		remove_child(hub)
+	career = CareerMenu.new()
+	career.mission_wanted.connect(_start_mission, CONNECT_DEFERRED)
+	career.left.connect(_career_left, CONNECT_DEFERRED)
+	add_child(career)
+
+
+func _start_mission(setup: Dictionary) -> void:
+	remove_child(career)
+	battle = CareerMain.new()
+	battle.campaign = setup
+	battle.left.connect(_mission_left, CONNECT_DEFERRED)
+	add_child(battle)
+
+
+func _mission_left(result: Dictionary) -> void:
+	battle.queue_free()
+	remove_child(battle)
+	battle = null
+	add_child(career)
+	career.activate()
+	career.mission_done(result)
+
+
+func _career_left() -> void:
+	career.queue_free()
+	remove_child(career)
+	career = null
+	add_child(hub)
+	hub.space.apply_quality(Settings.value("grafik/stufe"))
+	hub.bridge.cam.current = true
