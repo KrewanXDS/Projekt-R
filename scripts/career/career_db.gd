@@ -47,12 +47,45 @@ const SKILL_MAX := 5
 const MEDALS: Array[String] = ["", "Bronze", "Silber", "Gold"]
 const MEDAL_FROM: Array[int] = [0, 120, 260, 420]       # Verdienste je Mission
 
-## Vorgesetzte und Namen je Fraktion.
+## Vorgesetzte, Namen und Geschichte je Fraktion. Die Konföderation besteht aus Robotern, ihre Herrscher sind die
+## Menschen, die sie gebaut haben ("Erbauer"). boss meldet sich zu Beginn einer Mission, texte ersetzt Missionstexte.
 const SIDES := {
 	"republik": {"mutter": "Aegis", "admiral": "Admiralin Talvera", "schiffe": ["Komet", "Hammerfest", "Aegis", "Aegis", "Aurora", "Fackel", "Standhaft", "Vessara", "Aegis"],
-		"color": Color(0.70, 0.88, 1.0), "feind": "konfoederation"},
+		"color": Color(0.70, 0.88, 1.0), "feind": "konfoederation",
+		"ask": "Wie heißt du?", "hint": "Nachname",
+		"intro": "Menschen und Aliens stehen gemeinsam gegen eine Flotte aus Maschinen. Deine Laufbahn beginnt am kleinsten Geschütz der Flotte.",
+		"eject": "Rot Eins ist getroffen! Schleudersitz ausgelöst, wir haben ihn!",
+		"ende": "Der Krieg ist vorbei, die Maschinen schweigen. Vom Blasterturm bis auf die Brücke des Mutterschiffs: Diesen Weg ist vor dir noch niemand gegangen.",
+		"texte": {
+			"minen": "Die Roboter der Konföderation haben das alte Schlachtfeld vermint. Räum uns mit deinem Geschütz den Weg, bevor die Minen unsere Schiffe finden.",
+			"schwarm": "Dein erster Einsatz im Cockpit. Ihre Schiffe werden von Robotern geführt, und die zielen gut. Fliege nah heran und schalte die Teile aus, die dir das Mutterschiff nennt. Unter ihren Schilden trifft dich fast nichts.",
+			"entscheidung": "Alles, was die Konföderation noch hat, steht am Rand des Schwarzen Lochs. Ihre Erbauer geben nicht auf, solange noch eine Maschine kämpft. Heute endet der Krieg.",
+		}, "funk": {}},
 	"konfoederation": {"mutter": "Acheron", "admiral": "Großkapitän Drask", "schiffe": ["Eris", "Phobos", "Acheron", "Acheron", "Nyx", "Styx", "Hydra", "Skylla", "Acheron"],
-		"color": Color(1.0, 0.72, 0.5), "feind": "republik"},
+		"color": Color(1.0, 0.72, 0.5), "feind": "republik",
+		"ask": "Deine Kennung?", "hint": "zum Beispiel K-7",
+		"intro": "Du bist ein Roboter. Menschen haben dich gebaut und regieren die Konföderation, geführt wird ihre Flotte von Maschinen wie dir. Dein Dienst beginnt am kleinsten Geschütz.",
+		"eject": "Maschine verloren! Dein Kern ist gesichert, wir laden dich in den nächsten Jäger!",
+		"ende": "Der Krieg ist vorbei. Gebaut für einen Blasterturm, führst du jetzt die ganze Flotte. Zum ersten Mal fragen die Erbauer eine Maschine, was als Nächstes geschehen soll.",
+		"boss": "Gründer Magnus Kharon", "boss_color": Color(1.0, 0.88, 0.66),
+		"texte": {
+			"feuertaufe": "Du bist frisch aus der Fertigung. Piraten plündern die Versorgungsroute der Erbauer. Zeig an deinem Blasterturm, wofür du gebaut wurdest, und halte die Jäger fern.",
+			"schwarm": "Dein Kern sitzt jetzt in einem Jäger. Fliege nah heran und schalte die Teile aus, die dir das Mutterschiff nennt. Unter ihren Schilden trifft dich fast nichts.",
+			"bergung": "Ein Kreuzer treibt mit toten Triebwerken im Trümmerfeld. Beschütze ihn, bis die Reparaturdrohnen den Antrieb geflickt haben.",
+			"brueckenschlag": "Für diesen Einsatz braucht das Mutterschiff deinen Kern noch einmal in einem Jäger: Ihre Schlachtlinie muss ohne Brücken und Triebwerke dastehen, wenn unsere Verstärkung kommt.",
+			"abgrund": "Eine Forschungsflotte der Erbauer muss am Schwarzen Loch vorbei, mit Menschen an Bord, und sein Sog wird stärker. Bring mindestens drei Schiffe heraus.",
+			"letzter_befehl": "Das Mutterschiff ist schwer getroffen und treibt antriebslos. {admiral} startet seinen Kern neu. Halte die Linie, bis die Reaktoren wieder laufen.",
+			"uebernahme": "Die Erbauer übergeben dir ein Mutterschiff. Die Einheiten, mit denen du gedient hast, führen jetzt die Schiffe neben dir. Räume das Minenfeld und schlage die Vorhut der {feind}.",
+			"entscheidung": "Alles, was die Republik noch hat, steht am Rand des Schwarzen Lochs. Ein Ionensturm zieht auf. Die Erbauer sehen zu. Heute endet der Krieg.",
+		},
+		"funk": {
+			"feuertaufe": "Hier sprechen die Erbauer. Du bist die beste Einheit, die wir je gefertigt haben. Enttäusche uns nicht.",
+			"schwarm": "Ein Jäger ist ersetzbar, dein Kern nicht. Bring ihn uns zurück.",
+			"erstes_kommando": "Eine Maschine mit eigenem Kommando. Der Rat der Erbauer war dagegen. Ich nicht.",
+			"abgrund": "An Bord dieser Schiffe sind Menschen. Meine Leute. Bring sie heim.",
+			"uebernahme": "Wir haben dich gebaut, um zu zielen. Heute sollst du entscheiden.",
+			"entscheidung": "Beende es. Danach reden wir darüber, was du geworden bist.",
+		}},
 }
 
 ## own und foes: Schiffsrollen, das erste Schiff führt. Die Konföderation und Piraten bringen je Begleiter zwei Schiffe.
@@ -127,9 +160,6 @@ const MISSIONS := [
 		"wellen": [{"t": 120.0, "from": "rechts", "foes": ["schlachtschiff", "kreuzer"], "text": "Ihre Reserve springt ein!"}],
 		"hilfe": [{"t": 200.0, "from": "links", "ships": ["schlachtschiff", "kreuzer", "fregatte"], "text": "Hier spricht die Dritte Flotte. Sie sehen aus, als könnten Sie Hilfe brauchen."}]},
 ]
-const END_TEXT := "Der Krieg ist vorbei. Vom Blasterturm bis auf die Brücke des Mutterschiffs: Diesen Weg ist vor dir noch niemand gegangen."
-
-const PERSONAS: Array[String] = ["brandt", "okafor", "varga", "lindqvist", "reyes"]
 ## Wohin die Befehle des Mutterschiffs zielen, für Piloten und Kanoniere.
 const PART_TEXT := {
 	"triebwerk": "Zerstören Sie ein Triebwerk der {ziel}. Ohne Antrieb entkommt sie uns nicht.",

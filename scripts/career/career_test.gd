@@ -38,6 +38,9 @@ static func _expect(ok: bool, what: String) -> void:
 ## Laufbahn, Beförderung und Speichern ohne Schlacht.
 static func _file() -> void:
 	var c := Career.start("Test", "konfoederation")
+	for side: Dictionary in CareerDB.SIDES.values():
+		for id: String in side.texte.keys() + side.funk.keys():
+			_expect(CareerDB.MISSIONS.any(func(m: Dictionary) -> bool: return m.id == id), "Text für unbekannte Mission " + id)
 	for i in CareerDB.MISSIONS.size():
 		_expect(not c.done(), "Kampagne endet zu früh")
 		var before := c.rank()
