@@ -17,12 +17,14 @@ var protect_asked := false
 var denied_retreat := 0
 
 
-func _init(captain_id: String, s: Ship, b: Battle) -> void:
+## info darf captain_name und trust mitbringen, dann spricht dieselbe Persönlichkeit unter neuem Namen.
+func _init(captain_id: String, s: Ship, b: Battle, info := {}) -> void:
 	id = captain_id
-	data = CaptainDB.CAPTAINS[id]
+	data = CaptainDB.CAPTAINS[id].duplicate()
+	data.name = info.get("captain_name", data.name)
 	ship = s
 	battle = b
-	trust = data.loyal
+	trust = info.get("trust", data.loyal)
 	scan_time = randf_range(-12.0, 6.0)
 
 
@@ -32,6 +34,7 @@ func line(key: String, args: Array = []) -> String:
 		return ""
 	var options: Array = lines[key]
 	var text: String = options[randi() % options.size()]
+	text = text.replace(data.home, ship.ship_name)
 	return text % args if "%s" in text else text
 
 

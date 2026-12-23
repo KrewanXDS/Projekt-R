@@ -28,6 +28,11 @@ var difficulty := 1
 var running := false
 var over := false
 var time := 0.0
+## Gesetzt, wenn die Schlacht von der Galaxiekarte kommt: {title, planet, seed, player, enemy}.
+## player und enemy: {faction, mods, ships}, Schiffe wie in ShipDB.PLAYER_FLEET.
+var campaign := {}
+var player_list: Array = ShipDB.PLAYER_FLEET
+var factions: Array[String] = ["union", "dominion"]
 var groups := {
 	"alpha": {"pos": Vector3(-2300, 0, -2000), "yaw": -PI * 0.5, "state": "bereit", "t": 0.0},
 	"beta": {"pos": Vector3(2300, 0, -2000), "yaw": PI * 0.5, "state": "bereit", "t": 0.0},
@@ -52,18 +57,22 @@ func _init() -> void:
 
 
 func create_fleets() -> void:
-	for i in ShipDB.PLAYER_FLEET.size():
-		var info: Dictionary = ShipDB.PLAYER_FLEET[i]
-		var s := _spawn(info, 0, "union", i)
+	var enemies: Array = ShipDB.ENEMY_FLEET + ShipDB.ENEMY_EXTRA[difficulty]
+	if not campaign.is_empty():
+		player_list = campaign.player.ships
+		enemies = campaign.enemy.ships
+		factions = [campaign.player.faction, campaign.enemy.faction]
+	for i in player_list.size():
+		var info: Dictionary = player_list[i]
+		var s := _spawn(info, 0, factions[0], i)
 		if info.captain != "":
-			s.captain = Captain.new(info.captain, s, self)
+			s.captain = Captain.new(info.captain, s, self, info)
 			captains.append(s.captain)
 	flagship = ships[0]
 	flagship.is_flagship = true
 	var first_enemy := ships.size()
-	var enemies: Array = ShipDB.ENEMY_FLEET + ShipDB.ENEMY_EXTRA[difficulty]
 	for i in enemies.size():
-		_spawn(enemies[i], 1, "dominion", i)
+		_spawn(enemies[i], 1, factions[1], i)
 	enemy_flagship = ships[first_enemy]
 
 
@@ -71,6 +80,8 @@ func _spawn(info: Dictionary, side: int, faction: String, idx: int) -> Ship:
 	var s := Ship.new()
 	add_child(s)
 	s.setup(self, info, side, faction)
+	if not campaign.is_empty():
+		s.apply_mods((campaign.player if side == 0 else campaign.enemy).mods, info.hull)
 	# Leichte Höhenstaffelung gegen Kollisionen und für mehr Tiefe im Bild.
 	s.base_y = 0.0 if idx == 0 else (float((idx * 37) % 5) - 2.0) * 55.0
 	s.position.y = s.base_y
@@ -96,7 +107,8 @@ func start() -> void:
 	for m in flagship.mounts:
 		if m.kind == "torpedo":
 			m.cd = 0.0
-	crew("sensorik", "Feindverband voraus. %d Kontakte, darunter ein Schlachtschiff." % enemies_of(0).size())
+	crew("sensorik", "Feindverband voraus. %d Kontakte, der größte ist ein%s %s." % [enemies_of(0).size(),
+		"e" if enemy_flagship.cls == "fregatte" else "", enemy_flagship.spec.label])
 	after(5.0, func() -> void: crew("waffen", "Alle Geschütze besetzt. Warte auf Ihre Zielvorgabe, Admiral."))
 
 
@@ -416,7 +428,7 @@ func _check_end() -> void:
 		return
 	if flagship.state == Ship.St.DEAD:
 		over = true
-		after(5.0, func() -> void: finished.emit(false, "Die Morgenstern wurde zerstört."))
+		after(5.0, func() -> void: finished.emit(false, "Die %s wurde zerstört." % flagship.ship_name))
 	elif enemies_of(0).is_empty():
 		over = true
 		after(5.0, func() -> void: finished.emit(true, "Der Feindverband ist geschlagen."))

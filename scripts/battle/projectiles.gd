@@ -54,7 +54,7 @@ func launch(by: Ship, from: Vector3, t: Ship, sub: String, kind: String) -> void
 	b.pos = from
 	b.speed = w.speed
 	b.kind = kind
-	b.dmg = float(w.dmg) * randf_range(0.85, 1.15)
+	b.dmg = float(w.dmg) * randf_range(0.85, 1.15) * by.damage_mod
 	b.target = t
 	b.by = by
 	b.sub = sub

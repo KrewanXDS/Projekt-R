@@ -2,11 +2,12 @@ class_name Main
 extends Node3D
 ## Ablauf des Prototyps: Menü, Aufstellung, Schlacht, Ergebnis. Nimmt alle Eingaben an.
 
+signal left(result: Dictionary)        # zurück zur Brücke, result ist bei Einzelschlachten leer
+
 enum Mode { MENU, DEPLOY, BATTLE, END }
 
 const ZONE := Rect2(-2600, 1500, 5200, 2100)
 const SPEEDS: Array[float] = [0.25, 0.5, 1.0, 2.0, 4.0]
-const SETTINGS := "user://einstellungen.cfg"
 ## Positionen relativ zum Flaggschiff, in der Reihenfolge der Kapitäne.
 const FORMATIONS := [
 	["Linie", [Vector3(-800, 0, -50), Vector3(800, 0, -50), Vector3(-1500, 0, -100), Vector3(1500, 0, -100), Vector3(-2150, 0, -100)]],
@@ -14,6 +15,8 @@ const FORMATIONS := [
 	["Schutz", [Vector3(-450, 0, -550), Vector3(450, 0, -550), Vector3(-700, 0, 100), Vector3(700, 0, 100), Vector3(0, 0, -850)]],
 ]
 
+var campaign := {}                    # siehe Battle.campaign
+var withdrawn := false
 var mode: Mode = Mode.MENU
 var battle: Battle
 var space: Space
@@ -55,29 +58,26 @@ func _ready() -> void:
 	layer.add_child(hud)
 	_load_settings()
 	space.apply_quality(quality)
+	if not campaign.is_empty():
+		space.set_planet(campaign.planet, campaign.seed)
 	_new_battle()
 	bird.current = true
+	if not campaign.is_empty():
+		start_deploy()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shots="):
 			AutoTest.shots(self, a.get_slice("=", 1))
 
 
 func _load_settings() -> void:
-	var c := ConfigFile.new()
-	if c.load(SETTINGS) == OK:
-		quality = clampi(c.get_value("grafik", "stufe", Space.guess_quality()), 0, 2)
-		difficulty = clampi(c.get_value("spiel", "gegner", 1), 0, 2)
-		AudioServer.set_bus_mute(0, c.get_value("ton", "stumm", false))
-	else:
-		quality = Space.guess_quality()
+	quality = Settings.value("grafik/stufe")
+	difficulty = Settings.value("spiel/gegner")
+	Settings.apply()
 
 
 func _save_settings() -> void:
-	var c := ConfigFile.new()
-	c.set_value("grafik", "stufe", quality)
-	c.set_value("spiel", "gegner", difficulty)
-	c.set_value("ton", "stumm", AudioServer.is_bus_mute(0))
-	c.save(SETTINGS)
+	Settings.put("grafik/stufe", quality)
+	Settings.put("spiel/gegner", difficulty)
 
 
 func _new_battle() -> void:
@@ -87,6 +87,7 @@ func _new_battle() -> void:
 	bridge = null
 	battle = Battle.new()
 	battle.difficulty = difficulty
+	battle.campaign = campaign
 	add_child(battle)
 	battle.create_fleets()
 	battle.radio.connect(hud.add_log)
@@ -113,7 +114,8 @@ func start_deploy() -> void:
 	bird.tilt = deg_to_rad(66)
 	bird.zoom = 7900.0
 	bird.snap()
-	assign_group(battle.captains[2].ship, "alpha")
+	if battle.captains.size() > 2:
+		assign_group(battle.captains[2].ship, "alpha")
 	deploy_ship = null
 	deploy_group = ""
 	_mouse()
@@ -173,7 +175,27 @@ func click_sound() -> void:
 
 
 func quit() -> void:
-	get_tree().quit()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	left.emit(_result() if not campaign.is_empty() else {})
+
+
+## Bricht die Schlacht ab. Alle Schiffe, die noch fliegen, entkommen.
+func withdraw() -> void:
+	withdrawn = true
+	battle.over = true
+	battle.running = false
+	_on_finished(false, "Die Flotte hat sich zurückgezogen.")
+
+
+## Ergebnis für die Galaxiekarte: Rumpf je Schiff von 0 bis 1 und was die Kapitäne erlebt haben.
+func _result() -> Dictionary:
+	var hulls := {}
+	var crew := {}
+	for s in battle.ships:
+		hulls[s.info.id] = 0.0 if s.state == Ship.St.DEAD else maxf(0.02, s.hull / s.max_hull)
+		if s.side == 0:
+			crew[s.info.id] = {"kills": s.kills, "trust": s.captain.trust if s.captain else 1.0}
+	return {"won": victory, "hulls": hulls, "crew": crew}
 
 
 func cycle_quality() -> void:
@@ -292,12 +314,10 @@ func _key(e: InputEventKey) -> void:
 			toggle_help()
 			return
 		"vollbild":
-			var full := DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+			Settings.toggle_fullscreen()
 			return
 		"ton":
-			AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0))
-			_save_settings()
+			Settings.toggle_mute()
 			return
 	if show_help:
 		if a == "menue":
@@ -314,13 +334,18 @@ func _key(e: InputEventKey) -> void:
 			elif not menu_open:
 				_key_battle(a, e.shift_pressed)
 		Mode.END:
-			if a == "ja": start_deploy()
+			if a == "ja":
+				if campaign.is_empty():
+					start_deploy()
+				else:
+					quit()
 
 
 func _key_deploy(k: Key) -> void:
 	match k:
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
-			deploy_ship = battle.captains[k - KEY_1].ship
+			if k - KEY_1 < battle.captains.size():
+				deploy_ship = battle.captains[k - KEY_1].ship
 		KEY_L, KEY_A, KEY_B:
 			if deploy_ship:
 				assign_group(deploy_ship, {KEY_L: "", KEY_A: "alpha", KEY_B: "beta"}[k])
@@ -412,6 +437,8 @@ func _next_target() -> void:
 
 
 func select_ship(i: int, add := false) -> void:
+	if i >= battle.captains.size():
+		return
 	var s := battle.captains[i].ship
 	if not add:
 		selection.clear()
@@ -616,7 +643,7 @@ func assign_group(s: Ship, g: String) -> void:
 	if g == "":
 		s.rotation.y = 0.0
 		var i := battle.ships.find(s)
-		var p: Vector3 = ShipDB.PLAYER_FLEET[i].pos
+		var p: Vector3 = battle.player_list[i].pos
 		s.position = Vector3(p.x, s.base_y, p.z)
 		_push_apart(s)
 

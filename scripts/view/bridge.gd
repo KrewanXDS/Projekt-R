@@ -14,15 +14,17 @@ var walker := Vector3(0, 0, 3.4)
 var shake := 0.0
 var alert_lights: Array[OmniLight3D] = []
 var screens: Array[ShaderMaterial] = []
+var room_lights: Array[OmniLight3D] = []
 var strips: StandardMaterial3D
 var holo_root: Node3D
 var holo := {}
 var mats := {}
 
 
-func setup(b: Battle) -> void:
+## Ohne Schlacht (b = null) ist die Brücke der Hub der Kampagne, der Holotisch bleibt dann leer.
+func setup(b: Battle, own: Ship = null) -> void:
 	battle = b
-	ship = b.flagship
+	ship = b.flagship if b else own
 	position = Vector3(0, 0.0925, 0.185) * ship.length
 	_materials()
 	_room()
@@ -35,10 +37,11 @@ func setup(b: Battle) -> void:
 	cam.far = 150000.0
 	add_child(cam)
 	_own_layer(self)
-	battle.flagship_hit.connect(func(a: float) -> void:
-		shake = minf(1.0, shake + a / 260.0)
-		if a > 25.0:
-			battle.sound.ui("hit", -9.0))
+	if battle:
+		battle.flagship_hit.connect(func(a: float) -> void:
+			shake = minf(1.0, shake + a / 260.0)
+			if a > 25.0:
+				battle.sound.ui("hit", -9.0))
 	_place()
 
 
@@ -323,6 +326,8 @@ func _holotable() -> void:
 	holo_root = Node3D.new()
 	holo_root.position = Vector3(0, 0.88, -1.3)
 	add_child(holo_root)
+	if battle == null:
+		return
 	var disc := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2.ONE * HOLO_R * 2.0
@@ -357,6 +362,7 @@ func _lights() -> void:
 		l.omni_attenuation = 0.8
 		l.light_specular = 0.6
 		add_child(l)
+		room_lights.append(l)
 	var h := OmniLight3D.new()
 	h.position = Vector3(0, 1.5, -1.3)
 	h.light_color = Color(0.25, 0.6, 1.0)
@@ -375,8 +381,9 @@ func _lights() -> void:
 
 
 func look(rel: Vector2) -> void:
-	yaw -= rel.x * 0.0022
-	pitch = clampf(pitch - rel.y * 0.0022, -1.35, 1.35)
+	var k := 0.0022 * float(Settings.value("spiel/maus"))
+	yaw -= rel.x * k
+	pitch = clampf(pitch - rel.y * k, -1.35, 1.35)
 
 
 func walk(dt: float) -> void:

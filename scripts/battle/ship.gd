@@ -11,11 +11,14 @@ var side := 0
 var cls := ""
 var faction := ""
 var spec: Dictionary
+var info := {}                       # Eintrag aus der Flottenliste
 var captain: Captain
 var group := ""                      # "" = Linie, "alpha"/"beta" = Eingriffsgruppe
 var state: St = St.ACTIVE
 var state_time := 0.0
 
+var damage_mod := 1.0                # Forschung und Reich, nur in der Kampagne
+var speed_mod := 1.0
 var max_hull := 1.0
 var hull := 1.0
 var max_shield := 1.0
@@ -57,8 +60,9 @@ var visual: ShipVisual
 var exit_pos := Vector3.ZERO
 
 
-func setup(b: Battle, info: Dictionary, s: int, f: String) -> void:
+func setup(b: Battle, entry: Dictionary, s: int, f: String) -> void:
 	battle = b
+	info = entry
 	ship_name = info.name
 	cls = info["class"]
 	side = s
@@ -84,6 +88,16 @@ func setup(b: Battle, info: Dictionary, s: int, f: String) -> void:
 	half_size = visual.half_size
 	for m in mounts:
 		m.cd = randf_range(0.5, 1.0) * float(ShipDB.WEAPONS[m.kind].reload)
+
+
+## Boni aus der Galaxiekarte und mitgebrachte Schäden.
+func apply_mods(mods: Dictionary, hull_ratio: float) -> void:
+	damage_mod = mods.dmg
+	speed_mod = mods.speed
+	max_hull *= float(mods.hull)
+	hull = max_hull * hull_ratio
+	max_shield *= float(mods.shield)
+	shields.fill(max_shield)
 
 
 func alive() -> bool:
@@ -174,7 +188,7 @@ func start_retreat() -> void:
 
 
 func mod_speed() -> float:
-	var m := 1.0
+	var m := speed_mod
 	if subs.antrieb <= 0.0:
 		m *= 0.3
 	if subs.reaktor <= 0.0:
