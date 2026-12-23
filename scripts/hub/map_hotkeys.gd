@@ -2,15 +2,8 @@ class_name MapHotkeys
 ## Tasten auf der Brücke und an der Galaxiekarte. Format wie Hotkeys.LIST.
 
 const LIST := [
-	["Zeit und Ansicht", [
-		["pause", [KEY_SPACE], "Leertaste", "Pause"],
-		["tempo_1", [KEY_1], "1 bis 5", "Geschwindigkeit"],
-		["tempo_2", [KEY_2], "", ""],
-		["tempo_3", [KEY_3], "", ""],
-		["tempo_4", [KEY_4], "", ""],
-		["tempo_5", [KEY_5], "", ""],
-		["schneller", [KEY_PLUS, KEY_KP_ADD], "+ / -", "Schneller, langsamer"],
-		["langsamer", [KEY_MINUS, KEY_KP_SUBTRACT], "", ""],
+	["Runde und Ansicht", [
+		["runde", [KEY_SPACE], "Leertaste", "Runde beenden, auch mit Eingabe"],
 		["ansicht", [KEY_V], "V", "Galaxiekarte / Brücke"],
 		["sessel", [KEY_Q], "Q", "In den Kommandosessel, aufstehen"],
 		["benutzen", [KEY_E], "E", "Brücke: Station benutzen"],
@@ -30,13 +23,18 @@ const LIST := [
 	["Flotten", [
 		["flotte_weiter", [KEY_TAB], "Tab", "Nächste Flotte"],
 		["untaetig", [KEY_U], "U", "Nächste untätige Flotte"],
-		["flotte_1", [KEY_F1], "F1 bis F4", "Flotte 1 bis 4 wählen"],
-		["flotte_2", [KEY_F2], "", ""],
-		["flotte_3", [KEY_F3], "", ""],
-		["flotte_4", [KEY_F4], "", ""],
+		["flotte_1", [KEY_1, KEY_F1], "1 bis 9", "Flotte 1 bis 9 wählen"],
+		["flotte_2", [KEY_2, KEY_F2], "", ""],
+		["flotte_3", [KEY_3, KEY_F3], "", ""],
+		["flotte_4", [KEY_4, KEY_F4], "", ""],
+		["flotte_5", [KEY_5], "", ""],
+		["flotte_6", [KEY_6], "", ""],
+		["flotte_7", [KEY_7], "", ""],
+		["flotte_8", [KEY_8], "", ""],
+		["flotte_9", [KEY_9], "", ""],
 		["vereinen", [KEY_M], "M", "Flotten im System vereinen"],
 		["teilen", [KEY_T], "T", "Markierte Schiffe abteilen"],
-		["stopp", [KEY_X], "X", "Anhalten"],
+		["stopp", [KEY_X], "X", "Weg löschen"],
 		["werft", [KEY_Z], "Z", "Zur nächsten Werft, reparieren"],
 	]],
 	["Schlachtmeldung", [

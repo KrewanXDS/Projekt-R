@@ -157,6 +157,8 @@ func _pick_part(t: Ship, then: Callable, back: Callable) -> void:
 	if t.weak_known and t.part_up(t.weak_sub):
 		_add("%s, ihre Schwachstelle" % t.part_label(t.weak_sub), then.bind(t.parts[t.weak_sub].kind, t.weak_sub))
 	for kind: String in ShipDB.PARTS:
+		if not options.is_empty() and t.weak_known and t.part_up(t.weak_sub) and t.parts[t.weak_sub].kind == kind:
+			continue              # steht als Schwachstelle schon oben
 		var n := 0
 		var up := 0
 		for id: String in t.parts:
@@ -295,9 +297,6 @@ func _sensors() -> void:
 
 func _scan(e: Ship) -> void:
 	close()
-	if e.weak_sub == "":
-		battle.crew("sensorik", "Die %s ist zu klein, da gibt es keine Schwachstelle." % e.ship_name)
-		return
 	if e.weak_known:
 		battle.crew("sensorik", "Ist schon bekannt: %s der %s." % [e.part_label(e.weak_sub), e.ship_name])
 		return
@@ -316,12 +315,12 @@ func _plan() -> void:
 	for c in battle.captains:
 		if c.ship.state != Ship.St.ACTIVE:
 			continue
-		if c.ship.cls == "fregatte":
+		if c.ship.role == "fregatte":
 			flankers.append(c.ship)
 		else:
 			line.append(c.ship)
-	var why := "ist schon angeschlagen" if t.hull < t.max_hull * 0.7 else ("versorgt die anderen" if t.cls == "reparaturschiff" else
-		("schickt uns Jäger auf den Hals" if t.cls == "traeger" else "steht am günstigsten"))
+	var why := "ist schon angeschlagen" if t.hull < t.max_hull * 0.7 else ("versorgt die anderen" if t.role == "hilfe" else
+		("schickt uns Jäger auf den Hals" if t.role == "traeger" else "steht am günstigsten"))
 	var s := "Die %s %s. Alle bündeln das Feuer auf sie" % [t.ship_name, why]
 	if not flankers.is_empty():
 		s += ", %s flankiert" % " und ".join(PackedStringArray(flankers.map(func(x: Ship) -> String: return x.ship_name)))
@@ -376,7 +375,7 @@ func _wing(n: int) -> void:
 	contact = n
 	squad = battle.own_squadrons()[n - 10]
 	var q := squad
-	who = "%s · %s" % [q.call_sign, "Jäger" if q.kind == "jaeger" else "Bomber"]
+	who = "%s · %s" % [q.call_sign, ShipDB.SQUADRON_LABEL[q.kind]]
 	face = q.call_sign
 	color = q.color
 	options.clear()
@@ -385,7 +384,7 @@ func _wing(n: int) -> void:
 	if t and t.alive():
 		_add("Greift die %s an." % t.ship_name, _wing_order.bind("angriff", t))
 	_add("Greift ein anderes Schiff an ...", _pick_enemy.bind("Welches?", func(e: Ship) -> void: _wing_order("angriff", e), _wing.bind(n)))
-	if q.kind == "jaeger":
+	if q.kind != "bomber":
 		_add("Jagt ihre Staffeln.", _wing_order.bind("jagd", null))
 	_add("Schützt mein Schiff.", _wing_order.bind("schutz", battle.flagship))
 	_add("Zurück in den Hangar, reparieren.", _wing_order.bind("zurueck", null))

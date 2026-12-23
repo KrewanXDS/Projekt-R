@@ -153,12 +153,18 @@ func _menu() -> void:
 	text(Vector2(94, 300), "Schlacht-Prototyp %s" % ProjectSettings.get_setting("application/config/version"), 24, DIM)
 	var y := 400.0
 	button(Rect2(90, y, 420, 62), "Schlacht beginnen", main.start_deploy, false, 26)
-	button(Rect2(90, y + 82, 420, 54), "Grafik: %s" % Space.QUALITY[main.quality], main.cycle_quality)
-	button(Rect2(90, y + 152, 420, 54), "Gegner: %s" % ShipDB.DIFFICULTY[main.difficulty], main.cycle_difficulty)
-	button(Rect2(90, y + 222, 420, 54), "Flotten: %s" % ShipDB.FLEET_SIZE[main.fleet][0], main.cycle_fleet)
-	button(Rect2(90, y + 292, 420, 54), "Schlachtfeld: %s" % ("Zufällig" if main.ground == 0 else Terrain.LABEL.values()[main.ground - 1]), main.cycle_ground)
-	button(Rect2(90, y + 362, 420, 54), "Tastenübersicht (H)", main.toggle_help)
-	button(Rect2(90, y + 432, 420, 54), "Hauptmenü", main.quit)
+	var lines := [
+		["Du führst: %s" % ShipDB.FACTIONS[main.battle.factions[0]].label, main.cycle_side],
+		["Flotten: %s" % ShipDB.FLEET_SIZE[main.fleet][0], main.cycle_fleet],
+		["Schlachtfeld: %s" % ("Zufällig" if main.ground == 0 else Terrain.LABEL.values()[main.ground - 1]), main.cycle_ground],
+		["Gegner: %s" % ShipDB.DIFFICULTY[main.difficulty], main.cycle_difficulty],
+		["Grafik: %s" % Space.QUALITY[main.quality], main.cycle_quality],
+		["Tastenübersicht (H)", main.toggle_help],
+		["Hauptmenü", main.quit],
+	]
+	for i in lines.size():
+		button(Rect2(90, y + 82 + 66 * i, 420, 54), lines[i][0], lines[i][1])
+	text(Vector2(94, y + 580), ShipDB.FACTIONS[main.battle.factions[0]].info, 18, DIM)
 	text(Vector2(90, size.y - 60), RenderingServer.get_video_adapter_name(), 16, DIM)
 
 
@@ -317,7 +323,7 @@ func _part_marks() -> void:
 	if not main.bird_view and _behind_wall(t.position):
 		return
 	var px := t.length * size.y / (cam.global_position.distance_to(t.position) * 2.0 * tan(deg_to_rad(cam.fov) * 0.5))
-	if px < 170.0:
+	if px < 110.0:
 		return
 	var mouse := get_local_mouse_position()
 	for id: String in t.parts:
@@ -392,12 +398,12 @@ func _ship_marker(s: Ship, selected: bool) -> void:
 	var top := p + Vector2(0, -r - 12)
 	if s.hidden:
 		label += " (verborgen)"
-	if s.lead == null or is_target or b.ships.size() < 20:
+	if s.lead == null or is_target or b.ships.size() < 14:
 		text(top + Vector2(-120, -10), label, 16, c, bold, HORIZONTAL_ALIGNMENT_CENTER, 240)
 	if main.mode == Main.Mode.BATTLE:
 		bar(Rect2(top + Vector2(-32, -5), Vector2(64, 3)), s.shield_ratio(), SHIELD)
 		bar(Rect2(top + Vector2(-32, 0), Vector2(64, 3)), s.hull / s.max_hull, hull_color(s.hull / s.max_hull))
-	elif s.lead == null or b.ships.size() < 20:
+	elif s.lead == null or b.ships.size() < 14:
 		text(top + Vector2(-120, 6), s.spec.label, 13, DIM, font, HORIZONTAL_ALIGNMENT_CENTER, 240)
 
 
@@ -497,7 +503,7 @@ func _target_panel() -> void:
 		text(Vector2(x + 16, 56), "Kein Ziel erfasst", 18, DIM)
 		return
 	var c: Color = ShipDB.FACTIONS[t.faction].ui
-	panel(Rect2(x, 24, 340, 280), Color(c, 0.5))
+	panel(Rect2(x, 24, 340, 304), Color(c, 0.5))
 	text(Vector2(x + 16, 52), t.ship_name, 23, c, bold)
 	text(Vector2(x + 16, 74), "%s · %.1f km" % [t.spec.label, f.distance_to(t) / 100.0], 16, DIM)
 	_shield_cross(Vector2(x + 284, 72), t, 30.0)
@@ -505,9 +511,6 @@ func _target_panel() -> void:
 	bar(Rect2(x + 16, 123, 308, 6), t.hull / t.max_hull, hull_color(t.hull / t.max_hull))
 	if t.hidden:
 		text(Vector2(x + 16, 156), "Kontakt im Nebel verloren", 17, WARN, bold)
-		return
-	if t.parts.is_empty():
-		text(Vector2(x + 16, 156), "Kleines Schiff ohne einzelne Teile", 15, DIM)
 		return
 	var y := 137.0
 	for kind: String in ShipDB.PARTS:
@@ -687,7 +690,7 @@ func _dialog() -> void:
 
 func _group_panel() -> void:
 	var b := main.battle
-	var y := 316.0
+	var y := 340.0
 	var x := size.x - 364.0
 	for id: String in b.groups:
 		var n := b.group_ships(id).size()
@@ -710,7 +713,7 @@ func _group_panel() -> void:
 		var r := Rect2(x, y, 340, 34)
 		panel(r, GOOD if on else Color(q.color, 0.45))
 		text(Vector2(x + 14, y + 23), "%s  %s" % ["0" if i == 0 else " ", q.call_sign], 15, q.color, bold)
-		text(Vector2(x + 146, y + 23), "%d %s" % [q.crafts.size(), "Jäger" if q.kind == "jaeger" else "Bomber"], 14)
+		text(Vector2(x + 146, y + 23), "%d %s" % [q.crafts.size(), ShipDB.SQUADRON_LABEL[q.kind]], 14)
 		text(Vector2(x + 204, y + 23), "Kehrt zurück" if q.returning else Squadron.MODE_LABEL[q.mode], 14, DIM, font, HORIZONTAL_ALIGNMENT_RIGHT, 122)
 		buttons.append({"rect": r, "call": main.contact.bind(10 + i)})
 		y += 39

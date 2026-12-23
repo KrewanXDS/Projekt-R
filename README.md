@@ -1,7 +1,7 @@
 # Projekt R
 
 Action-RTS im Weltraum. Du führst dein Reich und deine Flotten von der Brücke deines Mutterschiffs aus.
-Aktueller Stand: **Grundgerüst der Kampagne** mit Galaxiekarte, dazu die Raumschlacht.
+Die Galaxiekarte ist rundenbasiert, die Schlachten laufen in Echtzeit.
 
 ## Spielen
 
@@ -14,22 +14,25 @@ Nur wenn sich die Godot-Version ändert, musst du die ZIP noch einmal laden. Das
 
 Jeder Stand auf `main` wird geprüft und automatisch als [Release](https://github.com/KrewanXDS/Projekt-R/releases) veröffentlicht.
 
-## Kampagne
+## Galaxie erobern
 
 Der Holotisch auf der Brücke ist die Galaxiekarte, die Konsolen öffnen Forschung, Schiffbau und Diplomatie.
 Vor dem Fenster liegt der Planet des Systems, in dem dein Flaggschiff steht, oder unterwegs der Hyperraum.
-Du gewinnst mit 60 Prozent aller Systeme.
+Du gewinnst mit 75 Prozent aller Systeme oder wenn der Gegner untergeht.
 
+- **Runden:** Eine Runde ist ein Monat. Flotten ziehen sofort, so weit ihre Reichweite geht. Weite Wege gehen am Ende der nächsten Runden weiter. Beendest du die Runde, ziehen die anderen, danach wird gebaut, geforscht und erobert.
+- **Republik:** Menschen und Aliens mit großen, robusten Schiffen, bis zu 25 je Flotte. **Konföderation:** Schwärme leichter Schiffe mit viel Feuerkraft und wenig Schutz, bis zu 50 je Flotte. Dazu kommen neutrale Piraten.
 - **Orte:** Planeten, Asteroidenfelder, Nebel, Trümmerfelder und Schwarze Löcher. Jeder Ort entwickelt sich, seine Stufe begrenzt die Gebäude.
 - **Knotenpunkte** liegen zentral, beschleunigen Reisen und starten weiter entwickelt. **Einzigartige Orte** (golden) wie die Titanwerften geben besondere Vorteile.
-- **Schiffe** schaltest du unter Forschung erst frei und verbesserst sie danach. Eine Flotte fasst bis zu 50 Schiffe.
+- **Schiffe** schaltest du unter Forschung erst frei und verbesserst sie danach.
 
 | Taste | Wirkung |
 | --- | --- |
 | H | alle Tasten anzeigen, auch in der Schlacht |
 | V | Galaxiekarte oder Brücke |
 | Q | in den Kommandosessel setzen oder aufstehen |
-| Leertaste, 1 bis 5 | Pause, Geschwindigkeit |
+| Leertaste, Eingabe | Runde beenden |
+| 1 bis 9 | Flotte wählen |
 | F, P, G, K, R, L | Forschung, Schiffbau, Flotten, Diplomatie, Reich, Logbuch |
 | Rechtsklick | gewählte Flotte schicken, mit Umschalt Ziele anhängen |
 | Tab, U | nächste Flotte, nächste untätige Flotte |
@@ -55,12 +58,22 @@ Spielstände und Einstellungen liegen in `%APPDATA%\Godot\app_userdata\Projekt R
 Auf der Brücke sitzt du im Kommandosessel und führst über Gespräche. In der Vogelperspektive wählst du Schiffe mit
 Linksklick und schickst sie mit Rechtsklick los. Rechts gedrückt ziehen gibt vor, wohin der Bug am Ende zeigt.
 
+Im Hauptmenü wählst du für die freie Schlacht deine Seite:
+
+| | Republik (Menschen und Aliens) | Konföderation |
+| --- | --- | --- |
+| Art | wenige große Schiffe, starke Schilde und Rümpfe | doppelt so viele Schiffe, doppelter Schaden, wenig Schutz |
+| Klein | Geleitfregatte | Jagdkorvette, Torpedoboot |
+| Mittel | Raketenkreuzer, Lazarettschiff, Panzerkreuzer | Störschiff, Zerstörer |
+| Groß | Flottenträger, Großkampfschiff | Schwarmträger, Lanzenkreuzer |
+
 - Gelände: Asteroiden und Wracks stoppen Schüsse und bieten Deckung, Trümmer bremsen große Schiffe, Nebel verbirgt
   Schiffe und verhindert das Laden der Schilde, ein Schwarzes Loch zieht alles an.
 - Panzerung ist vorn am stärksten und am Heck am schwächsten.
-- Ab dem Torpedoschiff aufwärts sind Türme, Schildgeneratoren, Triebwerke, Hangar und Reaktor einzeln zerstörbar.
+- Bei jedem Schiff sind Türme, Schildgeneratoren, Triebwerke, Hangar, Kommandobrücke und Reaktor einzeln zerstörbar, nur
+  bei Jägern und Bombern nicht. Ohne Brücke ist ein Schiff 30 Sekunden lang langsam, ungenau und ohne Fähigkeiten.
 - Gestartete Staffeln sind eigene Einheiten. Dieselbe Fähigkeit ruft sie zur Reparatur in den Hangar zurück.
-- Bis zu 50 Schiffe je Seite, davon 16 gleichzeitig im Feld, der Rest springt nach.
+- Republik bis 25 Schiffe, 9 gleichzeitig im Feld. Konföderation und Piraten bis 50, 18 im Feld. Der Rest springt nach.
 
 ## Entwicklung
 
@@ -76,7 +89,7 @@ Godot 4.8, reines GDScript. Projektordner in Godot öffnen und F5 drücken.
 
 Automatische Prüfungen, jeweils nach `godot --headless --`:
 
-- `--autotest=10=1`: zehn Schlachten auf Stufe „Mittel“, mit `=50` am Ende 50 Schiffe je Seite
+- `--autotest=10=1=6=0`: zehn Schlachten, Stufe (0 bis 2), Schiffe der Republik (6, 12, 25), eigene Seite (0 Republik, 1 Konföderation)
 - `--galaxytest=5=10`: fünf Galaxien je zehn Jahre
 - `--hubtest`: jede Taste, alle Fenster, Speichern und zwei Schlachten der Kampagne
 

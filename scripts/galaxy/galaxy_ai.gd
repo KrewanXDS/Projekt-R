@@ -2,15 +2,12 @@ class_name GalaxyAI
 ## Entscheidungen der computergesteuerten Reiche.
 
 
+## Alles, was ein Reich in seinem Zug entscheidet. Die Flotten fliegen danach ihre Wege ab.
 static func think(g: Galaxy, id: String) -> void:
-	# Jedes Reich denkt an einem anderen Tag, damit nicht alles auf einmal passiert.
-	var turn := int(g.day) + g.empires.keys().find(id)
-	if turn % 4 == 0:
-		_research(g, id)
-		_economy(g, id)
-		_fleets(g, id)
-	if turn % 15 == 0:
-		_diplomacy(g, id)
+	_diplomacy(g, id)
+	_research(g, id)
+	_economy(g, id)
+	_fleets(g, id)
 
 
 static func _research(g: Galaxy, id: String) -> void:
@@ -19,13 +16,13 @@ static func _research(g: Galaxy, id: String) -> void:
 		return
 	var best := ""
 	var bs := -INF
-	for line: String in GalaxyDB.TECHS:
+	for line: String in GalaxyDB.tech_lines(id):
 		if g.research_problem(id, line) != "":
 			continue
 		var score := g.rng.randf() * 1.4 - float(e.tech[line])
 		if GalaxyDB.TECHS[line].has("ship"):
 			# Neue Klassen bald freischalten, danach die häufigsten verbessern.
-			score += 1.1 if int(e.tech[line]) == 0 else (0.6 if line in ["s_kreuzer", "s_fregatte", "s_schlachtschiff"] else 0.0)
+			score += 1.1 if int(e.tech[line]) == 0 else (0.6 if ShipDB.CLASSES[GalaxyDB.TECHS[line].ship].role in ["kreuzer", "fregatte", "schlachtschiff"] else 0.0)
 		if score > bs:
 			bs = score
 			best = line
@@ -39,27 +36,31 @@ static func _economy(g: Galaxy, id: String) -> void:
 	var gross := float(inc.credits) + float(inc.unterhalt)
 	var own := g.systems_of(id)
 	var war := not g.enemies_of(id).is_empty()
-	# Schiffe, solange der Unterhalt bezahlbar bleibt.
-	if float(inc.unterhalt) < gross * (0.62 if war else 0.45):
-		var orders := 0
-		for s: Dictionary in own:
-			orders += s.yard.size()
-		for s: Dictionary in own:
-			if not s.yard.is_empty() or orders > 2:
-				continue
-			# Große Schiffe zuerst, Spezialschiffe seltener.
-			if g.rng.randf() > 0.3 + 0.3 * int(s.buildings.get("werft", 0)):
-				continue              # kleine Werften bauen seltener, sonst gibt es nur Fregatten
-			for cls: String in ["schlachtschiff", "traeger", "kreuzer", "torpedoschiff", "reparaturschiff", "fregatte"]:
-				if g.rng.randf() < (0.2 if cls == "reparaturschiff" else 0.35 if cls in ["traeger", "torpedoschiff"] else 0.5) and g.order_ship(s.id, cls):
-					orders += 1
-					break
+	# Schiffe, solange der Unterhalt bezahlbar bleibt. Jede Werft bekommt Arbeit für etwa eine Runde.
+	var upkeep := float(inc.unterhalt)
+	for s: Dictionary in own:
+		for q: Dictionary in s.yard:
+			upkeep += float(GalaxyDB.SHIPS[q["class"]].upkeep)
+	var limit := gross * (0.62 if war else 0.45)
+	var yards := own.filter(func(s: Dictionary) -> bool: return s.buildings.has("werft") and s.occ.is_empty())
+	yards.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return g.yard_work(a) > g.yard_work(b))
+	for s: Dictionary in yards:
+		for i in 12:
+			var busy := 0.0
+			for q: Dictionary in s.yard:
+				busy += float(q.left)
+			if busy >= g.yard_work(s) or upkeep >= limit:
+				break
+			var cls := _wanted_ship(g, id, s)
+			if cls == "" or not g.order_ship(s.id, cls):
+				break
+			upkeep += float(GalaxyDB.SHIPS[cls].upkeep)
 	# Ausbau. Eine Reserve bleibt für Schiffe übrig.
-	if e.credits < 160.0:
-		return
 	var start := g.rng.randi() % maxi(1, own.size())
 	own = own.slice(start) + own.slice(0, start)
 	for s: Dictionary in own:
+		if e.credits < 160.0:
+			return
 		var wish := ""
 		var bs := -INF
 		for b: String in GalaxyDB.BUILDING_ORDER:
@@ -68,36 +69,43 @@ static func _economy(g: Galaxy, id: String) -> void:
 			var score := g.rng.randf() * 1.5 - float(s.buildings.get(b, 0)) * 0.4
 			match b:
 				"mine": score += 1.0 if e.metall < e.credits else 0.0
-				"handel": score += 1.2 if inc.credits < 4.0 else 0.3
+				"handel": score += 1.2 if inc.credits < 120.0 else 0.3
 				"siedlung": score += 0.9 if int(s.level) < g.level_cap(s) else -2.0
 				"werft": score += 1.0 if s.capital else -0.9
 				"festung": score += 0.4 if war else -0.6
 			if score > bs:
 				bs = score
 				wish = b
-		if wish != "" and g.build(s.id, wish):
-			return
+		if wish != "":
+			g.build(s.id, wish)
+
+
+## Große Schiffe zuerst, Spezialschiffe seltener. Leer: Es wird gespart.
+static func _wanted_ship(g: Galaxy, id: String, yard: Dictionary) -> String:
+	for role: String in ["schlachtschiff", "traeger", "kreuzer", "torpedo", "hilfe"]:
+		var cls := ShipDB.class_of(id, role)
+		var chance: float = {"hilfe": 0.12, "torpedo": 0.3, "traeger": 0.25}.get(role, 0.4)
+		if g.rng.randf() < chance and g.ship_problem(yard.id, cls) == "":
+			return cls
+	var small := ShipDB.class_of(id, "fregatte")
+	return small if g.ship_problem(yard.id, small) == "" and g.rng.randf() < 0.75 else ""
 
 
 static func _fleets(g: Galaxy, id: String) -> void:
 	var own := g.fleets_of(id)
 	var limit := stack_size(g, id)
 	for f: Dictionary in own:
-		if f.at < 0 or not f.path.is_empty() or f.ships.is_empty():
+		if f not in g.fleets or f.ships.is_empty():
 			continue
 		for o: Dictionary in g.fleets_at(f.at):
-			if o.owner == id and o.path.is_empty() and o.id != f.id and f.ships.size() + o.ships.size() <= limit:
+			if o.owner == id and o.id != f.id and f.ships.size() + o.ships.size() <= limit:
 				g.merge(f, o)
-	var taken := {}                  # Ziele, zu denen schon jemand unterwegs ist
+	var taken := {}                  # Ziele, die in dieser Runde schon jemand hat
 	for f: Dictionary in g.fleets_of(id):
-		var d := g.destination(f)
-		if d >= 0:
-			taken[d] = true
-	for f: Dictionary in g.fleets_of(id):
-		if f.retreat or f.at < 0 or not f.path.is_empty():
-			continue
+		f.path = []                    # jede Runde neu entscheiden
 		var here: Dictionary = g.systems[f.at]
-		if here.owner != id and not here.occ.is_empty() and here.occ.by == id:
+		if (here.owner == "" or g.at_war(id, here.owner)) and _guard(g, id, f.at) <= 0.0 and g.fleet_hull(f) > 0.3 and not taken.has(f.at):
+			taken[f.at] = true
 			continue                  # Eroberung zu Ende bringen
 		if g.fleet_hull(f) < (0.88 if here.owner == id and here.buildings.has("werft") else 0.55):
 			var yard := g.nearest_yard(f)
@@ -114,7 +122,7 @@ static func stack_size(g: Galaxy, id: String) -> int:
 	var n := 0
 	for f: Dictionary in g.fleets_of(id):
 		n += f.ships.size()
-	return clampi(n / 3 + 4, 8, GalaxyDB.MAX_SHIPS)
+	return clampi(n / 3 + 3, GalaxyDB.max_ships(id) / 5, GalaxyDB.max_ships(id))
 
 
 static func _guard(g: Galaxy, id: String, sys: int) -> float:
@@ -150,7 +158,7 @@ static func _goal(g: Galaxy, id: String, f: Dictionary, taken: Dictionary) -> in
 			continue
 		if guard * caution > mine or (guard > 0.0 and f.ships.size() < 2):
 			continue
-		if s.owner != "" and s.owner != id and f.ships.size() < 3:
+		if s.owner != "" and s.owner != id and f.ships.size() * 50 / GalaxyDB.max_ships(id) < 4:
 			continue
 		var score := worth / (60.0 + g.distance(f.at, s.id))
 		if score > bs and not g.find_path(id, f.at, s.id).is_empty():
@@ -160,7 +168,7 @@ static func _goal(g: Galaxy, id: String, f: Dictionary, taken: Dictionary) -> in
 		return best
 	# Nichts zu tun: heim zur Hauptstadt und dort sammeln.
 	var cap: int = g.empires[id].capital
-	return cap if f.at != cap and f.ships.size() < 6 else -1
+	return cap if f.at != cap and f.ships.size() < stack_size(g, id) / 2 else -1
 
 
 static func _diplomacy(g: Galaxy, id: String) -> void:
@@ -173,11 +181,11 @@ static func _diplomacy(g: Galaxy, id: String) -> void:
 		if o == id or not g.empires[o].alive or g.at_war(id, o):
 			continue
 		var r := g.rel(id, o)
-		if r.status == "frieden" and float(r.value) > 20.0 and g.rng.randf() < 0.15:
+		if r.status == "frieden" and float(r.value) > 20.0 and g.rng.randf() < 0.25:
 			g.ai_propose(id, o, "pakt")
-		elif r.status == "pakt" and float(r.value) > 45.0 and g.rng.randf() < 0.12:
+		elif r.status == "pakt" and g.empires.size() > 2 and float(r.value) > 45.0 and g.rng.randf() < 0.2:
 			g.ai_propose(id, o, "buendnis")
-		elif war.is_empty() and r.status == "frieden" and g.day - float(r.since) > 540.0 and _borders(g, id, o) > 0:
+		elif war.is_empty() and r.status == "frieden" and g.turn - int(r.since) > 18 and _borders(g, id, o) > 0:
 			var edge := g.empire_power(id) / maxf(1.0, g.empire_power(o))
 			if float(r.value) < 10.0 - 40.0 * (1.0 - aggression) and edge > 1.35 - 0.4 * aggression and g.rng.randf() < 0.12 + 0.2 * aggression:
 				g.declare_war(id, o)
@@ -193,10 +201,8 @@ static func _borders(g: Galaxy, a: String, b: String) -> int:
 	return n
 
 
-## Beziehungen verändern sich monatlich: Grenzen reiben, gemeinsame Feinde und Verträge verbinden.
+## Beziehungen verändern sich jede Runde: Grenzen reiben, gemeinsame Feinde und Verträge verbinden.
 static func drift(g: Galaxy) -> void:
-	if int(g.day) % 30 != 0:
-		return
 	for a: String in g.empires:
 		for b: String in g.empires:
 			if a >= b or not g.empires[a].alive or not g.empires[b].alive:

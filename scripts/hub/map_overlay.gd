@@ -28,6 +28,7 @@ func _draw() -> void:
 		return
 	var g := hub.galaxy
 	var cam := hub.bridge.cam
+	_reach(cam)
 	_routes(cam)
 	var near := clampf(inverse_lerp(2.6, 1.0, hub._zoom), 0.0, 1.0)
 	for s: Dictionary in g.systems:
@@ -45,9 +46,9 @@ func _draw() -> void:
 		if near > 0.55 and s.owner == g.player:
 			var parts: Array[String] = []
 			if not s.build.is_empty():
-				parts.append("%s %d T" % [GalaxyDB.BUILDINGS[s.build.what].label, ceili(s.build.left)])
+				parts.append("%s, %s" % [GalaxyDB.BUILDINGS[s.build.what].label, GalaxyDB.turns_text(s.build.left)])
 			if not s.yard.is_empty():
-				parts.append("%s %d T" % [ShipDB.CLASSES[s.yard[0]["class"]].label, ceili(s.yard[0].left)])
+				parts.append("%s, %s" % [ShipDB.CLASSES[s.yard[0]["class"]].label, GalaxyDB.turns_text(g.yard_turns(s, 0))])
 			for i in parts.size():
 				_text(below + Vector2(0, 17 + i * 15), parts[i], 12, Color(0.7, 0.82, 0.95, 0.9))
 	for id: int in hub.map.ships:
@@ -85,13 +86,21 @@ func _fleet(cam: Camera3D, f: Dictionary) -> void:
 		draw_arc(p, 20.0, 0, TAU, 40, Color(0.75, 1.0, 0.85, 0.9), 1.5, true)
 
 
+## Was die gewählte Flotte in dieser Runde noch erreicht.
+func _reach(cam: Camera3D) -> void:
+	for id: int in hub.reachable:
+		var p := cam.unproject_position(hub.map.system_point(id))
+		draw_circle(p, 21.0, Color(0.45, 1.0, 0.70, 0.10))
+		draw_arc(p, 21.0, 0, TAU, 40, Color(0.45, 1.0, 0.70, 0.55), 1.5, true)
+
+
 func _routes(cam: Camera3D) -> void:
 	var g := hub.galaxy
 	for id in hub.selected:
 		var f := g.fleet(id)
 		if f.is_empty() or f.owner != g.player:
 			continue
-		var stops: Array = ([f.to] if f.at < 0 else []) + f.path
+		var stops: Array = f.path
 		if stops.is_empty():
 			continue
 		var last := cam.unproject_position(hub.map.fleet_point(id))
@@ -100,7 +109,7 @@ func _routes(cam: Camera3D) -> void:
 			draw_dashed_line(last, q, Color(0.55, 1.0, 0.75, 0.85), 2.0, 9.0)
 			last = q
 		draw_arc(last, 26.0, 0, TAU, 40, Color(0.55, 1.0, 0.75, 0.9), 2.0, true)
-		_text(last + Vector2(0, -34), "%d Tage" % ceili(g.eta(f)), 14, Color(0.7, 1.0, 0.82))
+		_text(last + Vector2(0, -34), "in %s" % GalaxyDB.turns_text(g.eta(f)) if g.eta(f) > 0 else "diese Runde", 14, Color(0.7, 1.0, 0.82))
 
 
 func _crosshair() -> void:

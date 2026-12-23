@@ -9,6 +9,7 @@ const PARTS := {
 	"hangar": {"label": "Hangar", "many": "Hangar", "share": 0.09},
 	"schild": {"label": "Schildgenerator", "many": "Schildgeneratoren", "share": 0.065},
 	"triebwerk": {"label": "Triebwerk", "many": "Triebwerke", "share": 0.17},
+	"bruecke": {"label": "Kommandobrücke", "many": "Kommandobrücke", "share": 0.07},
 	"reaktor": {"label": "Reaktor", "many": "Reaktor", "share": 0.11},
 }
 ## Rumpfschaden je getroffener Seite: Bug, Steuerbord, Heck, Backbord.
@@ -37,8 +38,8 @@ const FACTIONS := {
 		"fleet_max": 50, "field": 18,
 		"ui": Color(1.0, 0.50, 0.26),
 		"bolt": Color(1.0, 0.26, 0.08),
-		"hull": Color(0.215, 0.20, 0.195),
-		"stripe": Color(0.52, 0.15, 0.03),
+		"hull": Color(0.40, 0.365, 0.34),
+		"stripe": Color(0.50, 0.13, 0.02),
 		"window": Color(1.0, 0.42, 0.18),
 		"engine": Color(1.0, 0.46, 0.15),
 	},
@@ -50,7 +51,7 @@ const FACTIONS := {
 		"fleet_max": 50, "field": 18,
 		"ui": Color(0.80, 0.80, 0.80),
 		"bolt": Color(0.75, 1.0, 0.25),
-		"hull": Color(0.30, 0.27, 0.22),
+		"hull": Color(0.42, 0.37, 0.28),
 		"stripe": Color(0.10, 0.10, 0.10),
 		"window": Color(0.85, 1.0, 0.45),
 		"engine": Color(0.75, 0.95, 0.35),
@@ -66,7 +67,7 @@ const CLASSES := {
 	"r_fregatte": {
 		"label": "Geleitfregatte", "role": "fregatte", "faction": "republik", "length": 260.0,
 		"info": "Zäher Begleiter, schießt Staffeln und Torpedos ab",
-		"hull": 3900.0, "shield": 1500.0, "regen": 15.0, "power": 1.0,
+		"hull": 4900.0, "shield": 1900.0, "regen": 18.0, "power": 1.0,
 		"speed": 82.0, "turn": 13.0, "accel": 13.0,
 		"range": 1400.0, "laser": 10, "kanone": 0, "torpedo": 0, "pd": 40.0,
 		"abilities": ["sperrfeuer"],
@@ -74,7 +75,7 @@ const CLASSES := {
 	"r_rakete": {
 		"label": "Raketenkreuzer", "role": "torpedo", "faction": "republik", "length": 340.0,
 		"info": "Schwere Torpedosalven aus großer Entfernung",
-		"hull": 4600.0, "shield": 1700.0, "regen": 15.0, "power": 1.0,
+		"hull": 5750.0, "shield": 2100.0, "regen": 18.0, "power": 1.0,
 		"speed": 64.0, "turn": 9.0, "accel": 9.0,
 		"range": 2200.0, "laser": 6, "kanone": 0, "torpedo": 8, "pd": 12.0,
 		"abilities": ["torpedos"],
@@ -82,7 +83,7 @@ const CLASSES := {
 	"r_lazarett": {
 		"label": "Lazarettschiff", "role": "hilfe", "faction": "republik", "length": 360.0,
 		"info": "Repariert Rumpf, Schilde und zerstörte Teile in der Nähe",
-		"hull": 5000.0, "shield": 2100.0, "regen": 20.0, "power": 1.0,
+		"hull": 6250.0, "shield": 2600.0, "regen": 24.0, "power": 1.0,
 		"speed": 64.0, "turn": 9.0, "accel": 9.0,
 		"range": 1700.0, "laser": 6, "kanone": 0, "torpedo": 0, "pd": 18.0,
 		"abilities": ["reparatur"],
@@ -90,7 +91,7 @@ const CLASSES := {
 	"r_kreuzer": {
 		"label": "Panzerkreuzer", "role": "kreuzer", "faction": "republik", "length": 480.0,
 		"info": "Hält die Linie und schützt seine Nachbarn",
-		"hull": 7600.0, "shield": 2400.0, "regen": 20.0, "power": 1.0,
+		"hull": 9500.0, "shield": 3000.0, "regen": 24.0, "power": 1.0,
 		"speed": 52.0, "turn": 7.0, "accel": 7.0,
 		"range": 1600.0, "laser": 10, "kanone": 8, "torpedo": 0, "pd": 18.0,
 		"abilities": ["schildwall", "feuersturm"],
@@ -98,7 +99,7 @@ const CLASSES := {
 	"r_traeger": {
 		"label": "Flottenträger", "role": "traeger", "faction": "republik", "length": 640.0,
 		"info": "Startet Jäger und schwere Bomber",
-		"hull": 9000.0, "shield": 2700.0, "regen": 22.0, "power": 1.0,
+		"hull": 11250.0, "shield": 3400.0, "regen": 26.0, "power": 1.0,
 		"speed": 44.0, "turn": 5.5, "accel": 5.5,
 		"range": 2600.0, "laser": 12, "kanone": 0, "torpedo": 0, "pd": 30.0,
 		"abilities": ["jaeger", "bomber", "schildschub"],
@@ -106,7 +107,7 @@ const CLASSES := {
 	"r_schlacht": {
 		"label": "Großkampfschiff", "role": "schlachtschiff", "faction": "republik", "length": 860.0,
 		"info": "Schwimmende Festung, das Rückgrat jeder Flotte",
-		"hull": 17500.0, "shield": 4400.0, "regen": 34.0, "power": 1.0,
+		"hull": 21900.0, "shield": 5500.0, "regen": 41.0, "power": 1.0,
 		"speed": 36.0, "turn": 4.6, "accel": 4.6,
 		"range": 1850.0, "laser": 18, "kanone": 14, "torpedo": 4, "pd": 26.0,
 		"abilities": ["jaeger", "torpedos", "schildwall"],
@@ -114,7 +115,7 @@ const CLASSES := {
 	"k_jagd": {
 		"label": "Jagdkorvette", "role": "fregatte", "faction": "konfoederation", "length": 135.0,
 		"info": "Sehr schnell, greift am Heck an",
-		"hull": 1150.0, "shield": 340.0, "regen": 6.0, "power": 1.5,
+		"hull": 2860.0, "shield": 840.0, "regen": 10.0, "power": 2.15,
 		"speed": 125.0, "turn": 23.0, "accel": 30.0,
 		"range": 1200.0, "laser": 6, "kanone": 0, "torpedo": 0, "pd": 16.0,
 		"abilities": ["turbo"],
@@ -122,7 +123,7 @@ const CLASSES := {
 	"k_torpedo": {
 		"label": "Torpedoboot", "role": "torpedo", "faction": "konfoederation", "length": 170.0,
 		"info": "Zwei große Rohre und kaum etwas darum herum",
-		"hull": 1250.0, "shield": 340.0, "regen": 6.0, "power": 1.5,
+		"hull": 3080.0, "shield": 840.0, "regen": 10.0, "power": 2.15,
 		"speed": 98.0, "turn": 16.0, "accel": 18.0,
 		"range": 2000.0, "laser": 2, "kanone": 0, "torpedo": 4, "pd": 5.0,
 		"abilities": ["torpedos"],
@@ -130,7 +131,7 @@ const CLASSES := {
 	"k_stoer": {
 		"label": "Störschiff", "role": "hilfe", "faction": "konfoederation", "length": 190.0,
 		"info": "Lähmt Schilde und Geschütze der Feinde in der Nähe",
-		"hull": 1400.0, "shield": 520.0, "regen": 9.0, "power": 1.5,
+		"hull": 3470.0, "shield": 1290.0, "regen": 14.0, "power": 2.15,
 		"speed": 96.0, "turn": 15.0, "accel": 17.0,
 		"range": 1100.0, "laser": 4, "kanone": 0, "torpedo": 0, "pd": 9.0,
 		"abilities": ["stoerfeld"],
@@ -138,7 +139,7 @@ const CLASSES := {
 	"k_zerstoerer": {
 		"label": "Zerstörer", "role": "kreuzer", "faction": "konfoederation", "length": 260.0,
 		"info": "Überlädt seine Geschütze auf Kosten der Schilde",
-		"hull": 2150.0, "shield": 560.0, "regen": 8.0, "power": 1.5,
+		"hull": 5320.0, "shield": 1400.0, "regen": 13.0, "power": 2.15,
 		"speed": 78.0, "turn": 12.0, "accel": 13.0,
 		"range": 1500.0, "laser": 6, "kanone": 4, "torpedo": 0, "pd": 9.0,
 		"abilities": ["ueberladung"],
@@ -146,7 +147,7 @@ const CLASSES := {
 	"k_traeger": {
 		"label": "Schwarmträger", "role": "traeger", "faction": "konfoederation", "length": 350.0,
 		"info": "Offenes Gerüst voller Drohnen",
-		"hull": 2600.0, "shield": 640.0, "regen": 9.0, "power": 1.5,
+		"hull": 6380.0, "shield": 1570.0, "regen": 14.0, "power": 2.15,
 		"speed": 64.0, "turn": 9.0, "accel": 9.0,
 		"range": 2500.0, "laser": 4, "kanone": 0, "torpedo": 0, "pd": 12.0,
 		"abilities": ["drohnen"],
@@ -154,7 +155,7 @@ const CLASSES := {
 	"k_lanze": {
 		"label": "Lanzenkreuzer", "role": "schlachtschiff", "faction": "konfoederation", "length": 450.0,
 		"info": "Ein Schiff, gebaut um ein einziges Geschütz",
-		"hull": 5000.0, "shield": 1100.0, "regen": 12.0, "power": 1.5,
+		"hull": 12320.0, "shield": 2690.0, "regen": 19.0, "power": 2.15,
 		"speed": 56.0, "turn": 8.0, "accel": 8.0,
 		"range": 2000.0, "laser": 8, "kanone": 4, "torpedo": 0, "pd": 12.0,
 		"abilities": ["lanze", "ueberladung"],
@@ -182,6 +183,7 @@ const ABILITIES := {
 	"jaeger": {"label": "Jägerstaffel", "info": "Startet Jäger, noch einmal ruft sie zurück", "cd": 1.5, "dur": 0.0},
 	"bomber": {"label": "Bomberstaffel", "info": "Startet Bomber, noch einmal ruft sie zurück", "cd": 1.5, "dur": 0.0},
 }
+const LEADERLESS := 30.0              # so lange braucht die Notbrücke nach Verlust der Kommandobrücke
 const REPAIR_RANGE := 1000.0
 const WALL_RANGE := 1000.0
 const JAM_RANGE := 1300.0
@@ -212,7 +214,7 @@ const NAMES := {
 }
 const DIFFICULTY: Array[String] = ["Leicht", "Mittel", "Schwer"]
 ## Stärke der Gegner je Schwierigkeit, als Anteil der eigenen Flotte.
-const ENEMY_SHARE: Array[float] = [0.75, 1.0, 1.25]
+const ENEMY_SHARE: Array[float] = [0.8, 1.0, 1.15]
 ## [Name, Schiffe der Republik], die Konföderation bringt doppelt so viele.
 const FLEET_SIZE := [["Klein", 6], ["Groß", 12], ["Riesig", 25]]
 
@@ -223,11 +225,10 @@ static func lineup(faction: String, n: int, captains: Array = []) -> Array:
 	for i in n:
 		var base: String = NAMES[faction][i % NAMES[faction].size()]
 		var turn := i / int(NAMES[faction].size())
+		var role := LINEUP[i % LINEUP.size()]
+		if role == "schlachtschiff" and i > 0 and n - i < 6:
+			role = "kreuzer"   # ein weiteres Führungsschiff erst ab einem halben Verband
 		out.append({"id": out.size(), "name": base if turn == 0 else "%s %d" % [base, turn + 1],
-			"class": class_of(faction, LINEUP[i % LINEUP.size()]), "captain": captains[(i - 1) % captains.size()] if i > 0 and not captains.is_empty() else ""})
+			"class": class_of(faction, role), "captain": captains[(i - 1) % captains.size()] if i > 0 and not captains.is_empty() else ""})
 	return out
 
-
-# Nur noch für hub.gd, bis die Karte umgestellt ist.
-const PLAYER_FLEET := []
-const ENEMY_FLEET := []

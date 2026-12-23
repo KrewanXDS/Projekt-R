@@ -55,11 +55,11 @@ func launch(by: Ship, from: Vector3, t: Ship, sub: String, kind: String) -> void
 	b.pos = from
 	b.speed = w.speed
 	b.kind = kind
-	b.dmg = float(w.dmg) * randf_range(0.85, 1.15) * by.damage_mod
+	b.dmg = float(w.dmg) * randf_range(0.85, 1.15) * by.damage_mod * (2.2 if by.effects.has("ueberladung") else 1.0)
 	b.target = t
 	b.by = by
 	b.sub = sub
-	b.hits = randf() < float(w.acc) + (0.12 if t.length > 300.0 else 0.0)
+	b.hits = randf() < float(w.acc) + (0.12 if t.length > 300.0 else 0.0) - (0.35 if by.leaderless > 0.0 else 0.0)
 	b.size = w.size
 	b.color = ShipDB.FACTIONS[by.faction].bolt
 	var h := t.half_size
@@ -93,6 +93,25 @@ func launch(by: Ship, from: Vector3, t: Ship, sub: String, kind: String) -> void
 	bolts.append(b)
 	battle.fx.muzzle(from, b.color, b.size)
 	battle.sound.shot(kind, from, by.is_flagship)
+
+
+func torpedoes_near(at: Vector3, reach: float, side: int) -> int:
+	var n := 0
+	for b in bolts:
+		if b.kind == "torpedo" and b.by.side != side and b.pos.distance_to(at) < reach:
+			n += 1
+	return n
+
+
+## Sperrfeuer: Zerstört anfliegende Torpedos und Bomben, gibt ihre Orte zurück.
+func shoot_down(at: Vector3, reach: float, side: int, most: int) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for b in bolts:
+		if out.size() < most and b.kind in ["torpedo", "bombe"] and b.life > 0.0 and b.by.side != side and b.pos.distance_to(at) < reach:
+			b.life = 0.0
+			b.hits = false
+			out.append(b.pos)
+	return out
 
 
 ## Nur Leuchtspur ohne Wirkung, für Flugabwehr und Luftkampf.
@@ -129,7 +148,9 @@ func step(dt: float) -> void:
 		if hit:
 			t.take_hit(b.dmg, b.pos, b.sub, b.kind, b.by)
 			battle.fx.impact(b.pos, b.color, b.size)
-			if b.kind == "torpedo":
+			if b.kind == "lanze":
+				battle.fx.explosion(b.pos, 95.0)
+			elif b.kind == "torpedo":
 				battle.fx.explosion(b.pos, 38.0)
 			elif b.kind == "bombe":
 				battle.fx.explosion(b.pos, 24.0)

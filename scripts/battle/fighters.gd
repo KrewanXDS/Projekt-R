@@ -2,7 +2,7 @@ class_name Fighters
 extends Node3D
 ## Zeichnet alle Jäger und Bomber. Je Fraktion und Typ ein MultiMesh.
 
-const MAX := 96
+const MAX := 140
 
 var battle: Battle
 var sets := {}
@@ -48,7 +48,9 @@ func render() -> void:
 ## Kleiner Rumpf mit Flügeln, Kanzel und Triebwerksglut. Vorn ist -Z.
 func _mesh(faction: String, kind: String) -> ArrayMesh:
 	var f: Dictionary = ShipDB.FACTIONS[faction]
-	var union: bool = f.form == "union"
+	if kind == "drohnen":
+		return _drone(f)
+	var union: bool = f.form == "republik"
 	var big := kind == "bomber"
 	var hull := SurfaceTool.new()
 	hull.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -85,6 +87,44 @@ func _mesh(faction: String, kind: String) -> ArrayMesh:
 		flame.radius = 0.55
 		flame.height = 11.0
 		glow.append_from(flame, 0, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(s * (3.0 if big else 2.2), -0.3, 10.0)))
+	glow.commit(mesh)
+	var g := StandardMaterial3D.new()
+	g.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	g.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var c: Color = f.engine
+	g.albedo_color = Color(c.r * 2.2, c.g * 2.2, c.b * 2.2)
+	mesh.surface_set_material(1, g)
+	return mesh
+
+
+## Unbemannte Drohne: kleiner Kern mit vier schrägen Klingen und einer Düse.
+func _drone(f: Dictionary) -> ArrayMesh:
+	var hull := SurfaceTool.new()
+	hull.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var core := SphereMesh.new()
+	core.radius = 1.3
+	core.height = 2.6
+	core.radial_segments = 14
+	core.rings = 8
+	hull.append_from(core, 0, Transform3D(Basis().scaled(Vector3(1, 0.8, 2.0)), Vector3.ZERO))
+	for i in 4:
+		var blade := PrismMesh.new()
+		blade.size = Vector3(4.2, 4.6, 0.25)
+		blade.left_to_right = 0.05
+		var out := Vector3(1 if i % 2 == 0 else -1, 0.7 if i < 2 else -0.7, 0).normalized()
+		hull.append_from(blade, 0, Transform3D(Basis(Vector3(0, 0, 1), out, Vector3(0, 0, 1).cross(out)), out * 2.6 + Vector3(0, 0, 0.8)))
+	var mesh := hull.commit()
+	var m := StandardMaterial3D.new()
+	m.albedo_color = (f.hull as Color).lightened(0.1)
+	m.metallic = 0.6
+	m.roughness = 0.4
+	mesh.surface_set_material(0, m)
+	var glow := SurfaceTool.new()
+	glow.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var flame := CapsuleMesh.new()
+	flame.radius = 0.6
+	flame.height = 8.0
+	glow.append_from(flame, 0, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, 6.0)))
 	glow.commit(mesh)
 	var g := StandardMaterial3D.new()
 	g.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
