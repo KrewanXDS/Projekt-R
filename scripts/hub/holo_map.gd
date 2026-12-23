@@ -170,7 +170,7 @@ func refresh(selected_fleets: Array, selected_system: int) -> void:
 
 
 func is_seen(f: Dictionary) -> bool:
-	return f.owner == galaxy.player or seen.has(f.at) or trips.has(f.id) or galaxy.over
+	return f.owner == galaxy.player or seen.has(f.at) or trips.has(f.get("id", -1)) or galaxy.over
 
 
 ## Zeigt einen Flug, mehrere hintereinander werden eingereiht.
