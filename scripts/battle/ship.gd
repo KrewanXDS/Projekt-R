@@ -44,15 +44,17 @@ var flank_sign := 1.0
 var target: Ship
 var target_sub := ""
 var retarget_cd := 0.0
-var fire_free := true
-var energy := ""                     # "", "waffen", "schilde", "antrieb"
+var sub_fixed := false                # Teilziel vom Spieler vorgegeben
+var abilities: Array[Dictionary] = []   # {id, cd, idle}
+var effects := {}                    # laufende Fähigkeiten: id -> Restzeit
+var hangar := {}                     # Staffeltyp -> {count, t}
+var ai_cd := 0.0
+var pd_cd := 0.0
 var recent_damage := 0.0
 
-# Handsteuerung, nur beim eigenen Schiff
+# Kurs des Flaggschiffs, gesetzt über das Gespräch mit dem Steuer oder in der Vogelperspektive
 var is_flagship := false
-var helm := "manuell"                # manuell, kurs, breitseite, halt, position
-var throttle := 0.0
-var rudder := 0.0
+var helm := "auto"                   # auto, abstand, schilde, halt, position
 var helm_pos := Vector3.ZERO
 
 var mounts: Array[Dictionary] = []
@@ -88,6 +90,10 @@ func setup(b: Battle, entry: Dictionary, s: int, f: String) -> void:
 	half_size = visual.half_size
 	for m in mounts:
 		m.cd = randf_range(0.5, 1.0) * float(ShipDB.WEAPONS[m.kind].reload)
+	for id: String in spec.abilities:
+		abilities.append({"id": id, "cd": 0.0, "idle": 0.0})
+		if ShipDB.SQUADRONS.has(id):
+			hangar[id] = {"count": ShipDB.SQUADRONS[id].count, "t": 0.0}
 
 
 ## Boni aus der Galaxiekarte und mitgebrachte Schäden.
@@ -142,6 +148,8 @@ func step(dt: float) -> void:
 			_steer(dt)
 			_weapons(dt)
 			_regen(dt)
+			_abilities(dt)
+			_point_defense(dt)
 		St.JUMP_IN:
 			var t := clampf(state_time / 0.55, 0.0, 1.0)
 			var k := pow(1.0 - t, 3.0)
@@ -193,10 +201,8 @@ func mod_speed() -> float:
 		m *= 0.3
 	if subs.reaktor <= 0.0:
 		m *= 0.7
-	if energy == "antrieb":
-		m *= 1.45
-	elif energy != "":
-		m *= 0.85
+	if effects.has("turbo"):
+		m *= 2.3
 	return m
 
 
@@ -205,23 +211,31 @@ func _steer(dt: float) -> void:
 	var want_speed := 0.0
 	var top := float(spec.speed) * mod_speed()
 	var turn := deg_to_rad(spec.turn) * mod_speed()
-	var manual_turn := false
 
 	if is_flagship and state == St.ACTIVE:
 		match helm:
-			"manuell":
-				want_speed = throttle * top
-				manual_turn = true
 			"halt":
 				want_speed = 0.0
-			"kurs":
-				if _valid(target):
-					want = _to(target.position)
-					want_speed = top if distance_to(target) > float(spec.range) * 0.6 else top * 0.3
-			"breitseite":
-				if _valid(target):
-					want = _broadside_dir(target, float(spec.range) * 0.75)
-					want_speed = top * 0.6
+			"auto":
+				var r := _attack_course(float(spec.range) * 0.72, top)
+				want = r[0]
+				want_speed = r[1]
+			"abstand":
+				var e := battle.nearest_enemy(self)
+				if e:
+					var gap := distance_to(e)
+					want = -_to(e.position) if gap < 2000.0 else _broadside_dir(e, 2250.0)
+					want_speed = top
+			"schilde":
+				var e := battle.nearest_enemy(self)
+				if e:
+					var best := 0
+					for i in 4:
+						if shields[i] > shields[best] + 50.0:
+							best = i
+					# Bug, Steuerbord, Heck oder Backbord zum Feind drehen
+					want = _to(e.position).rotated(Vector3.UP, best * PI * 0.5)
+					want_speed = top * 0.4
 			"position":
 				var d := position.distance_to(helm_pos)
 				if d < 120.0:
@@ -234,16 +248,13 @@ func _steer(dt: float) -> void:
 		want = r[0]
 		want_speed = r[1]
 
-	if not manual_turn:
-		var avoid := battle.avoidance(self)
-		if avoid.length() > 0.01:
-			want = (want + avoid).normalized()
-	var want_rate := rudder * turn
-	if not manual_turn:
-		var diff := forward().signed_angle_to(want, Vector3.UP)
-		want_rate = clampf(diff * 0.7, -turn, turn)
+	var avoid := battle.avoidance(self)
+	if avoid.length() > 0.01:
+		want = (want + avoid).normalized()
+	var diff := forward().signed_angle_to(want, Vector3.UP)
+	var want_rate := clampf(diff * 0.7, -turn, turn)
 	yaw_rate = move_toward(yaw_rate, want_rate, turn * 0.7 * dt)
-	speed = move_toward(speed, want_speed, float(spec.accel) * dt)
+	speed = move_toward(speed, want_speed, float(spec.accel) * dt * (3.0 if effects.has("turbo") else 1.0))
 	rotation.y = wrapf(rotation.y + yaw_rate * dt, -PI, PI)
 	rotation.z = lerpf(rotation.z, yaw_rate * 0.8, minf(1.0, dt))
 	position += forward() * speed * dt
@@ -322,41 +333,188 @@ func _order_course(top: float) -> Array:
 
 
 func _attack_course(pref: float, top: float) -> Array:
+	if effects.has("turbo"):
+		top = maxf(top, float(spec.speed) * mod_speed())
+	if cls == "reparaturschiff":
+		return _support_course(top)
 	if not _valid(target):
 		return [forward(), top * 0.4]
 	if distance_to(target) > float(spec.range):
 		# Im Anmarsch zusammenbleiben, damit schnelle Schiffe nicht allein ankommen.
-		return [_to(target.position), minf(top, 58.0) if distance_to(target) > 2300.0 else top]
+		return [_to(target.position), minf(top, 58.0) if distance_to(target) > 2300.0 and not effects.has("turbo") else top]
 	return [_broadside_dir(target, pref), top * 0.75]
+
+
+## Reparaturschiffe suchen das Schiff, das sie am nötigsten braucht.
+func _support_course(top: float) -> Array:
+	var best: Ship = null
+	var worst := INF
+	for s in battle.enemies_of(1 - side):
+		if s == self or s.state != St.ACTIVE:
+			continue
+		var need := s.hull / s.max_hull + 0.3 * s.shield_ratio() + distance_to(s) / 9000.0
+		if need < worst:
+			worst = need
+			best = s
+	if best == null:
+		return [forward(), top * 0.3]
+	var e := battle.nearest_enemy(best)
+	var goal := best.position + (best.position - e.position).normalized() * (300.0 + best.length * 0.5) if e else best.position
+	var d := position.distance_to(goal)
+	if d < 200.0:
+		return [best.forward(), minf(top, best.speed)]
+	return [_to(goal), top * clampf(d / 600.0, 0.4, 1.0)]
+
+
+# --- Spezialfähigkeiten -------------------------------------------------------
+
+func _abilities(dt: float) -> void:
+	for a in abilities:
+		if a.cd > 0.0:
+			a.cd = maxf(0.0, float(a.cd) - dt)
+		elif battle.engaged:
+			a.idle += dt
+	for id: String in effects.keys():
+		effects[id] -= dt
+		if effects[id] <= 0.0:
+			effects.erase(id)
+	for kind: String in hangar:
+		var h: Dictionary = hangar[kind]
+		if h.count + battle.crafts_out(self, kind) < int(ShipDB.SQUADRONS[kind].count):
+			h.t += dt
+			if h.t >= float(ShipDB.SQUADRONS[kind].rebuild):
+				h.t = 0.0
+				h.count += 1
+	if effects.has("reparatur"):
+		battle.repair_field(self, dt)
+	if is_flagship and not battle.autopilot:
+		return
+	ai_cd -= dt
+	if ai_cd <= 0.0:
+		ai_cd = randf_range(0.8, 1.6)
+		# Eigene Kapitäne lassen dem Spieler Zeit, den Moment selbst zu wählen.
+		var patience := 14.0 if side == 0 and not battle.autopilot else 5.0
+		for i in abilities.size():
+			if abilities[i].cd <= 0.0 and abilities[i].idle > patience and _wants(abilities[i].id):
+				use_ability(i)
+				break
+
+
+## Lohnt sich die Fähigkeit gerade?
+func _wants(id: String) -> bool:
+	match id:
+		"torpedos":
+			return _valid(target) and distance_to(target) < 2300.0
+		"turbo":
+			return hull < max_hull * 0.4 or order.type == "flanke" or (_valid(target) and distance_to(target) > 1500.0)
+		"feuersturm":
+			return _valid(target) and distance_to(target) < float(spec.range)
+		"schildschub":
+			return shield_ratio() < 0.5
+		"reparatur":
+			for s in battle.enemies_of(1 - side):
+				if s.position.distance_to(position) < ShipDB.REPAIR_RANGE and (s.hull < s.max_hull * 0.85 or s.shield_ratio() < 0.6):
+					return true
+			return false
+		"jaeger", "bomber":
+			return hangar[id].count >= int(ShipDB.SQUADRONS[id].count) * 0.75 and battle.nearest_enemy(self) != null
+	return false
+
+
+## Gibt "" zurück, wenn es geklappt hat, sonst den Grund.
+func use_ability(i: int) -> String:
+	var a := abilities[i]
+	var id: String = a.id
+	if state != St.ACTIVE:
+		return "Nicht im Einsatz"
+	if a.cd > 0.0:
+		return "Noch %d Sekunden" % int(ceilf(a.cd))
+	match id:
+		"torpedos":
+			if not _valid(target) or distance_to(target) > float(ShipDB.WEAPONS.torpedo.range):
+				return "Kein Ziel in Reichweite"
+			_torpedo_salvo()
+		"schildschub":
+			for f in 4:
+				shields[f] = minf(max_shield, shields[f] + max_shield * 0.6)
+				shield_down[f] = false
+			visual.shield_flash()
+		"jaeger", "bomber":
+			var t := target if _valid(target) else battle.nearest_enemy(self)
+			if t == null:
+				return "Kein Ziel"
+			var err := battle.launch_squadron(self, id, t)
+			if err != "":
+				return err
+		_:
+			effects[id] = float(ShipDB.ABILITIES[id].dur)
+			if id == "reparatur":
+				battle.fx.ring(position, ShipDB.REPAIR_RANGE, Color(0.35, 1.0, 0.6))
+	a.cd = float(ShipDB.ABILITIES[id].cd)
+	a.idle = 0.0
+	return ""
+
+
+func _torpedo_salvo() -> void:
+	var k := 0
+	for m in mounts:
+		if m.kind == "torpedo":
+			var t := target
+			var sub := target_sub
+			battle.after(k * 0.22, func() -> void:
+				if state == St.ACTIVE and _valid(t):
+					battle.projectiles.launch(self, global_transform * (m.pos as Vector3), t, sub, "torpedo"))
+			k += 1
+
+
+func dock(kind: String) -> void:
+	hangar[kind].count += 1
+
+
+## Leichte Geschütze gegen Jäger in der Nähe.
+func _point_defense(dt: float) -> void:
+	pd_cd -= dt
+	if pd_cd > 0.0:
+		return
+	pd_cd = 0.3
+	var reach := 480.0 + length * 0.5
+	for s in battle.squadrons:
+		if s.side == side or s.center.distance_to(position) > reach + 700.0:
+			continue
+		for c in s.crafts:
+			if c.delay <= 0.0 and c.pos.distance_to(position) < reach:
+				var from := global_transform * Vector3(randf_range(-0.6, 0.6) * half_size.x, half_size.y * 0.5, randf_range(-0.7, 0.7) * half_size.z)
+				battle.projectiles.tracer(from, c.pos, faction, 0.6)
+				if randf() < 0.45:
+					c.hp -= float(spec.pd) * 0.3 / 0.45
+				return
 
 
 # --- Waffen -----------------------------------------------------------------
 
 func _weapons(dt: float) -> void:
 	retarget_cd -= dt
-	if not _valid(target) or (retarget_cd <= 0.0 and not is_flagship):
+	if not _valid(target) or (retarget_cd <= 0.0 and not is_flagship and not (side == 0 and _valid(order.target))):
 		if not (is_flagship and _valid(target)):
 			target = battle.pick_target(self)
-			if side == 1 or not (target and target.weak_known):
-				target_sub = ""
-			else:
-				target_sub = target.weak_sub
+			target_sub = ""
+			sub_fixed = false
 		retarget_cd = randf_range(9.0, 15.0)
+	if target_sub == "" and not sub_fixed and side == 0 and _valid(target) and target.weak_known:
+		target_sub = target.weak_sub
 	var rate := 1.0
 	if subs.waffen <= 0.0:
 		rate *= 0.4
 	if subs.reaktor <= 0.0:
 		rate *= 0.75
-	if energy == "waffen":
-		rate *= 1.4
-	elif energy != "":
-		rate *= 0.85
+	if effects.has("feuersturm"):
+		rate *= 2.0
 	for m in mounts:
+		if m.kind == "torpedo":
+			continue                  # Torpedos sind eine Spezialfähigkeit
 		m.cd -= dt * rate
-		if m.cd > 0.0 or not fire_free:
+		if m.cd > 0.0:
 			continue
-		if m.kind == "torpedo" and is_flagship:
-			continue                  # Torpedos des eigenen Schiffs löst der Spieler aus
 		if not _fire_mount(m):
 			m.cd = 0.35
 
@@ -368,7 +526,7 @@ func _fire_mount(m: Dictionary) -> bool:
 	var t: Ship = null
 	if _valid(target) and _in_arc(from, dir, m.arc, w.range, target):
 		t = target
-	elif m.kind != "torpedo":
+	else:
 		var best: float = w.range
 		for e in battle.enemies_of(side):
 			var d := from.distance_to(e.position)
@@ -391,41 +549,12 @@ func _in_arc(from: Vector3, dir: Vector3, arc: float, rng: float, t: Ship) -> bo
 	return d < rng and v.dot(dir) > arc * d
 
 
-func torpedoes_ready() -> int:
-	var n := 0
-	for m in mounts:
-		if m.kind == "torpedo" and m.cd <= 0.0:
-			n += 1
-	return n
-
-
-func torpedo_wait() -> float:
-	var t := 0.0
-	for m in mounts:
-		if m.kind == "torpedo":
-			t = maxf(t, m.cd)
-	return t
-
-
-## Rückgabe: Zahl der abgefeuerten Torpedos.
-func fire_torpedoes() -> int:
-	var n := 0
-	for m in mounts:
-		if m.kind == "torpedo" and m.cd <= 0.0 and _valid(target) and _fire_mount(m):
-			n += 1
-	return n
-
-
 # --- Schilde und Schaden ----------------------------------------------------
 
 func _regen(dt: float) -> void:
 	var r := float(spec.regen)
 	if subs.schilde <= 0.0:
 		r = 0.0
-	if energy == "schilde":
-		r *= 2.4
-	elif energy != "":
-		r *= 0.6
 	for i in 4:
 		shields[i] = minf(max_shield, shields[i] + r * dt)
 		if shield_down[i] and shields[i] > max_shield * 0.25:
@@ -434,20 +563,6 @@ func _regen(dt: float) -> void:
 		if subs[sub] <= 0.0:
 			continue
 		subs[sub] = minf(1.0, float(subs[sub]) + dt * 0.002)
-
-
-## Repariert das am stärksten beschädigte System. Rückgabe: Name oder "".
-func repair_worst() -> String:
-	var worst := ""
-	var v := 0.95
-	for sub in ShipDB.SUBS:
-		if subs[sub] < v:
-			v = subs[sub]
-			worst = sub
-	if worst != "":
-		subs[worst] = minf(1.0, maxf(0.0, subs[worst]) + 0.6)
-	hull = minf(max_hull, hull + max_hull * 0.05)
-	return worst
 
 
 func facing_of(world_pos: Vector3) -> int:
@@ -463,9 +578,11 @@ func take_hit(dmg: float, at: Vector3, sub: String, kind: String, by: Ship) -> v
 	if by:
 		by.damage_dealt += dmg
 	var f := facing_of(at)
+	if effects.has("turbo"):
+		dmg *= 0.7
 	var rest := dmg
 	if shields[f] > 0.0 and not shield_down[f]:
-		var part := dmg if kind != "torpedo" else dmg * 0.55
+		var part := dmg if kind not in ["torpedo", "bombe"] else dmg * 0.55
 		var soaked := minf(shields[f], part)
 		shields[f] -= soaked
 		rest = dmg - soaked

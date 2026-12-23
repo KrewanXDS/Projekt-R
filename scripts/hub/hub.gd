@@ -220,6 +220,7 @@ func _build_bridge(cls: String, ship_name: String) -> void:
 	flagship.setup(null, {"name": ship_name, "class": cls, "pos": Vector3.ZERO}, 0, galaxy.player)
 	bridge = Bridge.new()
 	flagship.add_child(bridge)
+	bridge.seated = false
 	bridge.setup(null, flagship)
 	bridge.yaw = yaw
 	bridge.pitch = pitch

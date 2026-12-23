@@ -13,8 +13,8 @@ const SHIELD := Color(0.38, 0.72, 1.0)
 
 const ORDER_LABEL := {"angriff": "Greift an", "flanke": "Flankiert", "folgen": "In Formation", "halten": "Hält Position",
 	"decken": "Deckt Flaggschiff", "bewegen": "Verlegt", "rueckzug": "Zieht sich zurück"}
-const HELM_LABEL := {"manuell": "Handsteuerung", "kurs": "Kurs auf Ziel", "breitseite": "Breitseite", "halt": "Maschinen stopp", "position": "Kurs auf Punkt"}
-const ENERGY_LABEL := {"": "Ausgeglichen", "waffen": "Waffen", "schilde": "Schilde", "antrieb": "Antrieb"}
+const HELM_LABEL := {"auto": "Angriffskurs", "abstand": "Hält Abstand", "schilde": "Stärkste Seite zum Feind", "halt": "Maschinen stopp", "position": "Kurs auf Punkt"}
+const CREW_SHORT := {6: "Steuer", 7: "Waffen", 8: "Sensorik", 9: "Alle Schiffe"}
 
 var main: Main
 var font: Font
@@ -22,6 +22,9 @@ var bold: Font
 var log_lines: Array[Dictionary] = []
 var buttons: Array[Dictionary] = []
 var flash := 0.0
+var last_speaker := {}                 # {face, color, t} für das Hologramm auf der Brücke
+var faces: Array[ColorRect] = []       # wiederverwendete Porträtflächen
+var faces_used := 0
 
 
 func _ready() -> void:
@@ -35,7 +38,10 @@ func _ready() -> void:
 
 
 func add_log(who: String, text: String, color: Color) -> void:
-	log_lines.append({"who": who, "text": text, "color": color, "t": 0.0})
+	var face := main.battle.face_of(who)
+	var talk := clampf(text.length() * 0.045, 1.0, 5.0)
+	log_lines.append({"who": who, "text": text, "color": color, "t": 0.0, "face": face, "talk": talk})
+	last_speaker = {"face": face, "color": color, "t": talk + 1.5, "talk": talk}
 	if log_lines.size() > 7:
 		log_lines.pop_front()
 
@@ -45,6 +51,11 @@ func step(dt: float) -> void:
 		l.t += dt
 	while not log_lines.is_empty() and log_lines[0].t > 24.0:
 		log_lines.pop_front()
+	if not last_speaker.is_empty():
+		last_speaker.t -= dt
+		last_speaker.talk -= dt
+		if last_speaker.t <= 0.0:
+			last_speaker = {}
 	flash = maxf(0.0, flash - dt * 2.0)
 	queue_redraw()
 
@@ -52,7 +63,8 @@ func step(dt: float) -> void:
 func click(pos: Vector2) -> bool:
 	for b in buttons:
 		if (b.rect as Rect2).has_point(pos):
-			main.click_sound()
+			if not b.has("silent"):
+				main.click_sound()
 			(b.call as Callable).call()
 			return true
 	return false
@@ -74,6 +86,33 @@ func bar(r: Rect2, v: float, c: Color) -> void:
 	draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(v, 0, 1), r.size.y)), c)
 
 
+## Hologramm-Porträt an dieser Stelle. Die Flächen liegen über der Zeichnung und werden reihum neu vergeben.
+func portrait(r: Rect2, id: String, color: Color, talking := false, fade := 1.0) -> void:
+	if main.show_help or main.menu_open:
+		return
+	if faces_used >= faces.size():
+		var n := ColorRect.new()
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/portrait.gdshader")
+		n.material = m
+		n.set_meta("id", "")
+		add_child(n)
+		faces.append(n)
+	var f := faces[faces_used]
+	faces_used += 1
+	f.visible = true
+	f.position = r.position
+	f.size = r.size
+	var mat: ShaderMaterial = f.material
+	if f.get_meta("id") != id:
+		f.set_meta("id", id)
+		Portrait.apply(mat, id, color)
+	mat.set_shader_parameter("talk", 1.0 if talking else 0.0)
+	mat.set_shader_parameter("fade", fade)
+	draw_rect(r.grow(1.0), Color(color, 0.6 * fade), false, 1.0)
+
+
 func hull_color(v: float) -> Color:
 	return GOOD if v > 0.6 else (WARN if v > 0.3 else BAD)
 
@@ -88,6 +127,7 @@ func button(r: Rect2, label: String, what: Callable, active := false, size := 20
 
 func _draw() -> void:
 	buttons.clear()
+	faces_used = 0
 	if main == null:
 		return
 	match main.mode:
@@ -99,6 +139,8 @@ func _draw() -> void:
 			_battle()
 		Main.Mode.END:
 			_end()
+	for i in range(faces_used, faces.size()):
+		faces[i].visible = false
 	if main.show_help:
 		_help()
 
@@ -156,6 +198,7 @@ func _deploy() -> void:
 		text(Vector2(x + 180, y + 26), s.spec.label, 17, DIM)
 		text(Vector2(x + 22, y + 48), c.data.name, 16, c.data.color)
 		text(Vector2(x + 180, y + 48), c.data["trait"], 16, DIM)
+		portrait(Rect2(x + 376, y + 4, 76, 76), c.id, c.data.color)
 		var bx := x + 22
 		for g: Array in [["", "Linie"], ["alpha", "Alpha"], ["beta", "Beta"]]:
 			button(Rect2(bx, y + 55, 92, 25), g[1], main.assign_group.bind(s, g[0]), s.group == g[0], 15)
@@ -164,10 +207,9 @@ func _deploy() -> void:
 	y += 34
 	text(Vector2(x, y + 4), "Formation", 18, DIM)
 	for i in Main.FORMATIONS.size():
-		button(Rect2(x + 157 * i, y + 14, 150, 40), "F%d  %s" % [i + 1, Main.FORMATIONS[i][0]], main.apply_formation.bind(i), false, 17)
+		button(Rect2(x + 157 * i, y + 14, 150, 40), Main.FORMATIONS[i][0], main.apply_formation.bind(i), false, 17)
 	button(Rect2(x, y + 74, 470, 62), "Schlacht starten (Eingabe)", main.start_battle, false, 24)
-	_hints(["Ziehen: Schiff oder Sprungpunkt bewegen", "1 bis 5: Schiff wählen, L / A / B: Linie, Alpha, Beta", "Q / E: gewählten Sprungpunkt drehen",
-		"Mausrad: Zoom, Pfeiltasten: Karte verschieben", "H: alle Tasten"])
+	_hints(["Ziehen: Schiff oder Sprungpunkt bewegen", "Mausrad: Zoom, WASD: Karte verschieben"])
 
 
 func _jump_marker(id: String, active: bool) -> void:
@@ -205,22 +247,39 @@ func _battle() -> void:
 		_order_lines()
 	for s in b.ships:
 		if s.alive() and s.visible:
-			_ship_marker(s, s in main.selection or (bird and s == b.flagship and main.flag_selected))
+			_ship_marker(s, bird and (s in main.selection or (s == b.flagship and main.flag_selected)))
+	for q in b.squadrons:
+		_squad_marker(q)
 	if main.box_from != Vector2.INF:
 		var r := Rect2(main.box_from, get_local_mouse_position() - main.box_from).abs()
 		draw_rect(r, Color(0.4, 0.8, 1.0, 0.10))
 		draw_rect(r, SHIELD, false, 1.0)
-	if not bird and not main.show_help:
-		var c := size * 0.5
-		draw_arc(c, 11.0, 0, TAU, 32, Color(0.8, 0.95, 1.0, 0.7), 1.5, true)
-		draw_circle(c, 1.8, Color(0.9, 1.0, 1.0, 0.9))
 	_fleet_panel()
 	_target_panel()
 	_own_panel()
 	_radio()
-	_request()
+	if not bird and b.comms.contact != 0:
+		_dialog()
+	else:
+		_request()
 	_group_panel()
 	_top_line()
+
+
+func _squad_marker(q: Squadron) -> void:
+	var cam := main.camera()
+	if q.crafts.is_empty() or cam == null or cam.is_position_behind(q.center):
+		return
+	if not main.bird_view and _behind_wall(q.center):
+		return
+	var p := cam.unproject_position(q.center)
+	if not Rect2(Vector2.ZERO, size).has_point(p):
+		return
+	var c: Color = ShipDB.FACTIONS[q.home.faction].ui
+	for i in 3:
+		var o := p + Vector2((i - 1) * 9.0, -30.0 + absf(i - 1) * 5.0)
+		draw_colored_polygon([o + Vector2(0, -5), o + Vector2(4, 4), o + Vector2(-4, 4)], c)
+	text(p + Vector2(16, -24), str(q.crafts.size()), 13, c, bold)
 
 
 func _ship_marker(s: Ship, selected: bool) -> void:
@@ -236,6 +295,12 @@ func _ship_marker(s: Ship, selected: bool) -> void:
 	var r := clampf(px, 16.0, 190.0)
 	var b := main.battle
 	var is_target := main.mode == Main.Mode.BATTLE and s == b.flagship.target
+	if not main.bird_view and main.mode == Main.Mode.BATTLE:
+		if _behind_wall(s.position):
+			return
+		r = minf(r, 70.0)
+		if p.x < 460.0 and p.y < 560.0:        # verdeckt von der Leiste links
+			return
 	if not Rect2(Vector2.ZERO, size).grow(60).has_point(p):
 		if is_target:
 			_edge_arrow(p, c)
@@ -264,6 +329,12 @@ func _ship_marker(s: Ship, selected: bool) -> void:
 		text(top + Vector2(-120, 6), s.spec.label, 13, DIM, font, HORIZONTAL_ALIGNMENT_CENTER, 240)
 
 
+## Auf der Brücke sieht man nur nach vorn und zur Seite hinaus, hinten ist Wand.
+func _behind_wall(pos: Vector3) -> bool:
+	var f := main.battle.flagship
+	return f.forward().angle_to(pos - f.position) > deg_to_rad(105)
+
+
 func _edge_arrow(p: Vector2, c: Color) -> void:
 	var m := size * 0.5
 	var d := (p - m).normalized()
@@ -290,16 +361,21 @@ func _order_lines() -> void:
 
 func _fleet_panel() -> void:
 	var b := main.battle
+	var bird := main.bird_view
 	var y := 24.0
 	for i in b.captains.size():
 		var c := b.captains[i]
 		var s := c.ship
-		var r := Rect2(24, y, 340, 70)
-		panel(r, GOOD if s in main.selection else Color(LINE, 0.3))
+		var r := Rect2(24, y, 364, 72)
+		var active := s in main.selection if bird else b.comms.contact == i + 1
+		panel(r, GOOD if active else Color(LINE, 0.3))
 		var gone := s.state in [Ship.St.DEAD, Ship.St.GONE]
 		var col := DIM if gone else TEXT
-		text(Vector2(38, y + 24), "%d  %s" % [i + 1, s.ship_name], 19, col, bold)
-		text(Vector2(180, y + 24), c.data.name, 15, Color(c.data.color, 0.5 if gone else 1.0), font, HORIZONTAL_ALIGNMENT_RIGHT, 172)
+		if not gone:
+			var speaks: bool = not last_speaker.is_empty() and last_speaker.face == c.id and last_speaker.talk > 0.0
+			portrait(Rect2(28, y + 4, 64, 64), c.id, c.data.color, speaks)
+		text(Vector2(102, y + 24), "%d  %s" % [i + 1, s.ship_name], 18, col, bold)
+		text(Vector2(200, y + 23), s.spec.label, 14, DIM, font, HORIZONTAL_ALIGNMENT_RIGHT, 178)
 		var st := ""
 		match s.state:
 			Ship.St.DEAD: st = "Zerstört"
@@ -308,20 +384,34 @@ func _fleet_panel() -> void:
 			Ship.St.JUMP_IN: st = "Springt ein"
 			Ship.St.JUMP_OUT: st = "Sprung in %d s" % maxi(0, int(ceilf(7.0 - s.state_time)))
 			_: st = ORDER_LABEL.get(s.order.type, "")
-		text(Vector2(38, y + 44), st, 15, BAD if s.state == Ship.St.DEAD else DIM)
+		text(Vector2(102, y + 44), st, 15, BAD if s.state == Ship.St.DEAD else DIM)
 		if not gone:
-			var trust := "loyal" if c.trust > 0.7 else ("verlässlich" if c.trust > 0.3 else "verstimmt")
-			text(Vector2(180, y + 44), trust, 15, DIM if c.trust > 0.3 else WARN, font, HORIZONTAL_ALIGNMENT_RIGHT, 172)
-			bar(Rect2(38, y + 52, 312, 4), s.shield_ratio(), SHIELD)
-			bar(Rect2(38, y + 59, 312, 4), s.hull / s.max_hull, hull_color(s.hull / s.max_hull))
-		if main.bird_view and not gone:
-			buttons.append({"rect": r, "call": main.select_ship.bind(i)})
-		y += 77
-	if not main.selection.is_empty():
-		var hints := "F1 Angriff   F2 Flanke   F3 Formation"
-		panel(Rect2(24, y, 340, 58), Color(GOOD, 0.4))
-		text(Vector2(38, y + 24), hints, 15, TEXT)
-		text(Vector2(38, y + 46), "F4 Halten   F5 Decken   F6 Rückzug", 15, TEXT)
+			var dx := 378.0
+			for k in range(s.abilities.size() - 1, -1, -1):        # Punkte: Fähigkeit bereit oder nicht
+				draw_circle(Vector2(dx - 5, y + 39), 4.5, WARN if s.abilities[k].cd <= 0.0 else Color(1, 1, 1, 0.15), true, -1.0, true)
+				dx -= 14
+			bar(Rect2(102, y + 54, 276, 4), s.shield_ratio(), SHIELD)
+			bar(Rect2(102, y + 61, 276, 4), s.hull / s.max_hull, hull_color(s.hull / s.max_hull))
+			buttons.append({"rect": r, "call": main.contact.bind(i + 1)})
+		y += 78
+	if bird:
+		if not main.selection.is_empty():
+			var x := 24.0
+			for o: Array in [["Flanke", "flanke"], ["Formation", "folgen"], ["Decken", "decken"], ["Halten", "halten"], ["Rückzug", "rueckzug"]]:
+				button(Rect2(x, y, 69, 32), o[0], main.order_selection.bind(o[1]), false, 13)
+				x += 73.75
+		return
+	var x := 24.0
+	for n: int in CREW_SHORT:
+		var post: String = Comms.CREW_CONTACTS[n]
+		var face := "funk" if post == "alle" else post
+		var r := Rect2(x, y, 86, 104)
+		panel(r, GOOD if b.comms.contact == n else Color(LINE, 0.3))
+		var speaks: bool = not last_speaker.is_empty() and last_speaker.face == face and last_speaker.talk > 0.0
+		portrait(Rect2(x + 9, y + 5, 68, 68), face, Battle.CREW[face][1], speaks)
+		text(Vector2(x, y + 93), "%d %s" % [n, "Alle" if post == "alle" else CREW_SHORT[n]], 14, TEXT, bold, HORIZONTAL_ALIGNMENT_CENTER, 86)
+		buttons.append({"rect": r, "call": main.contact.bind(n)})
+		x += 92.6
 
 
 func _target_panel() -> void:
@@ -330,7 +420,7 @@ func _target_panel() -> void:
 	var x := size.x - 364.0
 	if t == null or not t.alive():
 		panel(Rect2(x, 24, 340, 50))
-		text(Vector2(x + 16, 56), "Kein Ziel. Tab oder T drücken", 18, DIM)
+		text(Vector2(x + 16, 56), "Kein Ziel erfasst", 18, DIM)
 		return
 	var c: Color = ShipDB.FACTIONS[t.faction].ui
 	panel(Rect2(x, 24, 340, 236), Color(c, 0.5))
@@ -349,7 +439,7 @@ func _target_panel() -> void:
 			text(Vector2(x + 172, y), "SCHWACH", 13, BAD, bold)
 		bar(Rect2(x + 244, y - 9, 80, 5), t.subs[sub], hull_color(t.subs[sub]))
 		y += 23
-	text(Vector2(x + 16, y + 4), "R: Teilziel wechseln", 14, DIM)
+	draw_string(font, Vector2(x + 16, y + 2), "Rumpf wird beschossen" if f.target_sub == "" else "", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, DIM)
 
 
 ## Vier Schildseiten als Kreisbögen, Bug oben.
@@ -364,49 +454,75 @@ func _shield_cross(p: Vector2, s: Ship, r: float) -> void:
 
 func _own_panel() -> void:
 	var f := main.battle.flagship
-	var w := 760.0
-	var r := Rect2((size.x - w) * 0.5, size.y - 152, w, 132)
+	var a := main.ability_ship()
+	var n := a.abilities.size()
+	var w := 560.0 + 136.0 * maxi(n, 1)
+	var r := Rect2((size.x - w) * 0.5, size.y - 142, w, 122)
 	panel(r)
 	var x := r.position.x
 	var y := r.position.y
-	_shield_cross(Vector2(x + 70, y + 66), f, 46.0)
-	text(Vector2(x + 140, y + 30), f.ship_name, 22, TEXT, bold)
-	text(Vector2(x + 140, y + 56), "Rumpf", 15, DIM)
-	bar(Rect2(x + 200, y + 46, 150, 9), f.hull / f.max_hull, hull_color(f.hull / f.max_hull))
-	text(Vector2(x + 140, y + 78), "Schub", 15, DIM)
-	bar(Rect2(x + 200, y + 68, 150, 9), f.speed / (float(f.spec.speed) * 1.45), Color(0.7, 0.8, 0.95))
-	if f.helm == "manuell":
-		var tx := x + 200 + 150 * f.throttle / 1.45
-		draw_line(Vector2(tx, y + 65), Vector2(tx, y + 80), TEXT, 2.0)
-	text(Vector2(x + 140, y + 104), HELM_LABEL[f.helm], 17, SHIELD)
-	var cx := x + 380
-	for sub in ShipDB.SUBS:
-		var i := ShipDB.SUBS.find(sub)
-		text(Vector2(cx, y + 26 + i * 22), ShipDB.SUB_LABEL[sub], 15, TEXT if f.subs[sub] > 0.0 else BAD)
-		bar(Rect2(cx + 130, y + 17 + i * 22, 60, 6), f.subs[sub], hull_color(f.subs[sub]))
-	text(Vector2(cx, y + 116), "Reparatur (L): %s" % ("bereit" if main.battle.repair_cd <= 0.0 else "%d s" % int(ceilf(main.battle.repair_cd))), 15, DIM)
-	var dx := x + 596
-	text(Vector2(dx, y + 26), "Feuer frei" if f.fire_free else "Feuer eingestellt", 17, GOOD if f.fire_free else WARN, bold)
-	var n := f.torpedoes_ready()
-	text(Vector2(dx, y + 52), "Torpedos (G): %s" % (str(n) if n > 0 else "%d s" % int(ceilf(f.torpedo_wait()))), 16, TEXT if n > 0 else DIM)
-	text(Vector2(dx, y + 80), "Energie (6 bis 9)", 15, DIM)
-	text(Vector2(dx, y + 104), ENERGY_LABEL[f.energy], 18, SHIELD, bold)
+	_shield_cross(Vector2(x + 66, y + 61), f, 43.0)
+	text(Vector2(x + 132, y + 30), f.ship_name, 21, TEXT, bold)
+	text(Vector2(x + 132, y + 52), HELM_LABEL.get(f.helm, ""), 16, SHIELD)
+	text(Vector2(x + 132, y + 78), "Schilde", 14, DIM)
+	bar(Rect2(x + 192, y + 69, 130, 8), f.shield_ratio(), SHIELD)
+	text(Vector2(x + 132, y + 100), "Rumpf", 14, DIM)
+	bar(Rect2(x + 192, y + 91, 130, 8), f.hull / f.max_hull, hull_color(f.hull / f.max_hull))
+	for i in ShipDB.SUBS.size():
+		var sub := ShipDB.SUBS[i]
+		text(Vector2(x + 346, y + 28 + i * 24), ShipDB.SUB_LABEL[sub], 15, TEXT if f.subs[sub] > 0.0 else BAD)
+		bar(Rect2(x + 470, y + 20 + i * 24, 54, 6), f.subs[sub], hull_color(f.subs[sub]))
+	var bx := x + 546
+	if a != f:
+		text(Vector2(bx, y - 8), "Fähigkeiten: %s" % a.ship_name, 15, WARN, bold)
+	for i in n:
+		_ability_box(Rect2(bx, y + 10, 128, 102), a, i)
+		bx += 136
+
+
+func _ability_box(r: Rect2, s: Ship, i: int) -> void:
+	var a := s.abilities[i]
+	var info: Dictionary = ShipDB.ABILITIES[a.id]
+	var ready: bool = a.cd <= 0.0
+	var active: bool = s.effects.has(a.id)
+	var note := ""
+	if s.hangar.has(a.id):
+		var out := main.battle.crafts_out(s, a.id)
+		note = "%d im Einsatz" % out if out > 0 else "%d bereit" % int(s.hangar[a.id].count)
+		ready = ready and (out > 0 or s.hangar[a.id].count >= 2)
+	elif active:
+		note = "aktiv, %d s" % int(ceilf(s.effects[a.id]))
+	elif not ready:
+		note = "%d s" % int(ceilf(a.cd))
+	else:
+		note = "bereit"
+	draw_rect(r, Color(0.10, 0.22, 0.34, 0.9) if ready else Color(0.03, 0.05, 0.08, 0.9))
+	if not ready:
+		var k: float = clampf(a.cd / float(info.cd), 0.0, 1.0)
+		draw_rect(Rect2(r.position.x, r.end.y - r.size.y * (1.0 - k), r.size.x, r.size.y * (1.0 - k)), Color(0.12, 0.24, 0.36, 0.55))
+	draw_rect(r, GOOD if active else (WARN if ready else Color(LINE, 0.4)), false, 1.5)
+	text(r.position + Vector2(10, 34), ["Q", "E", "R"][i], 28, WARN if ready else DIM, bold)
+	text(r.position + Vector2(8, 64), info.label, 15, TEXT if ready or active else DIM, bold, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 16)
+	text(r.position + Vector2(8, 88), note, 14, GOOD if active else DIM, font, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 16)
+	buttons.append({"rect": r, "call": main.battle.use_ability.bind(s, i)})
 
 
 func _radio() -> void:
-	var y := size.y - 34.0
+	var y := size.y - 24.0
+	var stop := 24.0 + main.battle.captains.size() * 78.0 + (120.0 if not main.bird_view else 50.0)
 	for i in range(log_lines.size() - 1, -1, -1):
 		var l := log_lines[i]
 		var a := clampf((24.0 - float(l.t)) / 3.0, 0.0, 1.0) * clampf(float(l.t) * 5.0, 0.0, 1.0)
-		var h := font.get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, 470, 17).y
-		var top := y - h - 26.0
-		draw_rect(Rect2(24, top, 500, h + 30), Color(BG, 0.62 * a))
-		draw_rect(Rect2(24, top, 3, h + 30), Color(l.color, a))
-		text(Vector2(38, top + 18), l.who, 14, Color(l.color, a), bold)
-		draw_multiline_string(font, Vector2(38, top + 38), l.text, HORIZONTAL_ALIGNMENT_LEFT, 470, 17, -1, Color(TEXT, a))
-		y = top - 6.0
-		if y < 540.0:
+		var th := font.get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, 346, 16).y
+		var h := maxf(72.0, th + 36.0)
+		var top := y - h
+		if top < stop:
 			break
+		draw_rect(Rect2(24, top, 440, h), Color(BG, 0.68 * a))
+		portrait(Rect2(28, top + 4, 64, 64), l.face, l.color, l.t < l.talk, a)
+		text(Vector2(104, top + 21), l.who, 14, Color(l.color, a), bold)
+		draw_multiline_string(font, Vector2(104, top + 42), l.text, HORIZONTAL_ALIGNMENT_LEFT, 346, 16, -1, Color(TEXT, a))
+		y = top - 6.0
 
 
 func _request() -> void:
@@ -414,18 +530,43 @@ func _request() -> void:
 	if b.requests.is_empty():
 		return
 	var r: Dictionary = b.requests[0]
-	var c: Captain = r.captain
-	var w := 720.0
-	var th := font.get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, w - 48, 20).y
-	var h := 108.0 + th
+	var w := 780.0
+	var th := font.get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, w - 176, 20).y
+	var h := maxf(148.0, 104.0 + th)
 	var box := Rect2((size.x - w) * 0.5, size.y - 172 - h, w, h)
-	panel(box, c.data.color)
-	text(box.position + Vector2(24, 30), "%s  ·  %s" % [c.speaker(), c.data["trait"]], 17, c.data.color, bold)
-	draw_multiline_string(font, box.position + Vector2(24, 58), r.text, HORIZONTAL_ALIGNMENT_LEFT, w - 48, 20, -1, TEXT)
-	var by := box.end.y - 50
-	button(Rect2(box.position.x + 24, by, 330, 38), "Eingabe: " + str(r.yes_label), b.answer.bind(true), false, 16)
-	button(Rect2(box.position.x + 366, by, 330, 38), "Rücktaste: " + str(r.no_label), b.answer.bind(false), false, 16)
-	draw_rect(Rect2(box.position, Vector2(w * float(r.t) / float(r.max), 3)), c.data.color)
+	panel(box, r.color)
+	portrait(Rect2(box.position + Vector2(10, 12), Vector2(126, 126)), r.face, r.color, r.max - r.t < 3.5)
+	var x := box.position.x + 152
+	text(Vector2(x, box.position.y + 30), r.who + ("  ·  " + r.sub if r.sub != "" else ""), 17, r.color, bold)
+	draw_multiline_string(font, Vector2(x, box.position.y + 58), r.text, HORIZONTAL_ALIGNMENT_LEFT, w - 176, 20, -1, TEXT)
+	var by := box.end.y - 48
+	button(Rect2(x, by, 306, 38), "J: " + str(r.yes_label), b.answer.bind(true), false, 16)
+	button(Rect2(x + 314, by, 296, 38), "N: " + str(r.no_label), b.answer.bind(false), false, 16)
+	draw_rect(Rect2(box.position, Vector2(w * float(r.t) / float(r.max), 3)), r.color)
+
+
+## Gespräch auf der Brücke: Gegenüber links, Antworten mit Ziffern rechts.
+func _dialog() -> void:
+	var c := main.battle.comms
+	var w := 860.0
+	var th := font.get_multiline_string_size(c.text, HORIZONTAL_ALIGNMENT_LEFT, w - 226, 20).y
+	var h := maxf(196.0, 58.0 + th + c.options.size() * 34.0)
+	var box := Rect2((size.x - w) * 0.5, size.y - 176 - h, w, h)
+	panel(box, c.color)
+	portrait(Rect2(box.position + Vector2(12, 12), Vector2(172, 172)), c.face, c.color, c.talk > 0.0)
+	var x := box.position.x + 202
+	text(Vector2(x, box.position.y + 28), c.who, 17, c.color, bold)
+	text(Vector2(x, box.position.y + 28), "Esc: auflegen", 14, DIM, font, HORIZONTAL_ALIGNMENT_RIGHT, w - 218)
+	draw_multiline_string(font, Vector2(x, box.position.y + 56), c.text, HORIZONTAL_ALIGNMENT_LEFT, w - 226, 20, -1, TEXT)
+	var y := box.position.y + 44 + th
+	for i in c.options.size():
+		var r := Rect2(x - 6, y, w - 210, 31)
+		if r.has_point(get_local_mouse_position()):
+			draw_rect(r, Color(0.12, 0.28, 0.44, 0.9))
+		text(Vector2(x + 2, y + 22), str(i + 1), 18, WARN, bold)
+		text(Vector2(x + 28, y + 22), c.options[i].label, 18)
+		buttons.append({"rect": r, "call": c.choose.bind(i), "silent": true})
+		y += 34
 
 
 func _group_panel() -> void:
@@ -440,10 +581,10 @@ func _group_panel() -> void:
 		var c := Color(0.78, 0.6, 1.0)
 		var r := Rect2(x, y, 340, 48)
 		panel(r, Color(c, 0.6 if g.state != "da" else 0.2))
-		text(Vector2(x + 16, y + 31), "%s  Eingriffsgruppe %s" % ["J" if id == "alpha" else "K", Battle.GROUP_LABEL[id]], 17, c, bold)
+		text(Vector2(x + 16, y + 31), "G  Eingriffsgruppe %s" % Battle.GROUP_LABEL[id], 17, c, bold)
 		var st := "bereit" if g.state == "bereit" else ("eingetroffen" if g.state == "da" else "%d s" % int(ceilf(g.t)))
 		text(Vector2(x + 200, y + 31), st, 16, TEXT, font, HORIZONTAL_ALIGNMENT_RIGHT, 124)
-		if main.bird_view and g.state == "bereit":
+		if g.state == "bereit":
 			buttons.append({"rect": r, "call": b.call_group.bind(id)})
 		y += 55
 
@@ -453,32 +594,39 @@ func _top_line() -> void:
 	var own := b.enemies_of(1).size()
 	var foe := b.enemies_of(0).size()
 	var c := size.x * 0.5
+	draw_rect(Rect2(c - 200, 14, 400, 44), Color(BG, 0.6))
 	text(Vector2(c - 330, 44), "%s  %d" % [ShipDB.FACTIONS[b.factions[0]].short, own], 22, ShipDB.FACTIONS[b.factions[0]].ui, bold, HORIZONTAL_ALIGNMENT_RIGHT, 260)
 	text(Vector2(c + 70, 44), "%d  %s" % [foe, ShipDB.FACTIONS[b.factions[1]].short], 22, ShipDB.FACTIONS[b.factions[1]].ui, bold)
 	text(Vector2(c - 60, 42), "%d:%02d" % [int(b.time) / 60, int(b.time) % 60], 18, DIM, font, HORIZONTAL_ALIGNMENT_CENTER, 120)
 	if main.paused:
 		text(Vector2(0, 104), "PAUSE", 40, WARN, bold, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		text(Vector2(0, 130), "Befehle werden trotzdem angenommen. Leertaste setzt fort.", 17, DIM, font, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	elif main.speed != 1.0:
-		text(Vector2(0, 74), "Zeit x%s" % str(main.speed), 18, WARN, bold, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	if main.menu_open:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0.01, 0.03, 0.6))
-		var m := size * 0.5 - Vector2(210, 160)
+		var m := size * 0.5 - Vector2(210, 240)
 		button(Rect2(m, Vector2(420, 56)), "Weiter", main.toggle_menu, false, 24)
-		button(Rect2(m + Vector2(0, 70), Vector2(420, 50)), "Grafik: %s" % Space.QUALITY[main.quality], main.cycle_quality)
-		button(Rect2(m + Vector2(0, 134), Vector2(420, 50)), "Tastenübersicht (H)", main.toggle_help)
-		button(Rect2(m + Vector2(0, 198), Vector2(420, 50)), "Schlacht neu beginnen" if main.campaign.is_empty() else "Rückzug der ganzen Flotte",
+		button(Rect2(m + Vector2(0, 70), Vector2(420, 50)), "Tempo: x%s" % str(main.speed), main.cycle_speed)
+		button(Rect2(m + Vector2(0, 134), Vector2(420, 50)), "Grafik: %s" % Space.QUALITY[main.quality], main.cycle_quality)
+		button(Rect2(m + Vector2(0, 198), Vector2(420, 50)), "Ton: %s" % ("aus" if AudioServer.is_bus_mute(0) else "an"), main.toggle_sound)
+		button(Rect2(m + Vector2(0, 262), Vector2(420, 50)), "Vollbild an / aus", main.toggle_fullscreen)
+		button(Rect2(m + Vector2(0, 326), Vector2(420, 50)), "Tastenübersicht (H)", main.toggle_help)
+		button(Rect2(m + Vector2(0, 390), Vector2(420, 50)), "Schlacht neu beginnen" if main.campaign.is_empty() else "Rückzug der ganzen Flotte",
 			main.start_deploy if main.campaign.is_empty() else main.withdraw)
 		if main.campaign.is_empty():
-			button(Rect2(m + Vector2(0, 262), Vector2(420, 50)), "Hauptmenü", main.quit)
-	elif not main.show_help and b.time < 25.0:
-		_hints(["H: alle Tasten", "Leertaste: Pause, V: Vogelperspektive", "Tab: Ziel wählen, C: Kurs aufs Ziel", "0 und F1: alle Schiffe greifen an"])
+			button(Rect2(m + Vector2(0, 454), Vector2(420, 50)), "Hauptmenü", main.quit)
+	elif not main.show_help and b.time < 30.0:
+		if main.bird_view:
+			_hints(["Linksklick: wählen oder Ziel erfassen", "Rechtsklick: bewegen oder angreifen", "V: zurück auf die Brücke"])
+		else:
+			_hints(["1 bis 9: jemanden rufen", "Rechte Maustaste halten: umsehen", "V: Vogelperspektive, H: Tasten"])
 
 
 func _hints(lines: Array) -> void:
 	var y := size.y - 24.0 * lines.size()
+	if main.mode == Main.Mode.BATTLE:
+		draw_rect(Rect2(size.x - 370, y - 24, 346, 24.0 * lines.size() + 14), Color(BG, 0.75))
 	for l: String in lines:
-		text(Vector2(size.x - 520 if main.mode == Main.Mode.BATTLE else 40.0, y), l, 16, DIM,
+		text(Vector2(size.x - 530 if main.mode == Main.Mode.BATTLE else 40.0, y), l, 16, DIM,
 			font, HORIZONTAL_ALIGNMENT_RIGHT if main.mode == Main.Mode.BATTLE else HORIZONTAL_ALIGNMENT_LEFT, 490)
 		y += 24.0
 
@@ -519,30 +667,32 @@ func _end() -> void:
 
 
 func _help() -> void:
-	var w := 1500.0
-	var h := 760.0
+	var w := 1180.0
+	var h := 560.0
 	var o := (size - Vector2(w, h)) * 0.5
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0.01, 0.03, 0.55))
 	draw_rect(Rect2(o, Vector2(w, h)), Color(0.015, 0.035, 0.07, 0.97))
 	draw_rect(Rect2(o, Vector2(w, h)), LINE, false, 1.0)
 	text(o + Vector2(40, 56), "Tasten in der Schlacht", 30, TEXT, bold)
 	text(o + Vector2(w - 340, 54), "H schließt die Übersicht", 18, DIM, font, HORIZONTAL_ALIGNMENT_RIGHT, 300)
-	var cols := [[Hotkeys.LIST[0], Hotkeys.LIST[1]], [Hotkeys.LIST[2]], [Hotkeys.LIST[3]]]
-	for i in 3:
-		var x := o.x + 40 + i * 490
-		var y := o.y + 104
-		for cat: Array in cols[i]:
-			text(Vector2(x, y), cat[0], 21, SHIELD, bold)
-			y += 30
-			for k: Array in cat[1]:
-				if k[2] == "":
-					continue
-				text(Vector2(x, y), k[2], 17, WARN, bold)
-				text(Vector2(x + 132, y), k[3], 17, TEXT)
-				y += 27
-			y += 18
-	var fy := o.y + h - 96
-	text(Vector2(o.x + 40, fy), "Brücke", 19, SHIELD, bold)
-	text(Vector2(o.x + 172, fy), "Maus: umsehen, WASD: gehen, Linksklick: Ziel oder Schiff wählen, Rechtsklick: gewählte Schiffe greifen das anvisierte Ziel an", 17)
-	text(Vector2(o.x + 40, fy + 32), "Vogelsicht", 19, SHIELD, bold)
-	text(Vector2(o.x + 172, fy + 32), "WASD: schieben, Mausrad: Zoom, Q / E: drehen, Links ziehen: Schiffe wählen, Rechtsklick: bewegen oder angreifen", 17)
+	var y := o.y + 104
+	for cat: Array in Hotkeys.LIST:
+		text(Vector2(o.x + 40, y), cat[0], 21, SHIELD, bold)
+		y += 34
+		for k: Array in cat[1]:
+			if k[2] != "":
+				text(Vector2(o.x + 40, y), k[2], 18, WARN, bold)
+				text(Vector2(o.x + 160, y), k[3], 18, TEXT)
+				y += 32
+	var x := o.x + 580
+	y = o.y + 104
+	for part: Array in [["Auf der Brücke", [["1 bis 5", "Kapitän rufen"], ["6 bis 9", "Steuer, Waffen, Sensorik, alle Schiffe"], ["1 bis 9", "im Gespräch: Antwort wählen"], ["Rechts halten", "umsehen"]]],
+			["In der Vogelperspektive", [["1 bis 5", "Schiff wählen, mit Umschalt mehrere"], ["Linksklick", "wählen, ziehen für mehrere, Feind als Ziel"], ["Rechtsklick", "bewegen oder angreifen"], ["WASD, Mausrad", "verschieben und zoomen"]]]]:
+		text(Vector2(x, y), part[0], 21, SHIELD, bold)
+		y += 34
+		for k: Array in part[1]:
+			text(Vector2(x, y), k[0], 18, WARN, bold)
+			text(Vector2(x + 150, y), k[1], 18, TEXT)
+			y += 32
+		y += 22
+	text(o + Vector2(40, h - 36), "Blaster feuern von selbst. Kapitäne nutzen ihre Fähigkeiten auch allein, wenn du es ihnen nicht vorgibst.", 17, DIM)

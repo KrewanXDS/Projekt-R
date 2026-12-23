@@ -1,0 +1,95 @@
+class_name Fighters
+extends Node3D
+## Zeichnet alle Jäger und Bomber. Je Fraktion und Typ ein MultiMesh.
+
+const MAX := 96
+
+var battle: Battle
+var sets := {}
+
+
+func _ready() -> void:
+	for faction: String in ShipDB.FACTIONS:
+		for kind: String in ShipDB.SQUADRONS:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = _mesh(faction, kind)
+			mm.instance_count = MAX
+			mm.visible_instance_count = 0
+			mm.custom_aabb = AABB(Vector3.ONE * -40000, Vector3.ONE * 80000)
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			add_child(mi)
+			sets[faction + kind] = mm
+
+
+func render() -> void:
+	var used := {}
+	for s in battle.squadrons:
+		var key: String = s.home.faction + s.kind
+		var mm: MultiMesh = sets[key]
+		var n: int = used.get(key, 0)
+		for c in s.crafts:
+			if n >= MAX or c.delay > 0.0:
+				continue
+			var dir := c.vel.normalized() if c.vel.length_squared() > 0.01 else s.home.forward()
+			var up := Vector3.UP
+			if c.breaking > 0.0:
+				up = (Vector3.UP + c.away).normalized()       # legt sich in die Kurve
+			if absf(dir.dot(up)) > 0.98:
+				up = Vector3.BACK
+			mm.set_instance_transform(n, Transform3D(Basis.looking_at(dir, up), c.pos))
+			n += 1
+		used[key] = n
+	for key: String in sets:
+		(sets[key] as MultiMesh).visible_instance_count = used.get(key, 0)
+
+
+## Kleiner Rumpf mit Flügeln, Kanzel und Triebwerksglut. Vorn ist -Z.
+func _mesh(faction: String, kind: String) -> ArrayMesh:
+	var f: Dictionary = ShipDB.FACTIONS[faction]
+	var union: bool = f.form == "union"
+	var big := kind == "bomber"
+	var hull := SurfaceTool.new()
+	hull.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body := CapsuleMesh.new()
+	body.radius = 1.5 if big else 1.1
+	body.height = 14.0 if big else 13.0
+	body.radial_segments = 14
+	hull.append_from(body, 0, Transform3D(Basis(Vector3.RIGHT, PI * 0.5).scaled_local(Vector3(1.2, 1, 0.8)), Vector3.ZERO))
+	var span := 11.0 if big else 8.0
+	for s: float in [-1.0, 1.0]:
+		var wing := PrismMesh.new()
+		wing.size = Vector3(7.5 if big else 6.0, span * 0.7, 0.35)
+		wing.left_to_right = 0.95 if union else 0.05
+		# Prisma flach legen: Grundlinie am Rumpf, Spitze nach außen
+		var b := Basis(Vector3(0, 0, 1), Vector3(s, 0.12 if union else -0.22, 0).normalized(), Vector3(0, 1, 0))
+		if b.determinant() < 0.0:
+			b.x = -b.x
+			wing.left_to_right = 1.0 - wing.left_to_right
+		hull.append_from(wing, 0, Transform3D(b, Vector3(s * (span * 0.35 + 0.8), 0, 1.5)))
+		var pod := CapsuleMesh.new()
+		pod.radius = 0.75 if big else 0.5
+		pod.height = 6.5
+		hull.append_from(pod, 0, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(s * (3.0 if big else 2.2), -0.3, 2.8)))
+	var mesh := hull.commit()
+	var m := StandardMaterial3D.new()
+	m.albedo_color = (f.hull as Color).lightened(0.12) if union else Color(0.36, 0.13, 0.10)
+	m.metallic = 0.55
+	m.roughness = 0.42
+	mesh.surface_set_material(0, m)
+	var glow := SurfaceTool.new()
+	glow.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for s: float in [-1.0, 1.0]:
+		var flame := CapsuleMesh.new()
+		flame.radius = 0.55
+		flame.height = 11.0
+		glow.append_from(flame, 0, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(s * (3.0 if big else 2.2), -0.3, 10.0)))
+	glow.commit(mesh)
+	var g := StandardMaterial3D.new()
+	g.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	g.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var c: Color = f.engine
+	g.albedo_color = Color(c.r * 2.2, c.g * 2.2, c.b * 2.2)
+	mesh.surface_set_material(1, g)
+	return mesh

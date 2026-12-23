@@ -46,8 +46,9 @@ static func _economy(g: Galaxy, id: String) -> void:
 		for s: Dictionary in own:
 			if not s.yard.is_empty() or orders > 2:
 				continue
-			for cls: String in ["schlachtschiff", "kreuzer", "fregatte"]:
-				if g.rng.randf() < 0.5 and g.order_ship(s.id, cls):
+			# Große Schiffe zuerst, Spezialschiffe seltener.
+			for cls: String in ["schlachtschiff", "traeger", "kreuzer", "torpedoschiff", "reparaturschiff", "fregatte"]:
+				if g.rng.randf() < (0.2 if cls == "reparaturschiff" else 0.35 if cls in ["traeger", "torpedoschiff"] else 0.5) and g.order_ship(s.id, cls):
 					orders += 1
 					break
 	# Ausbau. Eine Reserve bleibt für Schiffe übrig.

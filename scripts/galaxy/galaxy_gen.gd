@@ -104,7 +104,7 @@ static func _found_empires(g: Galaxy) -> void:
 			if g.systems[n].owner == "":
 				g.systems[n].owner = id
 				break
-		var classes := ["kreuzer", "kreuzer", "fregatte", "fregatte", "fregatte"]
+		var classes := ["kreuzer", "torpedoschiff", "fregatte", "reparaturschiff", "fregatte"]
 		if id == g.player:
 			classes.push_front("schlachtschiff")
 		else:

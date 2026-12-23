@@ -29,6 +29,21 @@ Du gewinnst mit 60 Prozent aller Systeme.
 
 Spielstände und Einstellungen liegen in `%APPDATA%\Godot\app_userdata\Projekt R`.
 
+## Schlacht
+
+| Taste | Wirkung |
+| --- | --- |
+| 1 bis 9 | auf der Brücke: Kapitäne und Crew rufen, im Gespräch die Antwort wählen |
+| Q, E, R | Spezialfähigkeiten |
+| J, N | Vorschlag annehmen oder ablehnen |
+| G | Eingriffsgruppe rufen |
+| V | Brücke oder Vogelperspektive |
+| Leertaste | Pause, Befehle bleiben möglich |
+| H, Esc | Hilfe, Menü |
+
+Auf der Brücke sitzt du im Kommandosessel und führst über Gespräche. In der Vogelperspektive wählst du Schiffe mit
+Linksklick und schickst sie mit Rechtsklick los.
+
 ## Entwicklung
 
 Godot 4.8, reines GDScript. Projektordner in Godot öffnen und F5 drücken.

@@ -202,6 +202,12 @@ func shield_hit(world: Vector3, strength: float) -> void:
 	hit_i = (hit_i + 1) % 6
 
 
+func shield_flash() -> void:
+	for i in 6:
+		var d := Vector3(randf_range(-1, 1), randf_range(-0.6, 1), randf_range(-1, 1)).normalized()
+		hits[i] = Vector4(d.x, d.y, d.z, 1.0)
+
+
 func step(dt: float) -> void:
 	for i in 6:
 		if hits[i].w > 0.0:
@@ -213,6 +219,8 @@ func step(dt: float) -> void:
 	if ship.subs.antrieb <= 0.0:
 		p = 0.12 + 0.1 * randf()
 	engine_mat.set_shader_parameter("power", p)
+	if ship.effects.has("turbo"):
+		p = 2.0
 	var h := ship.hull / ship.max_hull
 	hull_mat.set_shader_parameter("damage", clampf((1.0 - h) * 0.85, 0.0, 1.0))
 	if h < 0.45:

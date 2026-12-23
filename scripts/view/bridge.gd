@@ -9,8 +9,11 @@ var battle: Battle
 var ship: Ship
 var cam: Camera3D
 var yaw := 0.0
-var pitch := -0.06
+var pitch := -0.03
 var walker := Vector3(0, 0, 3.4)
+var seated := true              # im Kommandosessel, sonst frei begehbar
+var speaker_holo: MeshInstance3D   # Gesprächspartner über dem Holotisch
+var _speaker := ""
 var shake := 0.0
 var alert_lights: Array[OmniLight3D] = []
 var screens: Array[ShaderMaterial] = []
@@ -71,7 +74,7 @@ func _materials() -> void:
 	n.color_ramp = ramp
 	n.generate_mipmaps = true
 	for d: Array in [["wall", Color(0.26, 0.28, 0.31), 0.15, 0.55], ["frame", Color(0.11, 0.12, 0.135), 0.35, 0.42],
-			["floor", Color(0.085, 0.09, 0.10), 0.25, 0.42], ["trim", Color(0.32, 0.33, 0.35), 0.5, 0.32], ["seat", Color(0.028, 0.028, 0.032), 0.0, 0.72]]:
+			["floor", Color(0.06, 0.064, 0.072), 0.0, 0.78], ["trim", Color(0.32, 0.33, 0.35), 0.5, 0.32], ["seat", Color(0.028, 0.028, 0.032), 0.0, 0.72]]:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = d[1]
 		m.metallic = d[2]
@@ -354,6 +357,29 @@ func _holotable() -> void:
 		holo[s] = m
 
 
+## Zeigt den Sprecher als Hologramm über dem Tisch. id "" blendet aus.
+func show_speaker(id: String, color: Color, talking: float) -> void:
+	if speaker_holo == null:
+		speaker_holo = MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2.ONE * 1.25
+		speaker_holo.mesh = q
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/portrait_3d.gdshader")
+		speaker_holo.material_override = m
+		speaker_holo.position = Vector3(0, 1.72, -1.3)
+		speaker_holo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		speaker_holo.layers = 2
+		add_child(speaker_holo)
+	speaker_holo.visible = id != ""
+	if id == "":
+		return
+	if id != _speaker:
+		_speaker = id
+		Portrait.apply(speaker_holo.material_override, id, color)
+	(speaker_holo.material_override as ShaderMaterial).set_shader_parameter("talk", talking)
+
+
 func _lights() -> void:
 	for d: Array in [[Vector3(-5.4, 3.4, -1.8), 3.6, 13.0], [Vector3(5.4, 3.4, -1.8), 3.6, 13.0], [Vector3(-4.6, 3.4, 4.2), 3.6, 14.0], [Vector3(4.6, 3.4, 4.2), 3.6, 14.0]]:
 		var l := OmniLight3D.new()
@@ -386,6 +412,9 @@ func look(rel: Vector2) -> void:
 	var k := 0.0022 * float(Settings.value("spiel/maus"))
 	yaw -= rel.x * k
 	pitch = clampf(pitch - rel.y * k, -1.35, 1.35)
+	if seated:
+		yaw = clampf(yaw, -2.1, 2.1)
+		pitch = clampf(pitch, -0.7, 0.8)
 
 
 func walk(dt: float) -> void:
@@ -416,6 +445,11 @@ func _free(p: Vector3) -> bool:
 
 
 func _place() -> void:
+	if seated:
+		var q := shake * shake * 0.10
+		cam.position = Vector3(randf_range(-q, q), 1.86 + randf_range(-q, q), 4.62)
+		cam.rotation = Vector3(pitch, yaw, randf_range(-q, q) * 0.3)
+		return
 	var on_podium := absf(walker.x) < 3.5 and walker.z > 2.2 and walker.z < 6.6
 	walker.y = lerpf(walker.y, 0.44 if on_podium else 0.0, 0.2)
 	var s := shake * shake * 0.12

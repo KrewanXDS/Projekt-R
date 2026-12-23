@@ -1,6 +1,6 @@
 class_name BirdCamera
 extends Camera3D
-## Vogelperspektive: WASD schieben, Mausrad zoomen, Q und E drehen.
+## Vogelperspektive: WASD schieben, Mausrad zoomen.
 
 var focus := Vector3.ZERO
 var zoom := 3600.0
@@ -15,7 +15,7 @@ func _init() -> void:
 	far = 150000.0
 
 
-func step(dt: float, rotate_keys := true) -> void:
+func step(dt: float) -> void:
 	var v := Vector3.ZERO
 	if Input.is_physical_key_pressed(KEY_W): v.z -= 1.0
 	if Input.is_physical_key_pressed(KEY_S): v.z += 1.0
@@ -23,9 +23,6 @@ func step(dt: float, rotate_keys := true) -> void:
 	if Input.is_physical_key_pressed(KEY_D): v.x += 1.0
 	focus += Basis(Vector3.UP, turn) * v * _zoom * 0.9 * dt
 	focus = focus.clamp(Vector3(-6500, 0, -6500), Vector3(6500, 0, 6500))
-	if rotate_keys:
-		if Input.is_physical_key_pressed(KEY_Q): turn -= dt * 1.3
-		if Input.is_physical_key_pressed(KEY_E): turn += dt * 1.3
 	_zoom = lerpf(_zoom, zoom, minf(1.0, dt * 9.0))
 	place()
 

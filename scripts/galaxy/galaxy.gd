@@ -130,7 +130,7 @@ func combat_mods(id: String) -> Dictionary:
 func ship_power(owner: String, s: Dictionary) -> float:
 	var c: Dictionary = ShipDB.CLASSES[s["class"]]
 	var m := combat_mods(owner)
-	var guns := float(c.laser) * 8.5 + float(c.kanone) * 12.4 + float(c.torpedo) * 8.0
+	var guns := float(c.laser) * 8.5 + float(c.kanone) * 12.4 + float(c.torpedo) * 8.0 + float(GalaxyDB.SHIPS[s["class"]].support)
 	var body := float(c.hull) * float(m.hull) * float(s.hull) + 4.0 * float(c.shield) * float(m.shield) * 0.6
 	return sqrt(guns * float(m.dmg) * body) / 10.0
 
@@ -516,16 +516,23 @@ func split(f: Dictionary, ids: Array) -> Dictionary:
 	return new_fleet(f.owner, f.at, out)
 
 
+## Der Kapitän des neuen Flaggschiffs übernimmt das alte.
 func set_flagship(ship_id: int) -> void:
+	var ship := {}
+	var old := {}
 	for f: Dictionary in fleets_of(player):
 		for s: Dictionary in f.ships:
-			var on: bool = s.id == ship_id
-			if on and not s.flag:
-				s.erase("captain")
-				s.captain = {}
-			elif s.flag and not on:
-				s.captain = _new_captain(me())
-			s.flag = on
+			if s.id == ship_id:
+				ship = s
+			if s.flag:
+				old = s
+	if ship.is_empty() or ship == old:
+		return
+	if not old.is_empty():
+		old.flag = false
+		old.captain = ship.captain if not ship.captain.is_empty() else _new_captain(me())
+	ship.flag = true
+	ship.captain = {}
 
 
 func scrap(f: Dictionary, ship_id: int) -> void:
@@ -1026,7 +1033,7 @@ func finish_battle(b: Dictionary, winner_id: int, hulls: Dictionary) -> Dictiona
 				f.ships.erase(s)
 				res.lost[f.owner].append(s)
 				had_flag = had_flag or s.flag
-				_add_score(other.owner, f.owner, {"fregatte": 1.0, "kreuzer": 2.5, "schlachtschiff": 7.0}[s["class"]])
+				_add_score(other.owner, f.owner, GalaxyDB.SHIPS[s["class"]].score)
 	if win.ships.is_empty():
 		fleets.erase(win)
 	_send_home(lose)

@@ -75,12 +75,16 @@ const BUILDING_ORDER: Array[String] = ["mine", "handel", "labor", "akademie", "w
 const MAX_LEVEL := 3
 
 ## speed: Karteneinheiten je Tag, yard: nötige Werftstufe.
+## score: Kriegspunkte für den Gegner bei Verlust. support: Kampfwert der Fähigkeiten, der nicht in den Geschützen steckt.
 const SHIPS := {
-	"fregatte": {"cost": {"credits": 120, "metall": 100, "besatzung": 25}, "days": 30, "upkeep": 0.5, "speed": 15.0, "yard": 1},
-	"kreuzer": {"cost": {"credits": 280, "metall": 260, "besatzung": 60}, "days": 60, "upkeep": 1.3, "speed": 12.0, "yard": 2},
-	"schlachtschiff": {"cost": {"credits": 750, "metall": 720, "besatzung": 160}, "days": 120, "upkeep": 3.2, "speed": 9.0, "yard": 3, "tech": ["flottenbau", 2]},
+	"fregatte": {"cost": {"credits": 120, "metall": 100, "besatzung": 25}, "days": 30, "upkeep": 0.5, "speed": 15.0, "yard": 1, "score": 1.0, "support": 0.0},
+	"torpedoschiff": {"cost": {"credits": 190, "metall": 170, "besatzung": 35}, "days": 45, "upkeep": 0.85, "speed": 13.0, "yard": 2, "score": 1.6, "support": 0.0},
+	"reparaturschiff": {"cost": {"credits": 200, "metall": 160, "besatzung": 45}, "days": 45, "upkeep": 0.9, "speed": 13.0, "yard": 2, "score": 1.8, "support": 45.0},
+	"kreuzer": {"cost": {"credits": 280, "metall": 260, "besatzung": 60}, "days": 60, "upkeep": 1.3, "speed": 12.0, "yard": 2, "score": 2.5, "support": 0.0},
+	"traeger": {"cost": {"credits": 480, "metall": 430, "besatzung": 120}, "days": 90, "upkeep": 2.1, "speed": 10.0, "yard": 3, "tech": ["flottenbau", 1], "score": 4.5, "support": 110.0},
+	"schlachtschiff": {"cost": {"credits": 750, "metall": 720, "besatzung": 160}, "days": 120, "upkeep": 3.2, "speed": 9.0, "yard": 3, "tech": ["flottenbau", 2], "score": 7.0, "support": 35.0},
 }
-const SHIP_ORDER: Array[String] = ["fregatte", "kreuzer", "schlachtschiff"]
+const SHIP_ORDER: Array[String] = ["fregatte", "torpedoschiff", "reparaturschiff", "kreuzer", "traeger", "schlachtschiff"]
 
 const TECH_COST: Array[float] = [800.0, 2200.0, 5000.0, 10000.0]
 ## Jede Linie hat vier Stufen, jede Stufe zählt step dazu.
@@ -94,7 +98,7 @@ const TECHS := {
 	"antrieb": {"label": "Antrieb", "group": "Militär", "step": 0.10, "text": "+10 % Tempo auf der Karte, +4 % in der Schlacht",
 		"names": ["Fusionsantrieb", "Hyperspulen", "Sprungkompass", "Transitkerne"]},
 	"flottenbau": {"label": "Flottenbau", "group": "Militär", "step": 0.08, "text": "8 % schnellerer Schiffbau",
-		"names": ["Modulbauweise", "Großkampfschiffe", "Orbitaldocks", "Autowerften"], "special": {2: "Schaltet Schlachtschiffe frei"}},
+		"names": ["Modulbauweise", "Großkampfschiffe", "Orbitaldocks", "Autowerften"], "special": {1: "Schaltet Hangarschiffe frei", 2: "Schaltet Schlachtschiffe frei"}},
 	"bergbau": {"label": "Bergbau", "group": "Wirtschaft", "step": 0.12, "text": "+12 % Metall",
 		"names": ["Tiefenbohrer", "Asteroidenfang", "Erzschmelzen", "Kernabbau"]},
 	"handel": {"label": "Handel", "group": "Wirtschaft", "step": 0.12, "text": "+12 % Credits",

@@ -49,12 +49,15 @@ func play_at(what: String, pos: Vector3, db := 0.0) -> void:
 
 
 func shot(kind: String, pos: Vector3, own: bool) -> void:
+	var db := -4.0 if own else -9.0
+	if kind == "jaeger":
+		db = -17.0
 	# Höchstens alle paar Millisekunden ein Schuss je Art, sonst wird es Brei.
 	var now := Time.get_ticks_msec()
 	if now - int(last.get(kind, 0)) < 45:
 		return
 	last[kind] = now
-	play_at(kind, pos, -4.0 if own else -9.0)
+	play_at({"jaeger": "laser", "bombe": "torpedo"}.get(kind, kind), pos, db)
 
 
 func ui(what: String, db := -8.0) -> void:
