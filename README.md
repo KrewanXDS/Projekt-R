@@ -1,7 +1,7 @@
 # Projekt R
 
 Action-RTS im Weltraum. Du führst dein Reich und deine Flotten von der Brücke deines Mutterschiffs aus.
-Aktueller Stand: **Grundgerüst der Kampagne** mit Galaxiekarte, dazu die Raumschlacht.
+Die Galaxiekarte ist rundenbasiert, die Schlachten laufen in Echtzeit.
 
 ## Spielen
 
@@ -14,22 +14,25 @@ Nur wenn sich die Godot-Version ändert, musst du die ZIP noch einmal laden. Das
 
 Jeder Stand auf `main` wird geprüft und automatisch als [Release](https://github.com/KrewanXDS/Projekt-R/releases) veröffentlicht.
 
-## Kampagne
+## Galaxie erobern
 
 Der Holotisch auf der Brücke ist die Galaxiekarte, die Konsolen öffnen Forschung, Schiffbau und Diplomatie.
 Vor dem Fenster liegt der Planet des Systems, in dem dein Flaggschiff steht, oder unterwegs der Hyperraum.
-Du gewinnst mit 60 Prozent aller Systeme.
+Du gewinnst mit 75 Prozent aller Systeme oder wenn der Gegner untergeht.
 
+- **Runden:** Eine Runde ist ein Monat. Flotten ziehen sofort, so weit ihre Reichweite geht. Weite Wege gehen am Ende der nächsten Runden weiter. Beendest du die Runde, ziehen die anderen, danach wird gebaut, geforscht und erobert.
+- **Republik:** Menschen und Aliens mit großen, robusten Schiffen, bis zu 25 je Flotte. **Konföderation:** Schwärme leichter Schiffe mit viel Feuerkraft und wenig Schutz, bis zu 50 je Flotte. Dazu kommen neutrale Piraten.
 - **Orte:** Planeten, Asteroidenfelder, Nebel, Trümmerfelder und Schwarze Löcher. Jeder Ort entwickelt sich, seine Stufe begrenzt die Gebäude.
 - **Knotenpunkte** liegen zentral, beschleunigen Reisen und starten weiter entwickelt. **Einzigartige Orte** (golden) wie die Titanwerften geben besondere Vorteile.
-- **Schiffe** schaltest du unter Forschung erst frei und verbesserst sie danach. Eine Flotte fasst bis zu 50 Schiffe.
+- **Schiffe** schaltest du unter Forschung erst frei und verbesserst sie danach.
 
 | Taste | Wirkung |
 | --- | --- |
 | H | alle Tasten anzeigen, auch in der Schlacht |
 | V | Galaxiekarte oder Brücke |
 | Q | in den Kommandosessel setzen oder aufstehen |
-| Leertaste, 1 bis 5 | Pause, Geschwindigkeit |
+| Leertaste, Eingabe | Runde beenden |
+| 1 bis 9 | Flotte wählen |
 | F, P, G, K, R, L | Forschung, Schiffbau, Flotten, Diplomatie, Reich, Logbuch |
 | Rechtsklick | gewählte Flotte schicken, mit Umschalt Ziele anhängen |
 | Tab, U | nächste Flotte, nächste untätige Flotte |

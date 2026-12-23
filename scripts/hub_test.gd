@@ -64,7 +64,7 @@ static func run(app: App, dir: String, only: String) -> void:
 	_expect(h.in_hyperspace(), "Flaggschiff ist unterwegs")
 	await _shot(h, "6_flotte", 0.2)
 	h._set_view(Hub.View.BRIDGE)
-	await _shot(h, "7_hyperraum", 1.0)
+	await _shot(h, "7_hyperraum", 1.2)
 	_finish_flights(h)
 	await _shot(h, "21_ankunft", 0.6)
 	for i in 3:
@@ -95,9 +95,9 @@ static func run(app: App, dir: String, only: String) -> void:
 	# Eine Schlacht im Großkampfschiff, eine von einer Fregatte aus
 	for name_part: String in ["erste", "zweite"]:
 		await _battle(app, name_part)
-		if not h.flag_fleet().is_empty():
-			var small: Dictionary = h.flag_fleet().ships.filter(func(s: Dictionary) -> bool: return s["class"] == "r_fregatte")[0]
-			g.set_flagship(small.id)
+		var small := g.new_ship("republik", "r_fregatte")
+		h.flag_fleet().ships.append(small)
+		g.set_flagship(small.id)
 	h.show_system(g.systems.filter(func(s: Dictionary) -> bool: return s.special == "titanwerft")[0].id)
 	await _shot(h, "15_titanwerft", 1.0)
 	h.show_system(g.systems.filter(func(s: Dictionary) -> bool: return s.hub)[0].id)
@@ -147,6 +147,7 @@ static func _battle(app: App, foe: String) -> void:
 	var h := app.hub
 	var g := h.galaxy
 	h.ui.close_all()
+	_finish_flights(h)
 	var own := h.flag_fleet()
 	var roles := ["kreuzer", "torpedo", "hilfe", "traeger", "fregatte", "fregatte", "fregatte", "fregatte", "kreuzer", "torpedo"]
 	var target := g.new_fleet("konfoederation", own.at, roles.map(func(r: String) -> Dictionary: return g.new_ship("konfoederation", ShipDB.class_of("konfoederation", r))))

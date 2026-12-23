@@ -870,7 +870,7 @@ func _p_main() -> Control:
 	return UiKit.column([UiKit.label("PROJEKT R", 74, UiKit.TEXT, true),
 		UiKit.label(Updater.version_text(), 17, UiKit.DIM)] + news + [HSeparator.new(),
 		_big("Fortsetzen", _continue, "%s, %s" % [saves[0].title, "Runde %d" % saves[0].turn] if not saves.is_empty() else "", "" if not saves.is_empty() else "Noch kein Spielstand"),
-		_big("Neue Kampagne", show_popup.bind("neu")),
+		_big("Galaxie erobern", show_popup.bind("neu")),
 		_big("Spiel laden", show_popup.bind("laden"), "", "" if not saves.is_empty() else "Noch kein Spielstand"),
 		_big("Einzelne Schlacht", func() -> void: hub.single_battle_wanted.emit()),
 		_big("Optionen", show_popup.bind("optionen")),
@@ -901,7 +901,7 @@ func _p_new() -> Control:
 	var hard: Array = [UiKit.wide(UiKit.label("Gegner", 17), 190)]
 	for i in ShipDB.DIFFICULTY.size():
 		hard.append(UiKit.button(ShipDB.DIFFICULTY[i], _pick.bind("difficulty", i), "Einkommen der Gegner: %d %%" % int(100.0 * GalaxyDB.DIFFICULTY_INCOME[i]), "", _setup.difficulty == i))
-	return _window("Neue Kampagne", UiKit.column([UiKit.row(cards, 10), UiKit.row(sizes), UiKit.row(hard), _big("Kampagne beginnen (Eingabe)", _start)], 16), close_popup, 800.0)
+	return _window("Galaxie erobern", UiKit.column([UiKit.row(cards, 10), UiKit.row(sizes), UiKit.row(hard), _big("Beginnen (Eingabe)", _start)], 16), close_popup, 800.0)
 
 
 func _p_welcome() -> Control:

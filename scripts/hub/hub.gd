@@ -303,7 +303,7 @@ func _process(delta: float) -> void:
 		refresh_map()
 	_step_window(dt)
 	# Auf der Brücke soll man den Hyperraum auch sehen, auf der Karte zählt Tempo.
-	map.pace = 2.0 if view == View.BRIDGE and in_hyperspace() else 0.45
+	map.pace = 3.0 if view == View.BRIDGE and in_hyperspace() else 0.45
 	map.step(dt)
 	_step_camera(dt)
 	ui.step(dt)

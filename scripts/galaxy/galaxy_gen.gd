@@ -203,7 +203,7 @@ static func _found_empires(g: Galaxy) -> void:
 	for a: String in order:
 		for b: String in order:
 			if a < b:
-				g.relations[a + "|" + b] = {"value": float(g.rng.randi_range(-25, 25)), "status": GalaxyDB.START_STATUS, "since": 1, "score": 0.0}
+				g.relations[a + "|" + b] = {"value": -60.0 if GalaxyDB.START_STATUS == "krieg" else float(g.rng.randi_range(-25, 25)), "status": GalaxyDB.START_STATUS, "since": 1, "score": 0.0}
 
 
 static func _spawn_pirates(g: Galaxy) -> void:
