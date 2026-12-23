@@ -169,7 +169,7 @@ func _fire() -> void:
 	var dir := (goal - muzzle).normalized()
 	b.shots.fire(muzzle, dir * float(gun.speed), float(gun.dmg) * damage, gun.size, gun.splash, pierce > 0)
 	pierce = maxi(0, pierce - 1)
-	battle.fx.muzzle(muzzle, ShipDB.FACTIONS[ship.faction].bolt, float(gun.size) * 0.13)
+	battle.fx.muzzle(muzzle, ShipDB.FACTIONS[ship.faction].bolt, 0.06 + 0.025 * float(gun.size))
 	battle.sound.shot(gun.mount, muzzle, true)
 	tube.position.z = EASE * float(gun.bore) * 6.0
 	_kick = minf(1.0, _kick + 0.12 * float(gun.size))
