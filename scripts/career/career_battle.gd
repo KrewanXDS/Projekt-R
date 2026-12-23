@@ -124,13 +124,16 @@ func _extras() -> void:
 		freighters.append(s)
 	for i in int(mission.get("werfer", 0)):
 		var a := (float(i) - 1.0) * 1.15
-		var s := _extra(ShipDB.class_of(factions[1], "hilfe"), "Schildwerfer %d" % (i + 1), 1, enemy_flagship.position + Vector3(sin(a) * 1050.0, 0, 750.0 * cos(a) - 250.0))
+		var s := _extra(ShipDB.class_of(factions[1], "hilfe"), "Schildwerfer %d" % (i + 1), 1, enemy_flagship.position + Vector3(sin(a) * 1050.0, 0, 750.0 * cos(a) - 250.0),
+			{"dmg": 0.8, "speed": 1.0, "hull": 0.6, "shield": 0.6})
 		s.lead = enemy_flagship
 		s.formation = enemy_flagship.basis.inverse() * (s.position - enemy_flagship.position)
 		relays.append(s)
 	if mission.has("dock"):
 		dock_t = mission.dock
 		add_child(DockLook.new(enemy_flagship))
+		enemy_flagship.max_hull *= 1.8           # es wehrt sich lange nicht, soll aber Arbeit machen
+		enemy_flagship.hull = enemy_flagship.max_hull
 	if mission.has("flucht"):
 		flee_t = mission.flucht
 	if mission.has("time"):

@@ -34,8 +34,8 @@ const GUNS := {
 	"schwer": {"label": "Hauptgeschütz", "mount": "kanone", "dmg": 820.0, "reload": 2.6, "heat": 0.30, "cool": 0.12, "speed": 2700.0, "size": 4.4, "splash": 80.0,
 		"barrels": 2, "bore": 0.36, "special": "Lenktorpedos", "special_info": "Vier Torpedos suchen das markierte Ziel", "special_cd": 36.0},
 }
-const FIGHTER := {"dmg": 30.0, "reload": 0.12, "heat": 0.03, "cool": 0.32, "speed": 1900.0, "size": 0.8, "hp": 300.0,
-	"rockets": 6, "rocket_dmg": 340.0, "wing": 6, "lives": 3}
+const FIGHTER := {"dmg": 40.0, "reload": 0.12, "heat": 0.03, "cool": 0.32, "speed": 1900.0, "size": 0.8, "hp": 420.0,
+	"rockets": 6, "rocket_dmg": 340.0, "wing": 6, "wing_hp": 2.4, "refill": 9.0, "lives": 4}
 
 ## Fertigkeiten, je Stufe. Punkte gibt es für gewonnene Missionen.
 const SKILLS := {
@@ -57,13 +57,14 @@ const SIDES := {
 
 ## own und foes: Schiffsrollen, das erste Schiff führt. Die Konföderation und Piraten bringen je Begleiter zwei Schiffe.
 ## goal: vernichten, halten (time), geleit (need), ziele (das feindliche Führungsschiff).
+## edge: Stärke der Gegner, die ersten Missionen sind leichter.
 ## Gimmicks: wellen, minen, sturm (Abstand), werfer, dock (Sekunden), flucht (Sekunden), frachter, lahm, hilfe, sog.
 const MISSIONS := [
-	{"id": "feuertaufe", "rank": 0, "title": "Feuertaufe", "terrain": "offen", "planet": "terran", "enemy": "piraten",
+	{"id": "feuertaufe", "rank": 0, "edge": 0.48, "title": "Feuertaufe", "terrain": "offen", "planet": "terran", "enemy": "piraten",
 		"text": "Piraten plündern die Versorgungsroute. Zeig an deinem Blasterturm, was du gelernt hast, und halte ihnen die Jäger vom Leib.",
 		"gimmick": "Angriff in Wellen", "own": ["traeger", "fregatte"], "foes": ["fregatte", "fregatte"], "goal": "vernichten",
 		"wellen": [{"t": 60.0, "from": "links", "foes": ["fregatte"], "text": "Zweite Welle von Backbord!"}, {"t": 130.0, "from": "rechts", "foes": ["traeger"], "text": "Ein Träger! Achtung, Jäger im Anflug!"}]},
-	{"id": "geleitzug", "rank": 0, "title": "Geleitzug", "terrain": "asteroiden", "planet": "asteroiden", "enemy": "piraten",
+	{"id": "geleitzug", "rank": 0, "edge": 0.75, "title": "Geleitzug", "terrain": "asteroiden", "planet": "asteroiden", "enemy": "piraten",
 		"text": "Vier Frachter mit Nachschub müssen durch das Asteroidenfeld. Mindestens zwei müssen ankommen.",
 		"gimmick": "Frachter beschützen", "own": ["kreuzer", "fregatte"], "foes": ["torpedo"], "goal": "geleit", "frachter": 4, "need": 2,
 		"wellen": [{"t": 40.0, "from": "links", "foes": ["fregatte"], "text": "Sie kommen aus den Asteroiden!"}, {"t": 95.0, "from": "rechts", "foes": ["torpedo"], "text": "Torpedoboote voraus der Frachter!"}]},
@@ -73,10 +74,10 @@ const MISSIONS := [
 	{"id": "ionensturm", "rank": 1, "title": "Ionensturm", "terrain": "nebel", "planet": "gas", "enemy": "feind",
 		"text": "Über dem Gasriesen tobt ein Ionensturm. Jede Front reißt allen Schiffen die Schilde weg, unseren und ihren. Nutze die Sekunden danach.",
 		"gimmick": "Ionenfronten löschen alle Schilde", "own": ["schlachtschiff", "kreuzer", "torpedo"], "foes": ["schlachtschiff", "kreuzer", "kreuzer"], "goal": "vernichten", "sturm": 42.0},
-	{"id": "schwarm", "rank": 2, "title": "Im Schwarm", "terrain": "offen", "planet": "ozean", "enemy": "feind",
+	{"id": "schwarm", "rank": 2, "edge": 0.85, "title": "Im Schwarm", "terrain": "offen", "planet": "ozean", "enemy": "feind",
 		"text": "Dein erster Einsatz im Cockpit. Fliege nah heran und schalte die Teile aus, die dir das Mutterschiff nennt. Unter ihren Schilden trifft dich fast nichts.",
 		"gimmick": "Einzelne Teile auf Befehl ausschalten", "own": ["traeger", "kreuzer", "fregatte"], "foes": ["schlachtschiff", "kreuzer", "fregatte"], "goal": "vernichten"},
-	{"id": "werfer", "rank": 2, "title": "Der Schildring", "terrain": "asteroiden", "planet": "eis", "enemy": "feind",
+	{"id": "werfer", "rank": 2, "edge": 0.75, "title": "Der Schildring", "terrain": "asteroiden", "planet": "eis", "enemy": "feind",
 		"text": "Ihr Führungsschiff steckt in einem Schild, den drei Begleiter speisen. Solange auch nur einer lebt, ist es unverwundbar. Kleine Jäger kommen dort hin, wo wir nicht hinkommen.",
 		"gimmick": "Führungsschiff ist geschützt, bis die Schildwerfer fallen", "own": ["traeger", "kreuzer", "kreuzer"], "foes": ["schlachtschiff", "kreuzer"], "goal": "ziele", "werfer": 3},
 	{"id": "falle", "rank": 3, "title": "Die Falle", "terrain": "truemmer", "planet": "wueste", "enemy": "feind",
@@ -97,7 +98,7 @@ const MISSIONS := [
 	{"id": "nebeljagd", "rank": 5, "title": "Nebeljagd", "terrain": "nebel", "planet": "nebel", "enemy": "feind",
 		"text": "Ihr Kommandeur versteckt sich im Nebel und wartet auf Verstärkung. Finde ihn, bevor er springt.",
 		"gimmick": "Verborgene Feinde, das Ziel flieht", "own": ["traeger", "torpedo", "fregatte", "fregatte"], "foes": ["schlachtschiff", "torpedo", "fregatte"], "goal": "ziele", "flucht": 320.0, "versteckt": true},
-	{"id": "brueckenschlag", "rank": 5, "title": "Brückenschlag", "role": "pilot", "terrain": "truemmer", "planet": "gas", "enemy": "feind",
+	{"id": "brueckenschlag", "rank": 5, "edge": 0.85, "title": "Brückenschlag", "role": "pilot", "terrain": "truemmer", "planet": "gas", "enemy": "feind",
 		"text": "Für diesen Einsatz brauchen wir einen Piloten, dem wir vertrauen. Noch einmal ins Cockpit: Ihre Schlachtlinie muss ohne Brücken und Triebwerke dastehen, wenn unsere Verstärkung kommt.",
 		"gimmick": "Noch einmal im Jäger, Verstärkung nach drei Minuten", "own": ["traeger", "kreuzer"], "foes": ["schlachtschiff", "schlachtschiff", "torpedo"], "goal": "vernichten",
 		"hilfe": [{"t": 180.0, "from": "links", "ships": ["schlachtschiff", "kreuzer"], "text": "Die Verstärkung ist da. Gute Arbeit, Staffel!"}]},

@@ -14,6 +14,26 @@ Nur wenn sich die Godot-Version ändert, musst du die ZIP noch einmal laden. Das
 
 Jeder Stand auf `main` wird geprüft und automatisch als [Release](https://github.com/KrewanXDS/Projekt-R/releases) veröffentlicht.
 
+## Kampagne
+
+Du beginnst in der Republik oder der Konföderation als Kanonier und steigst in 18 Missionen bis zum Admiral auf:
+
+1. **Geschütz** (Kanonier, Geschützführer, später Feuerleitoffizier): Du sitzt in Ego-Perspektive an einem einzelnen Turm, erst auf einer Fregatte, dann auf einem Kreuzer und am Hauptgeschütz des Mutterschiffs.
+2. **Jägerstaffel** (Staffelführer): Du fliegst selbst und schaltest auf Befehl des Mutterschiffs Triebwerke, Türme, Schildgeneratoren, Brücken und ganze Schiffe aus.
+3. **Eigenes Schiff** (Leutnant bis Kapitän): Du führst ein Schiff im Verband des Mutterschiffs, gesteuert wie in der Schlacht.
+4. **Mutterschiff** (Kommodore, Admiral): Du befehligst die ganze Schlacht.
+
+Jede Mission hat eine Besonderheit, zum Beispiel Minen, Ionenstürme, ein Schildring, ein Schiff im Dock oder ein wachsender Sog.
+Ausgeführte Befehle, Abschüsse und zerstörte Teile bringen Verdienste und Auszeichnungen, mit Fertigkeitspunkten verbesserst du Waffen, Technik und Führung.
+
+| Taste | am Geschütz | im Jäger |
+| --- | --- | --- |
+| Maus | zielen | Richtung vorgeben |
+| Links, Rechts | feuern, Zieloptik | feuern, Rakete |
+| W, S, A, D, Umschalt | | Tempo, seitlich ausweichen, Nachbrenner |
+| Q | Spezialschuss | Staffel: Geleit oder Angriff |
+| E | nächster Turm | Ziel oder Schiffsteil markieren |
+
 ## Galaxie erobern
 
 Der Holotisch auf der Brücke ist die Galaxiekarte, die Konsolen öffnen Forschung, Schiffbau und Diplomatie.
@@ -80,8 +100,9 @@ Im Hauptmenü wählst du für die freie Schlacht deine Seite:
 Godot 4.8, reines GDScript. Projektordner in Godot öffnen und F5 drücken.
 
 - `scripts/data/`: Werte der Galaxie (`galaxy_db.gd`), der Schiffe und Kapitäne, hier wird ausbalanciert
-- `scripts/galaxy/`: Regeln, Erzeugung und KI der Kampagne, laufen auch ohne Bild
-- `scripts/hub/`: Brücke, Holotisch und Oberfläche der Kampagne, `map_hotkeys.gd` enthält ihre Tasten
+- `scripts/galaxy/`: Regeln, Erzeugung und KI des Galaxiemodus, laufen auch ohne Bild
+- `scripts/hub/`: Brücke, Holotisch und Oberfläche des Galaxiemodus, `map_hotkeys.gd` enthält ihre Tasten
+- `scripts/career/`: Kampagne mit Rangaufstieg, `career_db.gd` enthält Ränge, Geschütze und Missionen
 - `scripts/battle/`: Regeln der Schlacht, laufen auch ohne Bild
 - `scripts/view/`, `shaders/`: Schiffe, Brücke, Weltraum, Planeten, Effekte
 - `scripts/hotkeys.gd`: Tasten in der Schlacht
@@ -91,6 +112,7 @@ Automatische Prüfungen, jeweils nach `godot --headless --`:
 
 - `--autotest=10=1=6=0`: zehn Schlachten, Stufe (0 bis 2), Schiffe der Republik (6, 12, 25), eigene Seite (0 Republik, 1 Konföderation)
 - `--galaxytest=5=10`: fünf Galaxien je zehn Jahre
-- `--hubtest`: jede Taste, alle Fenster, Speichern und zwei Schlachten der Kampagne
+- `--hubtest`: jede Taste, alle Fenster, Speichern und zwei Schlachten des Galaxiemodus
+- `--careertest=1=18=republik`: die Missionen 1 bis 18 der Kampagne mit einem einfachen Bot, ohne Angaben beide Seiten
 
 Schrift: Exo 2, SIL Open Font License (`fonts/OFL.txt`).

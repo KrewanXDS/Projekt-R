@@ -134,7 +134,9 @@ func setup(m: Dictionary = current()) -> Dictionary:
 			own[i].trust = 0.6 + 0.06 * int(skills.fuehrung)
 			told += 1
 	var hard: int = Settings.value("spiel/gegner")
-	var edge: float = [0.75, 0.95, 1.15][hard]
+	var edge: float = [0.75, 0.95, 1.15][hard] * float(m.get("edge", 1.0))
+	if faction == "konfoederation":
+		edge *= 0.9                      # dünne Hüllen verzeihen weniger, gerade am einzelnen Geschütz
 	var foes := CareerDB.fleet(m.foes, foe, "Klinge" if foe != "piraten" else "Plünderer", 1000)
 	var foe_names: Array = ShipDB.NAMES.get(foe, ShipDB.NAMES.konfoederation)
 	for i in foes.size():

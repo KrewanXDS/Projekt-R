@@ -3,17 +3,36 @@ extends Squadron
 ## Die Staffel des Spielers. Eine Maschine (me) fliegt er selbst, die anderen folgen seinen Befehlen.
 
 var me: Craft
+var _refill := 0.0                      # Sekunden, bis die nächste Ersatzmaschine startet
 var with_me := true                     # Geleit für den Spieler statt Angriff auf sein Ziel
 
 
 func _init(b: Battle, ship: Ship, wingmen: int) -> void:
 	super(b, ship, "jaeger", wingmen + 1, null)
 	call_sign = "Staffel Rot"
+	for c in crafts:
+		c.hp *= float(CareerDB.FIGHTER.wing_hp)
 	me = crafts[crafts.size() - 1]           # hinten, damit die Flugabwehr erst die Nachbarn sieht
 	me.delay = 0.0
 	me.pos = ship.position + ship.forward() * (ship.length * 0.5 + 120.0) + Vector3(0, 40, 0)
 	me.vel = ship.forward() * 160.0
 	me.cd = 1e9
+
+
+## Verluste ersetzt das Mutterschiff nach und nach, solange der Spieler selbst fliegt.
+func step(dt: float) -> void:
+	super(dt)
+	if me == null or not home.alive() or crafts.size() > int(CareerDB.FIGHTER.wing):
+		_refill = float(CareerDB.FIGHTER.refill)
+		return
+	_refill -= dt
+	if _refill <= 0.0:
+		_refill = float(CareerDB.FIGHTER.refill)
+		var c := Craft.new()
+		c.hp = float(spec.hp) * float(CareerDB.FIGHTER.wing_hp)
+		c.delay = 0.1
+		c.pos = home.position
+		crafts.insert(0, c)
 
 
 ## Der Hangar kann die Maschine des Spielers nicht zurückrufen.
