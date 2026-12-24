@@ -246,6 +246,7 @@ static func _commanders(h: Hub) -> void:
 ## Ein Verband ohne Mutterschiff trägt seine Schlacht ohne Rückfrage aus, danach kommt der Bericht.
 static func _automatic(h: Hub) -> void:
 	var g := h.galaxy
+	g.ending = false                   # die Tasten davor haben eine Runde begonnen, deren Flüge hier stören
 	var sys: int = g.systems.filter(func(s: Dictionary) -> bool: return g.fleets_at(s.id).is_empty())[0].id
 	var ships := func(owner: String, n: int) -> Array:
 		return range(n).map(func(i: int) -> Dictionary: return g.new_ship(owner, ShipDB.class_of(owner, ShipDB.ROLES[i % 6])))
