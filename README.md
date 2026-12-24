@@ -56,6 +56,7 @@ Du gewinnst mit 75 Prozent aller Systeme oder wenn der Gegner untergeht.
 - **Republik:** Menschen und Aliens mit großen, robusten Schiffen, bis zu 25 je Flotte. **Konföderation:** Roboter, geführt von den Menschen, die sie gebaut haben (den Erbauern). Schwärme leichter Schiffe mit viel Feuerkraft und wenig Schutz, bis zu 50 je Flotte. Dazu kommen neutrale Piraten.
 - **Orte:** Planeten, Asteroidenfelder, Nebel, Trümmerfelder und Schwarze Löcher. Jeder Ort entwickelt sich, seine Stufe begrenzt die Gebäude.
 - **Knotenpunkte** liegen zentral, beschleunigen Reisen und starten weiter entwickelt. **Einzigartige Orte** (golden) wie die Titanwerften geben besondere Vorteile.
+- **Verteidigung** baust du als Gebäude: erst Geschütz- und Torpedoplattformen, ab Stufe 3 eine Raumstation, auf Stufe 5 eine Sternenfestung. Sie stehen in Schlachten um das System im Feld. Zerstörte Anlagen werden in den Runden danach neu gebaut.
 - **Schiffe** schaltest du unter Forschung erst frei und verbesserst sie danach.
 
 | Taste | Wirkung |

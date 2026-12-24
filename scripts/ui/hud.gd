@@ -400,12 +400,12 @@ func _ship_marker(s: Ship, selected: bool) -> void:
 	var top := p + Vector2(0, -r - 12)
 	if s.hidden:
 		label += " (verborgen)"
-	if s.lead == null and not s.fixed or is_target or b.ships.size() < 14:
+	if s.lead == null and (not s.fixed or s.length > 500.0) or is_target or b.ships.size() < 14:
 		text(top + Vector2(-120, -10), label, 16, c, bold, HORIZONTAL_ALIGNMENT_CENTER, 240)
 	if main.mode == Main.Mode.BATTLE:
 		bar(Rect2(top + Vector2(-32, -5), Vector2(64, 3)), s.shield_ratio(), SHIELD)
 		bar(Rect2(top + Vector2(-32, 0), Vector2(64, 3)), s.hull / s.max_hull, hull_color(s.hull / s.max_hull))
-	elif s.lead == null and not s.fixed or b.ships.size() < 14:
+	elif s.lead == null and (not s.fixed or s.length > 500.0) or b.ships.size() < 14:
 		text(top + Vector2(-120, 6), s.spec.label, 13, DIM, font, HORIZONTAL_ALIGNMENT_CENTER, 240)
 
 
@@ -723,12 +723,13 @@ func _group_panel() -> void:
 
 func _top_line() -> void:
 	var b := main.battle
-	var own := b.enemies_of(1).size()
-	var foe := b.enemies_of(0).size()
+	var own := b.mobile_of(0)
+	var foe := b.mobile_of(1)
 	var c := size.x * 0.5
 	var more: Array[String] = []
 	for k in 2:
-		more.append(" (+%d)" % b.supply[k].size() if not b.supply[k].is_empty() else "")
+		var forts := b.defenses_of(k).size()
+		more.append((" (+%d)" % b.supply[k].size() if not b.supply[k].is_empty() else "") + (", %d Anlagen" % forts if forts > 0 else ""))
 	draw_rect(Rect2(c - 260, 14, 520, 44), Color(BG, 0.6))
 	text(Vector2(c - 330, 44), "%s  %d%s" % [ShipDB.FACTIONS[b.factions[0]].short, own, more[0]], 22, ShipDB.FACTIONS[b.factions[0]].ui, bold, HORIZONTAL_ALIGNMENT_RIGHT, 260)
 	text(Vector2(c + 70, 44), "%d%s  %s" % [foe, more[1], ShipDB.FACTIONS[b.factions[1]].short], 22, ShipDB.FACTIONS[b.factions[1]].ui, bold)
