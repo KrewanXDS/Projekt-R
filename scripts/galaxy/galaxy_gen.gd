@@ -180,7 +180,7 @@ static func _found_empires(g: Galaxy) -> void:
 		g.empires[id] = {
 			"id": id, "alive": true, "capital": home.id,
 			"credits": 400.0, "metall": 350.0,
-			"tech": {}, "research": {}, "queue": [], "used_names": [], "used_captains": [],
+			"tech": {}, "research": {}, "queue": [], "used_names": [], "used_captains": [], "commanders": [],
 		}
 		for t: String in GalaxyDB.tech_lines(id):
 			g.empires[id].tech[t] = 0
@@ -198,8 +198,10 @@ static func _found_empires(g: Galaxy) -> void:
 		var ships: Array = roles.map(func(r: String) -> Dictionary: return g.new_ship(id, ShipDB.class_of(id, r)))
 		if id == g.player:
 			ships[0].flag = true
-			ships[0].captain = {}
 		g.new_fleet(id, home.id, ships)
+		if id == g.player:
+			for i in range(1, mini(ships.size(), 1 + CommanderDB.ACTIVE)):
+				g.promote(ships[i].id)
 	for a: String in order:
 		for b: String in order:
 			if a < b:
