@@ -88,7 +88,7 @@ func setup(b: Battle, entry: Dictionary, s: int, f: String) -> void:
 	role = ShipDB.CLASSES[cls].role
 	side = s
 	faction = f
-	spec = ShipDB.CLASSES[cls]
+	spec = OutfitDB.spec(cls, info.get("outfit", {}))
 	length = spec.length
 	max_hull = spec.hull
 	damage_mod = spec.power
@@ -172,7 +172,7 @@ func _make_parts() -> void:
 		var kind: String = p.kind
 		seen[kind] = seen.get(kind, 0) + 1
 		var info_kind: Dictionary = ShipDB.PARTS[kind]
-		var hp := maxf(90.0, max_hull * float(info_kind.share) / (float(count.triebwerk) if kind == "triebwerk" else 1.0))
+		var hp := maxf(90.0, max_hull * float(info_kind.share) / (float(count.triebwerk) / float(spec.fit.engine) if kind == "triebwerk" else 1.0))
 		var id := kind + str(seen[kind])
 		parts[id] = {"id": id, "kind": kind, "label": info_kind.label if count[kind] == 1 else "%s %d" % [info_kind.label, seen[kind]],
 			"pos": p.pos, "dir": p.dir, "hp": hp, "max": hp, "node": p.get("node"), "mounts": p.get("mounts", [])}
@@ -851,21 +851,22 @@ func _weapons(dt: float) -> void:
 
 func _fire_mount(m: Dictionary) -> bool:
 	var w: Dictionary = ShipDB.WEAPONS[m.kind]
+	var reach := float(w.range) * float(spec.fit.reach)
 	var from := global_transform * (m.pos as Vector3)
 	var dir := global_basis.orthonormalized() * (m.dir as Vector3)
 	var t: Ship = null
-	if _valid(target) and clear_shot and _in_arc(from, dir, m.arc, w.range, target):
+	if _valid(target) and clear_shot and _in_arc(from, dir, m.arc, reach, target):
 		t = target
 	else:
-		var best: float = w.range
+		var best := reach
 		for e in battle.enemies_of(side):
 			var d := from.distance_to(e.position)
-			if d < best and _in_arc(from, dir, m.arc, w.range, e) and not battle.terrain.blocked(from, e.position):
+			if d < best and _in_arc(from, dir, m.arc, reach, e) and not battle.terrain.blocked(from, e.position):
 				best = d
 				t = e
 	if t == null:
 		return false
-	m.cd = float(w.reload) * randf_range(0.9, 1.15)
+	m.cd = float(w.reload) * float(spec.fit.reload) * randf_range(0.9, 1.15)
 	m.aim = t
 	reveal = 2.5
 	battle.projectiles.launch(self, from, t, target_sub if t == target else "", m.kind)
@@ -952,16 +953,20 @@ func take_hit(dmg: float, at: Vector3, sub: String, kind: String, by: Ship) -> v
 	if guarded > 0.0:
 		dmg *= 0.5
 	var rest := dmg
+	var guns := kind in ["laser", "kanone"]
+	var bite_shield := float(by.spec.fit.vs_shield) if by and guns else 1.0
 	if shields[f] > 0.0 and not shield_down[f]:
-		var part := dmg if kind not in ["torpedo", "bombe", "lanze"] else dmg * 0.55
-		var soaked := minf(shields[f], part)
-		shields[f] -= soaked
+		var part := dmg if kind not in ["torpedo", "bombe", "lanze"] else dmg * float(spec.fit.hard)
+		var soaked := minf(shields[f] / bite_shield, part)
+		shields[f] -= soaked * bite_shield
 		rest = dmg - soaked
 		visual.shield_hit(at, clampf(dmg / 60.0, 0.35, 1.0))
 		if shields[f] <= 1.0:
 			shields[f] = 0.0
 			shield_down[f] = true
 			battle.on_shield_down(self, f)
+	if by and guns:
+		rest *= float(by.spec.fit.vs_hull)
 	if rest <= 0.5:
 		return
 	battle.fx.hull_hit(at, rest)

@@ -8,7 +8,7 @@ Die Galaxiekarte ist rundenbasiert, die Schlachten laufen in Echtzeit.
 1. [ProjektR.zip herunterladen](https://github.com/KrewanXDS/Projekt-R/releases/latest/download/ProjektR.zip) und entpacken.
 2. `ProjektR.exe` starten. Windows warnt beim ersten Start, weil die Datei nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.
 
-Das war der einzige Download: Beim Start holt sich das Spiel neue Versionen selbst von GitHub (etwa 1 MB) und startet damit neu.
+Das war der einzige Download: Beim Start holt sich das Spiel neue Versionen selbst von GitHub (etwa 2 MB) und startet damit neu.
 Ohne Netz startet es einfach so. Abschalten kannst du das in den Optionen unter „Spiel“. Der Ordner muss beschreibbar sein, also nicht unter „Programme“.
 Nur wenn sich die Godot-Version ändert, musst du die ZIP noch einmal laden. Das Hauptmenü sagt dir dann Bescheid.
 
@@ -60,6 +60,7 @@ Du gewinnst mit 75 Prozent aller Systeme oder wenn der Gegner untergeht.
 - **Diplomatie:** Mit dem anderen Reich kannst du Waffenstillstand (6 Runden), Frieden, Handel und Nichtangriffspakte schließen.
 - **Ereignisse:** Alle paar Runden kommt etwas dazwischen, etwa ein Aufstand oder ein verlassenes Wrack. Mit 1 bis 3 entscheidest du, die Folgen siehst du sofort, befristete stehen unter Reich.
 - **Schiffe** schaltest du unter Forschung erst frei und verbesserst sie danach.
+- **Ausrüstung:** Je Schiffsklasse legst du Waffen, Schilde und Antrieb in einem Bauplan fest, bessere Teile brauchen Forschung. Neue Schiffe entstehen danach, vorhandene rüstest du an einer eigenen Werft um. Dein Mutterschiff bekommt eigene Teile, Farben, ein Muster und einen Namen.
 
 | Taste | Wirkung |
 | --- | --- |
@@ -68,7 +69,7 @@ Du gewinnst mit 75 Prozent aller Systeme oder wenn der Gegner untergeht.
 | Q | in den Kommandosessel setzen oder aufstehen |
 | Leertaste, Eingabe | Runde beenden |
 | 1 bis 9 | Flotte wählen |
-| F, P, G, K, R, L | Forschung, Schiffbau, Flotten, Diplomatie, Reich, Logbuch |
+| F, P, I, G, K, R, L | Forschung, Schiffbau, Ausrüstung, Flotten, Diplomatie, Reich, Logbuch |
 | Rechtsklick | gewählte Flotte schicken, mit Umschalt Ziele anhängen |
 | Tab, U | nächste Flotte, nächste untätige Flotte |
 | M, T, X, Z | Flotten vereinen, teilen, anhalten, zur Werft |
@@ -115,6 +116,7 @@ Im Hauptmenü wählst du für die freie Schlacht deine Seite:
 Godot 4.8, reines GDScript. Projektordner in Godot öffnen und F5 drücken.
 
 - `scripts/data/`: Werte der Galaxie (`galaxy_db.gd`), der Schiffe und Kapitäne, hier wird ausbalanciert
+- `scripts/data/outfit_db.gd`: Ausrüstung und Farben der Schiffe
 - `scripts/galaxy/`: Regeln, Erzeugung und KI des Galaxiemodus, laufen auch ohne Bild
 - `scripts/data/powers_db.gd`, `events_db.gd`: kleinere Mächte und Ereignisse, ihre Regeln stehen in `scripts/galaxy/diplomacy.gd` und `events.gd`
 - `scripts/hub/`: Brücke, Holotisch und Oberfläche des Galaxiemodus, `map_hotkeys.gd` enthält ihre Tasten
@@ -122,6 +124,7 @@ Godot 4.8, reines GDScript. Projektordner in Godot öffnen und F5 drücken.
 - `scripts/battle/`: Regeln der Schlacht, laufen auch ohne Bild
 - `scripts/view/`, `shaders/`: Schiffe, Brücke, Weltraum, Planeten, Effekte
 - `scripts/hotkeys.gd`: Tasten in der Schlacht
+- `patches/`: Patch-Notizen und Bilder fürs Hauptmenü, jede neue Version braucht einen Eintrag (siehe `patches/README.md`)
 - `scripts/settings.gd`, `scripts/ui/options_view.gd`: Einstellungen und ihr Fenster, `default_bus_layout.tres` enthält die Tonkanäle
 - `tools/make_audio.py`: erzeugt die Töne neu
 
