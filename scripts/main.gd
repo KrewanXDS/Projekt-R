@@ -319,8 +319,8 @@ func _process(delta: float) -> void:
 			menu_time += dt
 			var f := battle.ships[0]
 			var a := 0.75 + sin(menu_time * 0.05) * 0.35
-			var p := f.position + Vector3(sin(a) * 620.0, 130.0, -cos(a) * 620.0)
-			bird.look_at_from_position(p, f.position + Vector3(-110, 20, -60))
+			var p := f.position + Vector3(sin(a) * 1000.0, 230.0, -cos(a) * 1000.0)
+			bird.look_at_from_position(p, f.position + Vector3(-170, 25, -90))
 		Mode.DEPLOY:
 			_place_reserves()
 			bird.step(dt)

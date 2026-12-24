@@ -20,7 +20,7 @@ const FACING_LABEL: Array[String] = ["Bug", "Steuerbord", "Heck", "Backbord"]
 ## In der Schlacht zählt die Seite, nicht die Fraktion: 0 sind immer die eigenen Schiffe, 1 immer die Feinde.
 ## ui: Beschriftung und Licht, bolt: Schüsse, paint: Bemalung und Triebwerke.
 const SIDES: Array[Dictionary] = [
-	{"ui": Color(0.36, 0.74, 1.0), "bolt": Color(0.22, 0.62, 1.0), "paint": {"stripe": Color(0.03, 0.22, 0.62), "engine": Color(0.30, 0.62, 1.0)}},
+	{"ui": Color(0.36, 0.74, 1.0), "bolt": Color(0.22, 0.62, 1.0), "paint": {"stripe": Color(0.03, 0.17, 0.48), "engine": Color(0.30, 0.62, 1.0)}},
 	{"ui": Color(1.0, 0.25, 0.18), "bolt": Color(1.0, 0.16, 0.06), "paint": {"stripe": Color(0.60, 0.035, 0.02), "engine": Color(1.0, 0.30, 0.10)}},
 ]
 ## Eigene Verbände: Mutterschiff, erster und zweiter Kommandant. Kein Ton in der Nähe von Rot.
