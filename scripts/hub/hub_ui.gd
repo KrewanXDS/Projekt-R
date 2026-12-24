@@ -830,7 +830,7 @@ func _mark_class(ships: Array, step_by: int) -> void:
 func _ship_card(s: Dictionary, own: bool, alone: bool) -> Control:
 	var on: bool = s.id in hub.marked
 	var name_text := "%s%s" % ["★ " if s.flag else "", s.name]
-	var who: String = "Du" if s.flag else s.captain.get("name", "")
+	var who: String = "Du" if s.flag else hub.galaxy.commander_on(s.id).get("name", "")
 	var left := UiKit.column([UiKit.label(name_text, 16, UiKit.TEXT, true), UiKit.label(ShipDB.CLASSES[s["class"]].label + (", " + who if who != "" else ""), 14, UiKit.DIM)], 0)
 	UiKit.wide(left)
 	var line: Array = [left, live_bar("side", func() -> float: return s.hull, UiKit.level_color(s.hull), 70)]
