@@ -213,11 +213,13 @@ func ship_power(owner: String, s: Dictionary, m := {}) -> float:
 	var c := OutfitDB.spec(s["class"], s.get("outfit", {}))
 	if m.is_empty():
 		m = ship_mods(owner, s["class"])
-	var guns := (float(c.laser) * 8.5 + float(c.kanone) * 12.4) * OutfitDB.gun_factor(c.fit) + float(c.torpedo) * 8.0 + float(GalaxyDB.SHIPS[s["class"]].support)
+	var guns := (float(c.laser) * 8.5 + float(c.kanone) * 12.4) * OutfitDB.gun_factor(c.fit) + float(c.torpedo) * 8.0 + float(GalaxyDB.SHIPS.get(s["class"], {}).get("support", 0.0))
 	var body := float(c.hull) * float(m.hull) * float(s.hull) + 4.0 * float(c.shield) * float(m.shield) * 0.6
 	# Tempo, Wendigkeit und Flugabwehr zählen nur etwas gegenüber der Serie.
 	var base: Dictionary = ShipDB.CLASSES[s["class"]]
-	var agile := 0.2 * (float(c.speed) / float(base.speed) - 1.0) + 0.08 * (float(c.turn) / float(base.turn) - 1.0) + 0.05 * (float(c.pd) / float(base.pd) - 1.0)
+	var agile := 0.2 * (float(c.speed) / maxf(1.0, base.speed) - 1.0) + 0.08 * (float(c.turn) / maxf(1.0, base.turn) - 1.0) + 0.05 * (float(c.pd) / float(base.pd) - 1.0)
+	if base.role == DefenseDB.ROLE:
+		agile = 0.0
 	return sqrt(guns * float(m.dmg) * body) / 10.0 * (1.0 + agile) * float(c.fit.worth) * (1.0 if c.faction == "republik" else SWARM)
 
 
@@ -231,6 +233,73 @@ func power(f: Dictionary) -> float:
 		var m: Dictionary = {} if lead.is_empty() else CommanderDB.mods(lead)
 		p += ship_power(f.owner, s, mods[s["class"]]) * (1.0 if m.is_empty() else sqrt(float(m.dmg) * float(m.hull)))
 	return p
+
+
+## Verteidigungsanlagen eines Systems: [{id, key, class, name, hull}]. Die IDs sind negativ, damit sie nie auf ein Schiff passen.
+func forts(sys: int) -> Array:
+	var s: Dictionary = systems[sys]
+	var out := []
+	for d: Dictionary in DefenseDB.list(s.owner, int(s.buildings.get("festung", 0))):
+		d.id = -1 - out.size()
+		d.hull = float(s.get("forts", {}).get(d.key, 1.0))
+		out.append(d)
+	return out
+
+
+func forts_ready(sys: int) -> Array:
+	return forts(sys).filter(func(d: Dictionary) -> bool: return d.hull >= DefenseDB.READY)
+
+
+## Anteil der Verteidigung, der noch steht, von 0 bis 1.
+func forts_state(sys: int) -> float:
+	var list := forts(sys)
+	var sum := 0.0
+	for d: Dictionary in list:
+		sum += d.hull
+	return sum / list.size() if not list.is_empty() else 0.0
+
+
+## Anlagen, die dieser Flotte in einer Schlacht beistehen.
+func forts_for(f: Dictionary) -> Array:
+	var owner: String = systems[f.at].owner
+	return forts_ready(f.at) if owner != "" and (owner == f.owner or allied(f.owner, owner)) else []
+
+
+func forts_power(sys: int, list: Array) -> float:
+	var owner: String = systems[sys].owner
+	var p := 0.0
+	for d: Dictionary in list:
+		p += ship_power(owner, d, combat_mods(owner))
+	return p * DefenseDB.POWER
+
+
+## Kampfwert einer Flotte dort, wo sie steht, samt Anlagen.
+func battle_power(f: Dictionary) -> float:
+	return power(f) + forts_power(f.at, forts_for(f))
+
+
+## Merkt sich den Zustand der Anlagen nach einer Schlacht. Gibt zurück, was aus ihnen geworden ist.
+func _damage_forts(sys: int, hulls: Dictionary) -> Array:
+	var s: Dictionary = systems[sys]
+	var out := []
+	for d: Dictionary in forts_ready(sys):
+		if not hulls.has(d.id):
+			continue
+		var left := clampf(hulls[d.id], 0.0, 1.0)
+		out.append({"name": d.name, "class": d["class"], "before": d.hull, "hull": left, "lost": left <= 0.0})
+		if not s.has("forts"):
+			s.forts = {}
+		s.forts[d.key] = left
+	return out
+
+
+func _repair_forts(s: Dictionary) -> void:
+	if not s.has("forts") or not s.occ.is_empty():
+		return
+	for key: String in s.forts.keys():
+		s.forts[key] += DefenseDB.REPAIR
+		if s.forts[key] >= 1.0:
+			s.forts.erase(key)
 
 
 func empire_power(id: String) -> float:
@@ -1258,6 +1327,7 @@ func _new_turn() -> void:
 		_study(e, inc.forschung)
 	for s: Dictionary in systems:
 		_work(s)
+		_repair_forts(s)
 		_develop(s)
 		_recruit(s)
 	for f: Dictionary in fleets:
@@ -1357,7 +1427,7 @@ func _repair(f: Dictionary) -> void:
 func occupation_turns(s: Dictionary) -> float:
 	if s.owner == "":
 		return 1.0
-	var turns := 1.0 + 0.12 * int(s.level) + 0.5 * int(s.buildings.get("festung", 0)) + (0.8 if s.capital else 0.0)
+	var turns := 1.0 + 0.12 * int(s.level) + 0.5 * int(s.buildings.get("festung", 0)) * forts_state(s.id) + (0.8 if s.capital else 0.0)
 	return turns * float(GalaxyDB.SPECIALS[s.special].get("siege", 1.0) if s.special != "" else 1.0)
 
 
@@ -1391,8 +1461,8 @@ func _occupy(s: Dictionary) -> void:
 		if s.owner == player:
 			_tell("%s wird von %s belagert!" % [s.name, GalaxyDB.empire_name(by)], "krieg", s.id)
 	s.occ.progress += siege_rate(s, by)
-	var fort := int(s.buildings.get("festung", 0)) if s.owner != "" else 0
-	if fort > 0:
+	var fort := int(s.buildings.get("festung", 0)) * forts_state(s.id) if s.owner != "" else 0.0
+	if fort > 0.0:
 		for f: Dictionary in fleets_at(s.id):
 			if at_war(f.owner, s.owner):
 				for ship: Dictionary in f.ships:
@@ -1410,6 +1480,7 @@ func _conquer(s: Dictionary, by: String) -> void:
 	s.yard = []
 	s.capital = false
 	s.dev = 0.0
+	s.erase("forts")
 	if s.planet == "truemmer" and not s.salvaged:
 		s.salvaged = true
 		for r: String in GalaxyDB.SALVAGE:
@@ -1505,8 +1576,8 @@ func battle_fleets() -> Array:
 
 ## Siegchance der ersten Flotte nach Stärke.
 func win_chance(a: Dictionary, b: Dictionary) -> float:
-	var pa := pow(power(a), 2.0) * _site_factor(a, b)
-	var pb := pow(power(b), 2.0) * _site_factor(b, a)
+	var pa := pow(battle_power(a), 2.0) * _site_factor(a, b)
+	var pb := pow(battle_power(b), 2.0) * _site_factor(b, a)
 	return clampf(0.5 + (pa - pb) / maxf(1.0, pa + pb) * 1.1, 0.02, 0.98)
 
 
@@ -1520,8 +1591,8 @@ func _site_factor(f: Dictionary, other: Dictionary) -> float:
 func auto_resolve(b: Dictionary) -> Dictionary:
 	var x := fleet(b.attacker)
 	var y := fleet(b.defender)
-	var pa := power(x)
-	var pb := power(y)
+	var pa := battle_power(x)
+	var pb := battle_power(y)
 	var a_wins := rng.randf() < win_chance(x, y)
 	var win := x if a_wins else y
 	var lose := y if a_wins else x
@@ -1537,6 +1608,12 @@ func auto_resolve(b: Dictionary) -> Dictionary:
 		hulls[win.ships[0].id] = 0.1
 	for s: Dictionary in lose.ships:
 		hulls[s.id] = float(s.hull) * rng.randf_range(0.2, 0.6) if rng.randf() < 0.55 else 0.0
+	for f: Dictionary in [win, lose]:
+		for d: Dictionary in forts_for(f):
+			if f == win:
+				hulls[d.id] = maxf(0.0, float(d.hull) - pow(ratio, 1.5) * rng.randf_range(0.15, 0.95))
+			else:
+				hulls[d.id] = float(d.hull) * rng.randf_range(0.2, 0.6) if rng.randf() < 0.3 else 0.0
 	return finish_battle(b, win.id, hulls, _guess_stats(x, y, hulls) if player in [x.owner, y.owner] else {})
 
 
@@ -1580,6 +1657,11 @@ func _guess_stats(x: Dictionary, y: Dictionary, hulls: Dictionary) -> Dictionary
 ## Bei Schlachten des Spielers steht das Ergebnis danach in last_report.
 func finish_battle(b: Dictionary, winner_id: int, hulls: Dictionary, stats := {}) -> Dictionary:
 	var report := _begin_report(b, winner_id, hulls, stats)
+	var damaged := _damage_forts(b.sys, hulls)
+	if not report.is_empty():
+		# Anlagen je Seite: [{name, class, before, hull, lost}]
+		for side: Dictionary in report.sides:
+			side.defenses = damaged if side.owner == systems[b.sys].owner or allied(side.owner, systems[b.sys].owner) else []
 	var x := fleet(b.attacker)
 	var y := fleet(b.defender)
 	var win := x if winner_id == x.id else y

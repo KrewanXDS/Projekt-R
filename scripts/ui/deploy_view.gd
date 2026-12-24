@@ -278,11 +278,12 @@ func _commands(r: Rect2) -> void:
 ## Beide Flotten im Überblick, nach Klassen.
 func _strength(at: Vector2, side: int) -> void:
 	var b := main.battle
-	var list := b.ships.filter(func(s: Ship) -> bool: return s.side == side)
+	var list := b.ships.filter(func(s: Ship) -> bool: return s.side == side and not s.fixed)
+	var forts := b.defenses_of(side).size()
 	var f: Dictionary = ShipDB.FACTIONS[b.factions[side]]
 	hud.panel(Rect2(at, Vector2(340, 154)), Color(f.ui, 0.45))
 	hud.text(at + Vector2(14, 27), f.label, 19, f.ui, hud.bold)
-	hud.text(at + Vector2(14, 27), "%d Schiffe" % list.size(), 17, Hud.TEXT, hud.font, HORIZONTAL_ALIGNMENT_RIGHT, 312)
+	hud.text(at + Vector2(14, 27), "%d Schiffe" % list.size() + (", %d Anlagen" % forts if forts > 0 else ""), 17, Hud.TEXT, hud.font, HORIZONTAL_ALIGNMENT_RIGHT, 312)
 	var classes: Array = f.classes.duplicate()
 	classes.reverse()
 	for i in classes.size():

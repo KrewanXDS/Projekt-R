@@ -56,6 +56,7 @@ Du gewinnst mit 75 Prozent aller Systeme oder wenn der Gegner untergeht.
 - **Republik:** Menschen und Aliens mit großen, robusten Schiffen, bis zu 25 je Flotte. **Konföderation:** Roboter, geführt von den Menschen, die sie gebaut haben (den Erbauern). Schwärme leichter Schiffe mit viel Feuerkraft und wenig Schutz, bis zu 50 je Flotte. Dazu kommen neutrale Piraten.
 - **Orte:** Planeten, Asteroidenfelder, Nebel, Trümmerfelder und Schwarze Löcher. Jeder Ort entwickelt sich, seine Stufe begrenzt die Gebäude.
 - **Knotenpunkte** liegen zentral, beschleunigen Reisen und starten weiter entwickelt. **Einzigartige Orte** (golden) wie die Titanwerften geben besondere Vorteile.
+- **Verteidigung** baust du als Gebäude: erst Geschütz- und Torpedoplattformen, ab Stufe 3 eine Raumstation, auf Stufe 5 eine Sternenfestung. Sie stehen in Schlachten um das System im Feld. Zerstörte Anlagen werden in den Runden danach neu gebaut.
 - **Kleinere Mächte:** Drei bis fünf unabhängige Welten, zum Beispiel die Handelsliga oder die Bergclans. Geschenke und Handel verbessern die Beziehung, danach sind Bündnisse möglich. Verbündete geben deinem Reich Vorteile, ziehen mit in den Krieg und zählen für den Sieg. Der Gegner umwirbt sie auch.
 - **Diplomatie:** Mit dem anderen Reich kannst du Waffenstillstand (6 Runden), Frieden, Handel und Nichtangriffspakte schließen.
 - **Ereignisse:** Alle paar Runden kommt etwas dazwischen, etwa ein Aufstand oder ein verlassenes Wrack. Mit 1 bis 3 entscheidest du, die Folgen siehst du sofort, befristete stehen unter Reich.

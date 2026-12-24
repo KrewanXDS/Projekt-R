@@ -581,7 +581,13 @@ func battle_setup() -> Dictionary:
 			mods.shield *= site.shield
 			ships.append({"id": ship.id, "name": ship.name, "class": ship["class"], "hull": ship.hull, "mods": mods, "wing": wings.get(ship.id, 0),
 				"outfit": ship.get("outfit", {}), "paint": livery() if ship.flag else {}})
-		out["player" if i == 0 else "enemy"] = {"faction": f.owner, "mods": galaxy.combat_mods(f.owner), "ships": ships}
+		var defenses := galaxy.forts_for(f)
+		for d: Dictionary in defenses:
+			d.mods = galaxy.combat_mods(s.owner)
+			d.mods.hull *= site.hull
+			d.mods.shield *= site.shield
+			d.faction = s.owner
+		out["player" if i == 0 else "enemy"] = {"faction": f.owner, "mods": galaxy.combat_mods(f.owner), "ships": ships, "defenses": defenses}
 	# Kommandanten, die in anderen Flotten fliegen, belegen ihren Platz auch hier.
 	out.player.commanders = galaxy.commanders_in(pair[0]).duplicate(true)
 	out.player.slots = CommanderDB.ACTIVE - galaxy.active_commanders().size() + out.player.commanders.size()

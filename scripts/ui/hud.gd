@@ -165,20 +165,21 @@ func _menu() -> void:
 	draw_rect(Rect2(0, 0, 700, size.y), Color(0.0, 0.01, 0.03, 0.62))
 	text(Vector2(90, 250), "PROJEKT R", 86, TEXT, bold)
 	text(Vector2(94, 300), "Einzelne Schlacht", 24, DIM)
-	var y := 400.0
+	var y := 360.0
 	button(Rect2(90, y, 420, 62), "Schlacht beginnen", main.start_deploy, false, 26)
 	var lines := [
 		["Du führst: %s" % ShipDB.FACTIONS[main.battle.factions[0]].label, main.cycle_side],
 		["Flotten: %s" % ShipDB.FLEET_SIZE[main.fleet][0], main.cycle_fleet],
 		["Schlachtfeld: %s" % ("Zufällig" if main.ground == 0 else Terrain.LABEL.values()[main.ground - 1]), main.cycle_ground],
+		["Verteidigung: %s" % DefenseDB.CHOICES[main.forts][0], main.cycle_forts],
 		["Gegner: %s" % ShipDB.DIFFICULTY[main.difficulty], main.cycle_difficulty],
 		["Optionen", main.open_options],
 		["Tastenübersicht (H)", main.toggle_help],
 		["Hauptmenü", main.quit],
 	]
 	for i in lines.size():
-		button(Rect2(90, y + 82 + 66 * i, 420, 54), lines[i][0], lines[i][1])
-	text(Vector2(94, y + 580), ShipDB.FACTIONS[main.battle.factions[0]].info, 18, DIM)
+		button(Rect2(90, y + 80 + 60 * i, 420, 50), lines[i][0], lines[i][1])
+	text(Vector2(94, y + 590), ShipDB.FACTIONS[main.battle.factions[0]].info, 18, DIM)
 	text(Vector2(90, size.y - 60), RenderingServer.get_video_adapter_name(), 16, DIM)
 
 
@@ -395,12 +396,12 @@ func _ship_marker(s: Ship, selected: bool) -> void:
 	var top := p + Vector2(0, -r - 12)
 	if s.hidden:
 		label += " (verborgen)"
-	if s.lead == null or is_target or selected or b.ships.size() < 14:
+	if s.lead == null and (not s.fixed or s.length > 500.0) or is_target or selected or b.ships.size() < 14:
 		text(top + Vector2(-120, -10), label, 16, c, bold, HORIZONTAL_ALIGNMENT_CENTER, 240)
 	if main.mode == Main.Mode.BATTLE:
 		bar(Rect2(top + Vector2(-32, -5), Vector2(64, 3)), s.shield_ratio(), SHIELD)
 		bar(Rect2(top + Vector2(-32, 0), Vector2(64, 3)), s.hull / s.max_hull, hull_color(s.hull / s.max_hull))
-	elif s.lead == null or b.ships.size() < 14:
+	elif s.lead == null and (not s.fixed or s.length > 500.0) or b.ships.size() < 14:
 		text(top + Vector2(-120, 6), s.spec.label, 13, DIM, font, HORIZONTAL_ALIGNMENT_CENTER, 240)
 
 
@@ -766,12 +767,13 @@ func _group_panel() -> void:
 
 func _top_line() -> void:
 	var b := main.battle
-	var own := b.enemies_of(1).size()
-	var foe := b.enemies_of(0).size()
+	var own := b.mobile_of(0)
+	var foe := b.mobile_of(1)
 	var c := size.x * 0.5
 	var more: Array[String] = []
 	for k in 2:
-		more.append(" (+%d)" % b.supply[k].size() if not b.supply[k].is_empty() else "")
+		var forts := b.defenses_of(k).size()
+		more.append((" (+%d)" % b.supply[k].size() if not b.supply[k].is_empty() else "") + (", %d Anlagen" % forts if forts > 0 else ""))
 	draw_rect(Rect2(c - 260, 14, 520, 44), Color(BG, 0.6))
 	text(Vector2(c - 330, 44), "%s  %d%s" % [ShipDB.FACTIONS[b.factions[0]].short, own, more[0]], 22, ShipDB.FACTIONS[b.factions[0]].ui, bold, HORIZONTAL_ALIGNMENT_RIGHT, 260)
 	text(Vector2(c + 70, 44), "%d%s  %s" % [foe, more[1], ShipDB.FACTIONS[b.factions[1]].short], 22, ShipDB.FACTIONS[b.factions[1]].ui, bold)

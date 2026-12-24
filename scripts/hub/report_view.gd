@@ -61,6 +61,14 @@ static func _side(side: Dictionary, won: bool) -> Control:
 		var dead := group.filter(func(s: Dictionary) -> bool: return s.lost).size()
 		list.append(UiKit.row([UiKit.wide(UiKit.label("%d × %s" % [group.size(), ShipDB.CLASSES[cls].label], 15), 260),
 			UiKit.label("%d verloren" % dead if dead > 0 else "vollzählig", 15, UiKit.BAD if dead > 0 else UiKit.DIM)]))
+	for cls: String in ShipDB.CLASSES:
+		var group: Array = side.get("defenses", []).filter(func(d: Dictionary) -> bool: return d["class"] == cls)
+		if group.is_empty():
+			continue
+		var dead := group.filter(func(d: Dictionary) -> bool: return d.lost).size()
+		var state := _hull(group, "hull")
+		list.append(UiKit.row([UiKit.wide(UiKit.label("%d × %s" % [group.size(), ShipDB.CLASSES[cls].label], 15, UiKit.WARN), 260),
+			UiKit.label("%d zerstört" % dead if dead > 0 else "steht, %d %%" % roundi(state * 100.0), 15, UiKit.BAD if dead > 0 else UiKit.DIM)]))
 	var card := UiKit.card(UiKit.column(list, 5), Color(c, 0.8 if won else 0.3))
 	card.custom_minimum_size.x = width
 	return card

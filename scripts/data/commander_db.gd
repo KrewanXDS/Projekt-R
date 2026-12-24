@@ -16,7 +16,7 @@ const SKILLS := {
 }
 const XP_BATTLE := 30           # für jede überlebte Schlacht
 const XP_WIN := 40              # zusätzlich für einen Sieg
-const XP_KILL := {"schlachtschiff": 60, "traeger": 45, "kreuzer": 35, "torpedo": 25, "hilfe": 20, "fregatte": 15}
+const XP_KILL := {"schlachtschiff": 60, "traeger": 45, "kreuzer": 35, "torpedo": 25, "hilfe": 20, "fregatte": 15, "anlage": 25}
 
 
 static func create(persona: String, name := "") -> Dictionary:

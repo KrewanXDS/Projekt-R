@@ -132,7 +132,7 @@ const BUILDINGS := {
 	"labor": {"label": "Forschungslabor", "cost": {"credits": 150, "metall": 60}, "turns": 2, "out": {"forschung": 30.0}, "text": "+30 Forschung je Runde und Stufe"},
 	"siedlung": {"label": "Siedlungen", "cost": {"credits": 90, "metall": 60}, "turns": 1, "out": {"credits": 9.0}, "text": "Der Ort entwickelt sich viel schneller, dazu +9 Credits je Runde und Stufe"},
 	"werft": {"label": "Werft", "cost": {"credits": 180, "metall": 160}, "turns": 2, "out": {}, "text": "Baut und repariert Schiffe. Höhere Stufen bauen größere Schiffe und schaffen mehr je Runde"},
-	"festung": {"label": "Verteidigung", "cost": {"credits": 120, "metall": 140}, "turns": 2, "out": {}, "text": "Beschießt Belagerer und verlängert die Eroberung"},
+	"festung": {"label": "Verteidigung", "cost": {"credits": 120, "metall": 140}, "turns": 2, "out": {}, "text": "Geschützplattformen, ab Stufe 3 eine Raumstation, auf Stufe 5 eine Sternenfestung. Sie kämpfen in Schlachten um das System mit, beschießen Belagerer und verlängern die Eroberung"},
 }
 const BUILDING_ORDER: Array[String] = ["siedlung", "mine", "handel", "labor", "werft", "festung"]
 const MAX_LEVEL := 5

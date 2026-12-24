@@ -42,6 +42,7 @@ var base_y := 0.0
 var order := {"type": "halten", "target": null, "pos": Vector3.ZERO, "yaw": INF}
 const EDGE := 4600.0                  # ab hier drehen Schiffe wieder zur Mitte
 var formation := Vector3.ZERO
+var fixed := false                    # Verteidigungsanlage: steht fest, ohne Antrieb, Verband und Kapitän
 var role := ""                        # siehe ShipDB.ROLES
 var leaderless := 0.0                 # Brücke zerstört, die Notbrücke übernimmt nach dieser Zeit
 var guarded := 0.0                    # steht unter dem Schildwall eines Freundes
@@ -86,6 +87,7 @@ func setup(b: Battle, entry: Dictionary, s: int, f: String) -> void:
 	ship_name = info.name
 	cls = info["class"]
 	role = ShipDB.CLASSES[cls].role
+	fixed = role == DefenseDB.ROLE
 	side = s
 	faction = f
 	spec = OutfitDB.spec(cls, info.get("outfit", {}))
@@ -175,7 +177,7 @@ func _make_parts() -> void:
 		if kind == "triebwerk":
 			hp *= float(spec.fit.engine)
 		var id := kind + str(seen[kind])
-		parts[id] = {"id": id, "kind": kind, "label": info_kind.label if count[kind] == 1 else "%s %s" % [info_kind.label, "Backbord" if p.pos.x < 0.0 else "Steuerbord"],
+		parts[id] = {"id": id, "kind": kind, "label": info_kind.label if count[kind] == 1 else "%s %d" % [info_kind.label, seen[kind]] if count[kind] > 2 else "%s %s" % [info_kind.label, "Backbord" if p.pos.x < 0.0 else "Steuerbord"],
 			"pos": p.pos, "dir": p.dir, "hp": hp, "max": hp, "node": p.get("node"), "mounts": p.get("mounts", [])}
 	var soft := parts.keys().filter(func(id: String) -> bool: return parts[id].kind != "kanone")
 	weak_sub = soft[randi() % soft.size()]
@@ -244,7 +246,7 @@ func give_part_order(kind: String, sub := "") -> void:
 
 
 func give_order(type: String, tgt: Ship = null, pos := Vector3.ZERO, yaw := INF) -> void:
-	if state != St.ACTIVE:
+	if state != St.ACTIVE or fixed:
 		return
 	if type == "deckung":
 		var e := battle.nearest_enemy(self)
@@ -316,7 +318,7 @@ func jump_in(pos: Vector3, yaw: float) -> void:
 
 
 func start_retreat() -> void:
-	if state == St.ACTIVE:
+	if state == St.ACTIVE and not fixed:
 		state = St.JUMP_OUT
 		state_time = 0.0
 
@@ -345,6 +347,8 @@ func _ground(dt: float) -> void:
 		hidden = in_nebula and reveal <= 0.0 and (e == null or distance_to(e) > Terrain.NEBULA_SIGHT)
 		clear_shot = _valid(target) and not ground.blocked(position, target.position)
 		_choose_part()
+	if fixed:
+		return
 	var free: Vector3 = ground.clear_of(position, half_size.x + length * 0.12)
 	if free != position:
 		var push := (free - position).limit_length(60.0 * dt)
@@ -385,6 +389,8 @@ func _choose_part() -> void:
 
 
 func _steer(dt: float) -> void:
+	if fixed:
+		return
 	var want := forward()
 	var want_speed := 0.0
 	var top := float(spec.speed) * mod_speed()
@@ -967,7 +973,7 @@ func take_hit(dmg: float, at: Vector3, sub: String, kind: String, by: Ship) -> v
 	if rest <= 0.5:
 		return
 	battle.fx.hull_hit(at, rest)
-	var on_hull := rest * ShipDB.ARMOR[f]
+	var on_hull := rest * (1.0 if fixed else ShipDB.ARMOR[f])      # Anlagen haben kein schwaches Heck
 	# Ungezielte Treffer beschädigen manchmal, was gerade an der Stelle sitzt.
 	if sub == "" and not parts.is_empty() and randf() < 0.3:
 		sub = _part_near(at)

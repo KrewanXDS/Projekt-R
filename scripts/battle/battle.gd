@@ -53,6 +53,7 @@ var time := 0.0
 ## player und enemy: {faction, mods, ships}.
 var campaign := {}
 var fleet_size := 6             # freie Schlacht: Schiffe der Republik, die Konföderation hat doppelt so viele
+var forts: Array = [0, 0]       # freie Schlacht: Stufe der Verteidigungsanlagen je Seite
 var terrain := Terrain.new()
 var terrain_kind := ""          # leer: aus der Kampagne oder zufällig
 var supply: Array[Array] = [[], []]   # Verstärkung je Seite, springt nach, sobald Platz ist
@@ -127,6 +128,8 @@ func create_fleets() -> void:
 	var first_enemy := ships.size()
 	_create_side(enemies, 1)
 	enemy_flagship = ships[first_enemy]
+	for side in 2:
+		_create_defenses(side)
 
 
 ## Die eigene Flotte: Mutterschiff, zwei Kommandanten und ihre Verbände. Wer nicht ins Feld passt, wartet in der Reserve.
@@ -375,6 +378,34 @@ func _create_side(list: Array, side: int) -> void:
 		place_wing(h)
 
 
+## Verteidigungsanlagen von der Galaxiekarte. Sie stehen fest, gehören keinem Verband an und zählen nicht zur Feldgrenze.
+func _create_defenses(side: int) -> void:
+	var list: Array
+	if campaign.is_empty():
+		list = DefenseDB.list(factions[side], forts[side])
+	else:
+		list = (campaign.player if side == 0 else campaign.enemy).get("defenses", [])
+	var spots := DefenseDB.places(list.map(func(d: Dictionary) -> String: return d["class"]), side)
+	for i in list.size():
+		var s := Ship.new()
+		add_child(s)
+		s.setup(self, list[i], side, list[i].get("faction", factions[side]))
+		s.apply_mods(list[i].get("mods", {"dmg": 1.0, "hull": 1.0, "shield": 1.0, "speed": 1.0}), list[i].get("hull", 1.0))
+		s.base_y = spots[i].y
+		_put(s, spots[i])
+		ships.append(s)
+
+
+## Lebende Schiffe einer Seite ohne ihre Anlagen.
+func mobile_of(side: int) -> int:
+	return enemies_of(1 - side).size() - defenses_of(side).size()
+
+
+## Lebende Anlagen einer Seite.
+func defenses_of(side: int) -> Array[Ship]:
+	return enemies_of(1 - side).filter(func(s: Ship) -> bool: return s.fixed)
+
+
 func field_max(side: int) -> int:
 	return ShipDB.FACTIONS[factions[side]].field
 
@@ -449,7 +480,7 @@ func start() -> void:
 		if s.group != "":
 			s.state = Ship.St.RESERVE
 			s.visible = false
-		if s in supply[s.side]:
+		if s in supply[s.side] or s.fixed:
 			continue
 		if s.lead:
 			s.give_order("folgen")
@@ -460,7 +491,8 @@ func start() -> void:
 		if s != lead:
 			s.give_order("folgen")
 		else:
-			s.give_order("angriff")
+			# Mit Verteidigungsanlagen im Rücken wartet der Feind, bis wir in Reichweite sind.
+			s.give_order("halten" if s.side == 1 and not defenses_of(1).is_empty() else "angriff")
 	flagship.helm = "auto"
 	for s in ships:
 		s.target = null
@@ -472,7 +504,10 @@ func start() -> void:
 		"truemmer": "Trümmerfeld voraus. Große Schiffe kommen darin nur langsam voran.",
 		"schwarzes_loch": "Schwarzes Loch in der Mitte. Bleiben Sie auf Abstand, es zieht uns an.",
 		"offen": "Wenig Deckung hier. Packen wir sie von der Seite."}[terrain.kind]
-	crew("sensorik", "Feindverband voraus, %d Schiffe. %s" % [enemies_of(0).size() + supply[1].size(), hint])
+	crew("sensorik", "Feindverband voraus, %d Schiffe%s. %s" % [mobile_of(1) + supply[1].size(),
+		"" if defenses_of(1).is_empty() else " und %d Verteidigungsanlagen" % defenses_of(1).size(), hint])
+	if not defenses_of(0).is_empty():
+		crew("funk", "Unsere Verteidigungsanlagen sind gefechtsbereit. In ihrer Nähe haben wir Feuerschutz.")
 
 
 func after(seconds: float, what: Callable) -> void:
@@ -567,7 +602,7 @@ func _step_supply(dt: float) -> void:
 		if supply[side].is_empty() or over:
 			continue
 		_supply_cd[side] -= dt
-		if _supply_cd[side] > 0.0 or enemies_of(1 - side).size() >= field_max(side):
+		if _supply_cd[side] > 0.0 or mobile_of(side) >= field_max(side):
 			continue
 		_supply_cd[side] = 3.0
 		var s: Ship = supply[side].pop_front()
@@ -597,8 +632,14 @@ func _alarm_enemy(pos: Vector3) -> void:
 func _step_enemy() -> void:
 	if engaged:
 		# Nach langer Schlacht gibt der letzte Feind auf, statt sich endlos zu duellieren.
-		if time > 900.0 and supply[1].is_empty() and enemies_of(0).size() == 1:
-			enemies_of(0)[0].start_retreat()
+		if time > 900.0 and supply[1].is_empty() and not over:
+			if mobile_of(1) == 1:
+				for s in enemies_of(0):
+					s.start_retreat()             # Anlagen bleiben stehen
+			elif mobile_of(1) == 0:
+				_surrender()
+		if enemy_flagship.state == Ship.St.ACTIVE and enemy_flagship.order.type == "halten":
+			enemy_flagship.give_order("angriff")
 		# Angeschlagene Feinde suchen Deckung, bis ihre Schilde wieder stehen.
 		for s in enemies_of(0):
 			if s.order.type == "angriff" and s.shield_ratio() < 0.18 and s.hull < s.max_hull * 0.6 and s.working("schild") > 0.0 and time < 700.0 and randf() < 0.002:
@@ -621,6 +662,15 @@ func _step_enemy() -> void:
 				s.give_order("angriff", pick_target(s))
 				if s.role in ["fregatte", "torpedo", "kreuzer"] and randf() < 0.45:
 					s.give_order("flanke", s.target)
+
+
+## Stehen nach langer Schlacht nur noch Anlagen, geben ihre Besatzungen auf.
+func _surrender() -> void:
+	over = true
+	for s in defenses_of(1):
+		s.hull = minf(s.hull, s.max_hull * DefenseDB.REPAIR)
+	crew("funk", "Die übrigen Verteidigungsanlagen ergeben sich!")
+	after(4.0, func() -> void: finished.emit(true, "Die letzten Verteidigungsanlagen haben sich ergeben."))
 
 
 func _step_requests(dt: float) -> void:
@@ -1228,6 +1278,8 @@ func _check_end() -> void:
 	if flagship.state == Ship.St.DEAD:
 		over = true
 		after(5.0, func() -> void: finished.emit(false, "Die %s wurde zerstört." % flagship.ship_name))
+	elif mobile_of(1) == 0 and supply[1].is_empty() and not enemies_of(0).is_empty():
+		note("sensorik", "Der Feindverband ist geschlagen. Jetzt stehen nur noch seine Verteidigungsanlagen.", "anlagen", 9999.0)
 	elif enemies_of(0).is_empty() and supply[1].is_empty():
 		over = true
 		after(5.0, func() -> void: finished.emit(true, "Der Feindverband ist geschlagen."))

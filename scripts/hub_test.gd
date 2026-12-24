@@ -177,6 +177,13 @@ static func _battle(app: App, foe: String) -> void:
 	h.ui.close_all()
 	_finish_flights(h)
 	var own := h.flag_fleet()
+	var home: Dictionary = g.systems[own.at]
+	home.owner = "republik"
+	home.occ = {}
+	home.level = maxi(int(home.level), 3)
+	home.buildings.festung = 3
+	home.erase("forts")
+	var forts := g.forts_for(own)
 	var roles := ["kreuzer", "torpedo", "hilfe", "traeger", "fregatte", "fregatte", "fregatte", "fregatte", "kreuzer", "torpedo"]
 	var target := g.new_fleet("konfoederation", own.at, roles.map(func(r: String) -> Dictionary: return g.new_ship("konfoederation", ShipDB.class_of("konfoederation", r))))
 	g.check_battles()
@@ -186,7 +193,7 @@ static func _battle(app: App, foe: String) -> void:
 	await _shot(h, "10_schlachtmeldung_" + foe, 1.0)
 	h.battle_lead()
 	var m := app.battle
-	_expect(m != null and m.battle.ships.size() == own.ships.size() + target.ships.size(), "Schlacht übernimmt beide Flotten")
+	_expect(m != null and m.battle.ships.size() == own.ships.size() + target.ships.size() + forts.size() and forts.size() == 4, "Schlacht übernimmt beide Flotten und die Anlagen")
 	var mother := m.battle.flagship
 	_expect(mother.info.outfit == h.flag_ship().get("outfit", {}) and mother.info.paint == h.livery() and mother.ship_name == h.flag_ship().name, "Ausrüstung, Farben und Name gelten in der Schlacht")
 	_expect(m.battle.captains.size() == g.commanders_in(own).size(), "Kommandanten führen die Verbände")
@@ -214,6 +221,8 @@ static func _battle(app: App, foe: String) -> void:
 	_expect(app.find_children("*", "OptionsWindow", true, false).is_empty() and m.menu_open, "Esc schließt nur die Optionen")
 	_picture(app, "24_menue_schlacht_" + foe)
 	m.toggle_menu()
+	var wreck: Ship = m.battle.defenses_of(0)[1]
+	wreck.take_hit(1e9, wreck.position, "", "kanone", m.battle.enemies_of(0)[0])
 	# Ein Kommandant fällt, ein Schiff aus seinem Verband steigt auf.
 	var dead := ""
 	var heir: Ship = null
@@ -240,6 +249,9 @@ static func _battle(app: App, foe: String) -> void:
 	await app.get_tree().process_frame
 	_expect(app.battle == null and h.is_inside_tree() and g.battle.is_empty(), "Zurück auf der Brücke")
 	_expect(g.fleet(target.id).is_empty(), "Besiegte Flotte ist weg")
+	_expect(g.forts_ready(home.id).size() == 3 and g.forts_state(home.id) < 0.8, "Zerstörte Anlage fehlt danach auf der Karte")
+	h.show_system(home.id)
+	await _shot(h, "13b_anlagen_" + foe, 0.5)
 	_expect(h.ui.popup == "ergebnis" and h.reports.size() == 1 and h.reports[0].won and not h.reports[0].auto, "Bericht nach der %s Schlacht" % foe)
 	await _shot(h, "25_bericht_" + foe, 0.3)
 	h.ui.popup_key("ja")

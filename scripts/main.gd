@@ -18,6 +18,7 @@ var hud: Hud
 var difficulty := 1
 var own_side := 0                     # freie Schlacht: 0 Republik, 1 Konföderation
 var fleet := 0                        # Index in ShipDB.FLEET_SIZE
+var forts := 0                        # freie Schlacht: Index in DefenseDB.CHOICES
 var ground := 0                       # 0 zufällig, sonst Gelände aus Terrain.LABEL
 var show_help := false
 var menu_open := false
@@ -41,7 +42,8 @@ var menu_time := 0.0
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--autotest"):
-			AutoTest.simulate(self, int(a.get_slice("=", 1)), int(a.get_slice("=", 2)), int(a.get_slice("=", 3)), int(a.get_slice("=", 4)))
+			AutoTest.simulate(self, int(a.get_slice("=", 1)), int(a.get_slice("=", 2)), int(a.get_slice("=", 3)), int(a.get_slice("=", 4)),
+				[int(a.get_slice("=", 5)), int(a.get_slice("=", 6))])
 			return
 	randomize()
 	space = Space.new()
@@ -65,6 +67,8 @@ func _ready() -> void:
 		if a.begins_with("--shots="):
 			if a.ends_with("=galerie"):
 				AutoTest.gallery(self, a.get_slice("=", 1))
+			elif a.ends_with("=anlagen"):
+				DefenseTest.shots(self, a.get_slice("=", 1))
 			else:
 				AutoTest.shots(self, a.get_slice("=", 1))
 
@@ -98,6 +102,7 @@ func _new_battle() -> void:
 	battle.fleet_size = ShipDB.FLEET_SIZE[fleet][1]
 	battle.factions.assign(["republik", "konfoederation"] if own_side == 0 else ["konfoederation", "republik"])
 	battle.terrain_kind = "" if ground == 0 else Terrain.LABEL.keys()[ground - 1]
+	battle.forts = DefenseDB.CHOICES[forts][1]
 	add_child(battle)
 	battle.create_fleets()
 	battle.radio.connect(hud.add_log)
@@ -275,6 +280,11 @@ func cycle_fleet() -> void:
 
 func cycle_ground() -> void:
 	ground = (ground + 1) % (Terrain.LABEL.size() + 1)
+	_new_battle()
+
+
+func cycle_forts() -> void:
+	forts = (forts + 1) % DefenseDB.CHOICES.size()
 	_new_battle()
 
 
@@ -563,7 +573,7 @@ func ship_at(p: Vector2, tolerance := 34.0) -> Ship:
 	var best: Ship = null
 	var bd := INF
 	for s in battle.ships:
-		if not s.visible or not s.alive() or cam.is_position_behind(s.position) or (s.is_flagship and not bird_view) or (s.hidden and s.side == 1):
+		if not s.visible or not s.alive() or cam.is_position_behind(s.position) or (s.is_flagship and not bird_view) or (s.hidden and s.side == 1) or (s.fixed and s.side == 0):
 			continue
 		var d := cam.unproject_position(s.position).distance_to(p)
 		var px := s.length * 0.5 * h / (cam.global_position.distance_to(s.position) * 2.0 * tan(deg_to_rad(cam.fov) * 0.5))
