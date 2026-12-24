@@ -1663,7 +1663,7 @@ func _begin_report(b: Dictionary, winner_id: int, hulls: Dictionary, stats: Dict
 	var list := commanders_in(pair[0])
 	for i in list.size():
 		var c: Dictionary = list[i]
-		out.commanders.append({"id": c.id, "name": c.name, "persona": c.persona, "wing": i + 1, "ship_name": own_ship(c.ship).name, "xp": 0,
+		out.commanders.append({"id": c.id, "name": c.name, "persona": c.persona, "wing": stats.get("ships", {}).get(c.ship, {}).get("wing", i + 1), "ship_name": own_ship(c.ship).name, "xp": 0,
 			"level_before": c.level, "level": c.level, "dead": false, "new": stats.get("recruits", []).any(func(n: Dictionary) -> bool: return n.id == c.id)})
 	return out
 

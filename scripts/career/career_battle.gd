@@ -82,6 +82,7 @@ func create_fleets() -> void:
 			if s.side == 0 and s.captain:
 				mates.append(s.captain)
 		captains.clear()
+		slots = 0
 		for s in ships:                    # alle folgen dem Mutterschiff, niemand dem Spieler
 			if s.side == 0:
 				s.lead = mother if s != mother and s != flagship else null
@@ -285,6 +286,7 @@ func _step_waves() -> void:
 			s.visible = false
 			if w.side == 0 and role == "admiral":        # Verstärkung schließt sich dem Verband an
 				s.lead = flagship
+				s.wing = 0
 				s.formation = _slot(flagship, i + 6)
 			if lead_ship == null:
 				lead_ship = s

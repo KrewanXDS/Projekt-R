@@ -123,6 +123,7 @@ static func run(app: App, dir: String, only: String) -> void:
 		var small := g.new_ship("republik", "r_fregatte")
 		h.flag_fleet().ships.append(small)
 		g.set_flagship(small.id)
+	_expect(_promoted, "Eine Beförderung im Gefecht wurde geprüft")
 	h.show_system(g.systems.filter(func(s: Dictionary) -> bool: return s.special == "titanwerft")[0].id)
 	await _shot(h, "15_titanwerft", 1.0)
 	h.show_system(g.systems.filter(func(s: Dictionary) -> bool: return s.hub)[0].id)
@@ -161,6 +162,7 @@ static func run(app: App, dir: String, only: String) -> void:
 
 
 static var _failed := false
+static var _promoted := false
 
 
 static func _expect(ok: bool, what: String) -> void:
@@ -191,6 +193,9 @@ static func _battle(app: App, foe: String) -> void:
 	m.set_process(false)
 	await _wait(app)
 	_picture(app, "11_aufstellung_" + foe)
+	if not m.battle.captains.is_empty() and m.battle.wing(m.battle.captains[0].ship).is_empty():
+		for x: Ship in m.battle.ships.filter(func(y: Ship) -> bool: return y.side == 0 and y != m.battle.flagship and y.captain == null).slice(0, 2):
+			m.battle.assign(x, 1, false)
 	m.start_battle()
 	m._process(0.02)
 	await _wait(app)
@@ -209,12 +214,28 @@ static func _battle(app: App, foe: String) -> void:
 	_expect(app.find_children("*", "OptionsWindow", true, false).is_empty() and m.menu_open, "Esc schließt nur die Optionen")
 	_picture(app, "24_menue_schlacht_" + foe)
 	m.toggle_menu()
+	# Ein Kommandant fällt, ein Schiff aus seinem Verband steigt auf.
+	var dead := ""
+	var heir: Ship = null
+	if m.battle.captains.size() > 0 and m.battle.wing(m.battle.captains[0].ship).any(func(x: Ship) -> bool: return x.state == Ship.St.ACTIVE):
+		var c := m.battle.captains[0]
+		dead = c.info.id
+		c.ship.take_hit(1e9, c.ship.position, "", "kanone", m.battle.enemy_flagship)
+		_expect(not m.battle.requests.is_empty(), "Funk fragt nach einem Nachfolger")
+		m.battle.answer(true)
+		heir = m.battle.captains[0].ship
+		_expect(heir != c.ship and heir.captain != null and heir.alive(), "Ein Schiff steigt zum Flaggschiff auf")
 	for e in m.battle.enemies_of(0):
 		e.take_hit(1e9, e.position, "", "kanone", m.battle.flagship)
 	for i in 300:
 		m.battle.step(0.034)
 	_expect(m.mode == Main.Mode.END and m.victory, "Schlacht endet mit Sieg")
-	m.quit()
+	_promoted = _promoted or heir != null
+	var heir_id: int = heir.info.id if heir else -1
+	await _wait(app)
+	if heir_id >= 0:
+		_expect(g.commander(dead).is_empty() and not g.commander_on(heir_id).is_empty(), "Der Gefallene fehlt, der Nachfolger bleibt Kommandant")
+		_expect(int(g.commander_on(heir_id).xp) >= CommanderDB.XP_BATTLE, "Der Nachfolger bekommt Erfahrung")
 	await app.get_tree().process_frame
 	await app.get_tree().process_frame
 	_expect(app.battle == null and h.is_inside_tree() and g.battle.is_empty(), "Zurück auf der Brücke")

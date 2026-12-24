@@ -31,8 +31,7 @@ static func simulate(main: Node, runs: int, difficulty: int, size := 0, side := 
 			stats.funk += 1
 			if OS.has_environment("FUNK"):
 				print("%4d %s: %s" % [b.time, who, text]))
-		for s: Ship in [b.captains[2].ship] + b.wing(b.captains[2].ship):
-			s.group = "alpha"
+		b.set_far(1, i % 2 == 1)
 		var total := 0
 		var steps := 0
 		var next_plan := 0.0
@@ -53,7 +52,7 @@ static func simulate(main: Node, runs: int, difficulty: int, size := 0, side := 
 				b.comms.choose(0)
 				b.comms.choose(0)
 				b.comms.close()
-			if b.time > 60.0 and b.groups.alpha.state == "bereit":
+			if b.time > 60.0 and b.groups.alpha.state == "bereit" and not b.group_ships("alpha").is_empty():
 				b.call_group("alpha")
 		wins += int(res.won)
 		if not res.done:
@@ -128,7 +127,7 @@ static func shots(m: Main, dir: String) -> void:
 	m.mode = Main.Mode.END
 	m.hud.visible = false
 	for i in 5:
-		var s: Ship = [b.flagship, b.captains[1].ship, b.captains[3].ship, b.captains[4].ship, b.ships[7]][i]
+		var s: Ship = b.ships[[0, 1, 2, 3, 7][i]]
 		m.bird.look_at_from_position(s.position + s.basis.orthonormalized() * Vector3(0.75, 0.32, -0.75) * s.length, s.position)
 		await _frame(m, dir + "/6_schiff%d.png" % i)
 	m.hud.visible = true
@@ -166,6 +165,8 @@ static func shots(m: Main, dir: String) -> void:
 		m.start_deploy()
 		if i == 3:
 			await _shot(m, dir + "/12_gross_aufstellung.png", 0.0)
+			await _try_deploy(m)
+			await _shot(m, dir + "/12b_gross_geaendert.png", 0.0)
 		m.start_battle()
 		m.battle.autopilot = true
 		_run(m, 45.0)
@@ -175,6 +176,46 @@ static func shots(m: Main, dir: String) -> void:
 		m.bird.snap()
 		await _shot(m, dir + "/12_gelaende%d.png" % i, 0.1)
 	m.get_tree().quit()
+
+
+## Zieht im Aufmarsch Karten mit der Maus und prüft, ob die Verbände danach stimmen.
+static func _try_deploy(m: Main) -> void:
+	var b := m.battle
+	var d := m.hud.deploy
+	var drag := func(from: Vector2, to: Vector2) -> void:
+		for down in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = down
+			e.position = from if down else to
+			m._unhandled_input(e)
+		m.hud.queue_redraw()
+	var card := func(wing: int, wait: bool) -> Vector2:
+		return d.cards.filter(func(c: Dictionary) -> bool: return c.wing == wing and c.wait == wait)[0].rect.get_center()
+	var zone := func(wing: int, wait: bool, seat: bool) -> Vector2:
+		return d.zones.filter(func(z: Dictionary) -> bool: return z.wing == wing and z.wait == wait and z.seat == seat)[0].rect.get_center()
+	var n0 := b.members(0).size()
+	drag.call(card.call(0, true), zone.call(1, true, false))
+	await _frame(m, "")
+	_expect(b.members(0).size() == n0 - 1, "Karte wechselt in die Reserve eines Kommandanten")
+	drag.call(card.call(0, true), zone.call(0, false, false))
+	await _frame(m, "")
+	_expect(b.field_count() == b.field_max(0) and d.note != "", "Ein volles Feld nimmt nichts mehr auf")
+	drag.call(card.call(0, false), zone.call(0, true, false))
+	await _frame(m, "")
+	drag.call(card.call(2, true), Vector2(900, 600))
+	await _frame(m, "")
+	_expect(b.field_count() == b.field_max(0), "Reserve lässt sich aufs Feld ziehen")
+	var old := b.head(1)
+	drag.call(card.call(1, false), zone.call(1, false, true))
+	await _frame(m, "")
+	_expect(b.head(1) != old and old.captain == null and old.lead == b.head(1), "Kommandant wechselt das Flaggschiff")
+	b.set_far(2, true)
+	b.captains[0].plan = "flanke"
+
+
+static func _expect(ok: bool, what: String) -> void:
+	print(("Bild 11 geprüft: " if ok else "SCRIPT ERROR Bild 11 FEHLER: ") + what)
 
 
 static func b_over(m: Main) -> bool:
@@ -242,6 +283,8 @@ static func _frame(m: Main, path: String) -> void:
 	m.battle.fx.render()
 	for i in 3:
 		await RenderingServer.frame_post_draw
+	if path == "":
+		return
 	m.get_viewport().get_texture().get_image().save_png(path)
 	print("Bild: ", path)
 

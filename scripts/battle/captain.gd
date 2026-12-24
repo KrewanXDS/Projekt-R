@@ -1,6 +1,6 @@
 class_name Captain
 extends RefCounted
-## Verhalten eines Kapitäns: Funksprüche, Bitten und eigene Entscheidungen.
+## Verhalten eines Kommandanten: Er führt seinen Verband selbst, nimmt Befehle an, meldet sich und bittet um Erlaubnis.
 
 var id := ""
 var face := ""            # Porträt, bei doppelter Persönlichkeit ein eigenes
@@ -16,17 +16,25 @@ var talk_cd := 0.0
 var refused_retreat := false
 var protect_asked := false
 var denied_retreat := 0
+var info: Dictionary      # Stufe, Fertigkeiten und Name, siehe CommanderDB
+var earned := 0           # Erfahrung durch Abschüsse seines Verbands
+var plan := "frei"        # Auftrag aus dem Aufmarsch: frei, flanke, nah, halten
+var mandate := ""         # Befehl des Admirals, solange er gilt. Leer: Er führt selbst.
+var think_cd := 0.0
+var goal: Ship            # Ziel seines Verbands
+const PLANS := {"frei": "Führt selbst", "flanke": "Über die Flanke", "nah": "Bleibt bei dir", "halten": "Hält Stellung"}
 
 
-## info darf captain_name und trust mitbringen, dann spricht dieselbe Persönlichkeit unter neuem Namen.
-func _init(captain_id: String, s: Ship, b: Battle, info := {}) -> void:
-	id = captain_id
-	face = captain_id
+## c: Eintrag aus CommanderDB.
+func _init(c: Dictionary, s: Ship, b: Battle) -> void:
+	info = c
+	id = c.persona
 	data = CaptainDB.CAPTAINS[id].duplicate()
-	data.name = info.get("captain_name", data.name)
+	face = id if data.name == c.name else str(c.name)
+	data.name = c.name
 	ship = s
 	battle = b
-	trust = info.get("trust", data.loyal)
+	trust = c.trust
 	scan_time = randf_range(-12.0, 6.0)
 
 
@@ -64,9 +72,74 @@ func step(dt: float) -> void:
 	if ship.state != Ship.St.ACTIVE or ship.order.type == "rueckzug":
 		return
 	_check_hull()
+	think_cd -= dt
+	if think_cd <= 0.0 and self in battle.captains:
+		think_cd = randf_range(2.5, 4.5)
+		_think()
 	_check_scan(dt)
 	_check_idle(dt)
 	_check_protect()
+
+
+## Setzt den Auftrag aus dem Aufmarsch um.
+func begin() -> void:
+	mandate = {"nah": "folgen", "halten": "halten"}.get(plan, "")
+	if mandate != "" and ship.state == Ship.St.ACTIVE:
+		battle.order_wing(ship, mandate)
+
+
+## Eigene Führung: Ziel wählen, Schiffe nach ihrer Rolle einsetzen, Angeschlagene aus dem Feuer nehmen.
+func _think() -> void:
+	var list := battle.wing(ship).filter(func(s: Ship) -> bool: return s.state == Ship.St.ACTIVE)
+	if mandate in ["angriff", "flanke"]:
+		if ship.target and ship.target.alive() and ship.order.type in ["angriff", "flanke"]:
+			_save_wounded(list)
+			return
+		mandate = ""                   # Ziel erledigt, ab jetzt wieder nach eigenem Ermessen
+	if mandate != "":
+		return
+	var e := battle.nearest_enemy(ship)
+	if e == null:
+		return
+	if not battle.engaged and battle.time < 45.0 and ship.distance_to(e) > 3000.0 and plan != "flanke" and ship.group == "":
+		if ship.order.type != "folgen":
+			battle.order_wing(ship, "folgen")          # gemeinsam anrücken
+		return
+	var fresh := goal == null or not goal.alive() or goal.hidden
+	if fresh:
+		var idea := suggest()
+		goal = idea.target if idea.target else e
+		var type: String = "flanke" if plan == "flanke" else idea.type
+		plan = "frei"
+		if type in ["rueckzug", "folgen"]:             # um Rückzug bittet er, er nimmt ihn sich nicht
+			type = "angriff"
+		ship.give_order(type, goal if type != "decken" else null)
+	elif ship.order.type in ["folgen", "halten"]:
+		ship.give_order("angriff", goal)
+	for s: Ship in list:
+		if not fresh and s.order.type in ["angriff", "flanke", "deckung"] and s.target and s.target.alive():
+			continue
+		var t := goal
+		if s.role != "torpedo" and s.distance_to(goal) > 3200.0:
+			t = battle.nearest_enemy(s)
+		s.give_order("flanke" if s.role == "fregatte" and randf() < 0.1 + 0.3 * float(data.mut) else "angriff", t)
+		if goal.weak_known and t == goal:
+			s.give_part_order(goal.parts[goal.weak_sub].kind, goal.weak_sub)
+	_save_wounded(list)
+
+
+func _save_wounded(list: Array) -> void:
+	for s: Ship in list:
+		if s.order.type != "deckung" and s.hull < s.max_hull * (0.15 + 0.25 * float(data.vorsicht)) and s.shield_ratio() < 0.15 and s.working("schild") > 0.0 \
+				and battle.time - s.order_since > 20.0 and battle.time < 700.0:
+			s.give_order("deckung")
+
+
+## Was er gerade tut, für die Anzeige.
+func doing() -> String:
+	if ship.order.type in ["angriff", "flanke"] and ship.target and ship.target.alive():
+		return "%s %s" % ["Umgeht" if ship.order.type == "flanke" else "Greift an:", ship.target.ship_name]
+	return Hud.ORDER_LABEL.get(ship.order.type, "")
 
 
 ## Vorschlag des Kapitäns, je nach Persönlichkeit: {text, type, target}
@@ -114,6 +187,7 @@ func _check_hull() -> void:
 func _retreat_yes() -> void:
 	trust = minf(1.0, trust + 0.15)
 	say("ack", [], true)
+	mandate = "rueckzug"
 	battle.order_wing(ship, "rueckzug")
 
 
@@ -140,7 +214,7 @@ func _check_scan(dt: float) -> void:
 
 
 func _check_idle(dt: float) -> void:
-	if ship.order.type not in ["folgen", "halten"] or said.has("idle"):
+	if mandate not in ["folgen", "halten", "bewegen"] or ship.order.type not in ["folgen", "halten"] or said.has("idle"):
 		idle_time = 0.0
 		return
 	var e := battle.nearest_enemy(ship)
@@ -158,7 +232,14 @@ func _check_idle(dt: float) -> void:
 func _idle_yes() -> void:
 	trust = minf(1.0, trust + 0.05)
 	say("ack", [], true)
-	battle.order_wing(ship, "angriff", battle.nearest_enemy(ship))
+	_go_free()
+
+
+## Wieder auf eigene Faust, sofort.
+func _go_free() -> void:
+	mandate = ""
+	goal = null
+	think_cd = 0.0
 
 
 func _idle_no() -> void:
@@ -170,7 +251,7 @@ func _idle_no() -> void:
 func _disobey() -> void:
 	if ship.state == Ship.St.ACTIVE and ship.order.type in ["folgen", "halten"]:
 		say("disobey", [], true)
-		battle.order_wing(ship, "angriff", battle.nearest_enemy(ship))
+		_go_free()
 
 
 func _check_protect() -> void:
@@ -182,6 +263,7 @@ func _check_protect() -> void:
 	if ask("protect", [], "Ja, gib mir Deckung", "Nein, bleib auf Position",
 			func() -> void:
 				say("ack", [], true)
+				mandate = "decken"
 				battle.order_wing(ship, "decken"),
 			Callable()):
 		for c: Captain in battle.captains:
@@ -198,6 +280,10 @@ func accept_order(type: String) -> bool:
 				battle.order_wing(ship, "rueckzug"))
 		return false
 	idle_time = 0.0
+	if type == "frei":
+		_go_free()
+	else:
+		mandate = type
 	return true
 
 

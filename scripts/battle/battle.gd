@@ -27,14 +27,19 @@ const CREWS := {
 static var CREW: Dictionary = CREWS.republik     # Crew der eigenen Seite, siehe create_fleets
 const GROUP_LABEL := {"alpha": "Alpha", "beta": "Beta"}
 const JUMP_CHARGE := 6.0
+const FAR_GROUP := ["", "alpha", "beta"]    # Eingriffsgruppe je Verband, solange er im Hyperraum wartet
 const CHAT_GAP := 22.0          # Abstand zwischen Sprüchen, die niemand verlangt hat
 const ASK_GAP := 70.0           # Abstand zwischen Rückfragen der Kapitäne
-## Plätze der Kapitäne neben dem Flaggschiff
+## Plätze der Führungsschiffe des Feindes neben dem Flaggschiff
 const STATIONS: Array[Vector3] = [Vector3(-950, 0, -50), Vector3(900, 0, -50), Vector3(-1500, 0, -100), Vector3(-620, 0, 700), Vector3(800, 0, 650)]
 const STATIONS_BIG: Array[Vector3] = [Vector3(-1150, 0, -100), Vector3(1150, 0, -100), Vector3(-2150, 0, 0), Vector3(2150, 0, 0), Vector3(0, 0, -1150)]
 
 var ships: Array[Ship] = []
+## Die beiden Kommandanten, ihr Platz bleibt auch nach ihrem Tod bestehen. Verband 1 gehört captains[0], Verband 2 captains[1].
 var captains: Array[Captain] = []
+var slots := 0                  # so viele Kommandanten dürfen neben dem Mutterschiff führen
+var fallen: Array[Captain] = [] # Gefallene, deren Platz schon neu besetzt ist
+var _names := []                # vergebene Namen, damit Beförderte neue bekommen
 var flagship: Ship
 var enemy_flagship: Ship
 var projectiles: Projectiles
@@ -117,38 +122,244 @@ func create_fleets() -> void:
 	terrain.build(ground, int(float(campaign.get("seed", randf() * 9999.0)) * 13.0) + 7)
 	if DisplayServer.get_name() != "headless":
 		terrain.show_all()
-	_create_side(own, 0)
-	flagship = ships[0]
+	_create_own(own)
 	flagship.is_flagship = true
 	var first_enemy := ships.size()
 	_create_side(enemies, 1)
 	enemy_flagship = ships[first_enemy]
 
 
-## Erstes Schiff führt, bis zu fünf weitere führen Verbände, alle übrigen begleiten sie.
+## Die eigene Flotte: Mutterschiff, zwei Kommandanten und ihre Verbände. Wer nicht ins Feld passt, wartet in der Reserve.
+func _create_own(list: Array) -> void:
+	for i in list.size():
+		var s := _spawn(list[i], 0, factions[0], i)
+		s.wing = 0 if i == 0 else int(list[i].get("wing", -1))
+	_put(ships[0], Vector3(0, 0, 2700))
+	flagship = ships[0]
+	if campaign.get("player", {}).has("commanders"):
+		_names = campaign.player.used_names.duplicate()
+		slots = campaign.player.slots
+		for c: Dictionary in campaign.player.commanders:
+			for s in ships:
+				if s.info.id == c.ship:
+					_seat(c, s)
+	else:
+		_pick_commanders(list)
+	share_out()
+	fill_field()
+	set_formation(0)
+
+
+## Freie Schlacht und Kampagne: Die beiden stärksten Schiffe mit Kapitän bekommen die Kommandanten.
+func _pick_commanders(list: Array) -> void:
+	var able := range(1, list.size()).filter(func(i: int) -> bool: return list[i].get("captain", "") != "")
+	able.sort_custom(func(a: int, b: int) -> bool: return ships[a].weight() > ships[b].weight() or (ships[a].weight() == ships[b].weight() and a < b))
+	slots = mini(CommanderDB.ACTIVE, able.size())
+	var crew_ids := CaptainDB.of(factions[0])
+	for k in slots:
+		var s := ships[able[k]]
+		var id: String = s.info.captain
+		while CaptainDB.CAPTAINS[id].name in _names:
+			id = crew_ids[(crew_ids.find(id) + 1) % crew_ids.size()]
+		var c := CommanderDB.create(id)
+		c.trust = s.info.get("trust", c.trust)
+		_names.append(c.name)
+		_seat(c, s)
+
+
+## Setzt einen Kommandanten auf ein Schiff, er übernimmt den nächsten freien Verband.
+func _seat(c: Dictionary, s: Ship) -> void:
+	s.captain = Captain.new(c, s, self)
+	captains.append(s.captain)
+	s.wing = captains.size()
+
+
+## Führungsschiff eines Verbands, null wenn es fehlt.
+func head(w: int) -> Ship:
+	if w == 0:
+		return flagship
+	return captains[w - 1].ship if w > 0 and w <= captains.size() and captains[w - 1].ship.alive_or_waiting() else null
+
+
+## Alle Schiffe eines Verbands samt Reserve, das Führungsschiff zuerst.
+func members(w: int) -> Array[Ship]:
+	var out: Array[Ship] = []
+	var h := head(w)
+	if h:
+		out.append(h)
+	for s in ships:
+		if s.side == 0 and s.wing == w and s != h and s.alive_or_waiting():
+			out.append(s)
+	return out
+
+
+## Verteilt alle eigenen Schiffe ohne Verband gleichmäßig nach Gewicht.
+func share_out() -> void:
+	var entries := []
+	for s in ships:
+		if s.side == 0:
+			entries.append({"class": s.cls, "wing": s.wing, "ship": s})
+	CommanderDB.distribute(entries, captains.size())
+	for e: Dictionary in entries:
+		e.ship.wing = e.wing
+	_link()
+
+
+func _link() -> void:
+	for w in captains.size() + 1:
+		var h := head(w)
+		for s in members(w):
+			s.lead = h if s != h else null
+
+
+## Wählt aus, wer im Feld beginnt: alle Führungsschiffe, danach reihum die schwersten Schiffe jedes Verbands.
+func fill_field() -> void:
+	supply[0].clear()
+	var queues := []
+	for w in captains.size() + 1:
+		var q := members(w).filter(func(s: Ship) -> bool: return s != head(w))
+		q.sort_custom(func(a: Ship, b: Ship) -> bool: return a.weight() > b.weight())
+		queues.append(q)
+	var used := queues.size()
+	while queues.any(func(q: Array) -> bool: return not q.is_empty()):
+		for q: Array in queues:
+			if not q.is_empty():
+				bench(q.pop_front(), used >= field_max(0))
+				used += 1
+
+
+## Reserve oder Feld. Die Reserve springt in ihrer Reihenfolge nach, sobald Platz ist.
+func bench(s: Ship, wait: bool) -> void:
+	supply[0].erase(s)
+	if wait:
+		supply[0].append(s)
+	s.state = Ship.St.RESERVE if wait else Ship.St.ACTIVE
+	s.visible = not wait
+	s.group = "" if wait or s.lead == null else s.lead.group
+
+
+func field_count() -> int:
+	return ships.filter(func(s: Ship) -> bool: return s.side == 0 and s.wing >= 0 and s not in supply[0]).size()
+
+
+## Aufmarsch: Schiff einem anderen Verband geben, im Feld oder in der Reserve. Gibt "" zurück oder den Grund dagegen.
+func assign(s: Ship, w: int, wait: bool) -> String:
+	if s == flagship:
+		return "Das Mutterschiff führt deinen eigenen Verband"
+	if s.captain:
+		return "%s führt seinen Verband von der %s aus" % [s.captain.data.name, s.ship_name] if factions[0] == "konfoederation" else \
+			"Die %s ist das Flaggschiff von %s" % [s.ship_name, s.captain.data.name]
+	if not wait and s in supply[0] and field_count() >= field_max(0):
+		return "Das Feld ist voll, höchstens %d Schiffe. Schick erst eines in die Reserve." % field_max(0)
+	var moved := s.wing != w or s in supply[0]
+	s.wing = w
+	s.lead = head(w)
+	bench(s, wait)
+	if moved and not wait:
+		line_up(s.lead)
+	return ""
+
+
+## Aufmarsch: Der Kommandant des Verbands w steigt auf dieses Schiff um. Ohne Kommandanten wird sein Offizier befördert.
+func promote(s: Ship, w: int) -> String:
+	if s == flagship or s.captain:
+		return "Dieses Schiff führt schon einen Verband"
+	if s in supply[0]:
+		if field_count() >= field_max(0):
+			return "Das Feld ist voll, höchstens %d Schiffe. Schick erst eines in die Reserve." % field_max(0)
+		s.lead = null
+		bench(s, false)
+	if w > captains.size():
+		_seat(_recruit(s), s)
+	else:
+		var c := captains[w - 1]
+		var old := c.ship
+		s.position = old.position
+		s.rotation.y = old.rotation.y
+		s.group = old.group
+		s.wing = w
+		s.captain = c
+		c.ship = s
+		old.captain = null
+	_link()
+	place_wing(s)
+	return ""
+
+
+func _recruit(s: Ship) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = randi()
+	var c := CommanderDB.recruit(factions[0], _names, rng)
+	_names.append(c.name)
+	c.ship = s.info.id
+	c.recruit = true
+	return c
+
+
+## Neuer Anteil aller Schiffe. mode: "ausgewogen", "schwer" gibt dir die großen Schiffe, "leicht" den Kommandanten.
+func deal(mode: String) -> void:
+	for s in ships:
+		if s.side == 0 and s.wing >= 0 and s != flagship and s.captain == null:
+			s.wing = -1
+			if mode != "ausgewogen" and s.role in ["schlachtschiff", "kreuzer", "traeger"] and mode == "schwer":
+				s.wing = 0
+			elif mode == "leicht" and s.role not in ["schlachtschiff", "kreuzer", "traeger"]:
+				s.wing = 0
+	share_out()
+	fill_field()
+	for w in captains.size() + 1:
+		place_wing(head(w))
+
+
+## Verbände wartend im Hyperraum oder zurück in den Aufmarschraum.
+func set_far(w: int, on: bool) -> void:
+	for s in members(w):
+		if s not in supply[0]:
+			s.group = FAR_GROUP[w] if on else ""
+	if not on:
+		_put(head(w), head(w).home_pos)
+		place_wing(head(w))
+
+
+## Lage der drei Verbände zueinander, versetzt nach ihrer Breite.
+const FORMATIONS := [["Linie", Vector2(1.0, 0.0)], ["Keil", Vector2(0.62, -950.0)], ["Zange", Vector2(1.75, -450.0)], ["Schutz", Vector2(0.55, -650.0)]]
+
+func set_formation(i: int) -> void:
+	var f: Vector2 = FORMATIONS[i][1]
+	for w in captains.size() + 1:
+		var h := head(w)
+		if h == null:
+			continue
+		var at := Vector3(0, 0, 2550.0 + (500.0 if i in [1, 3] else 0.0))
+		if w > 0:
+			at += Vector3((1550.0 if field_count() > 7 else 1200.0) * f.x * (-1.0 if w == 1 else 1.0), 0, f.y)
+		_put(h, at)
+		h.home_pos = h.position
+		if h.group == "":
+			h.rotation.y = 0.0
+			place_wing(h)
+
+
+## Der Feind: erstes Schiff führt, bis zu fünf weitere führen Verbände, alle übrigen begleiten sie.
 func _create_side(list: Array, side: int) -> void:
 	var leads: Array[int] = []
 	var classes := {}
 	for round_no in 2:            # erst von jeder Klasse eines, dann der Reihe nach
 		for i in range(1, list.size()):
-			var can: bool = side == 1 or list[i].get("captain", "") != ""
-			if can and leads.size() < 5 and i not in leads and (round_no == 1 or not classes.has(list[i]["class"])):
+			if leads.size() < 5 and i not in leads and (round_no == 1 or not classes.has(list[i]["class"])):
 				classes[list[i]["class"]] = true
 				leads.append(i)
 	var made: Array[Ship] = []
 	for i in list.size():
 		made.append(_spawn(list[i], side, factions[side], i))
 	var big := list.size() > leads.size() + 1
-	var base := Vector3(0, 0, 2700.0 if side == 0 else -2900.0)
+	var base := Vector3(0, 0, -2900.0)
 	var heads: Array[Ship] = [made[0]]
 	_put(made[0], base)
 	for k in leads.size():
 		var s := made[leads[k]]
-		var off: Vector3 = (STATIONS_BIG if big else STATIONS)[k]
-		_put(s, base + (off if side == 0 else -off))
+		_put(s, base - (STATIONS_BIG if big else STATIONS)[k])
 		heads.append(s)
-		if side == 0:
-			_give_captain(s, list[leads[k]])
 	var n := 0
 	for i in range(1, list.size()):
 		if i in leads:
@@ -168,14 +379,6 @@ func field_max(side: int) -> int:
 	return ShipDB.FACTIONS[factions[side]].field
 
 
-func _give_captain(s: Ship, info: Dictionary) -> void:
-	s.captain = Captain.new(info.captain, s, self, info)
-	for c in captains:
-		if c.face == s.captain.face:
-			s.captain.face = s.captain.data.name
-	captains.append(s.captain)
-
-
 func _put(s: Ship, p: Vector3) -> void:
 	p = terrain.clear_of(p, s.length * 0.5)
 	s.position = Vector3(p.x, s.base_y, p.z)
@@ -190,19 +393,32 @@ func wing(lead_ship: Ship) -> Array[Ship]:
 	return out
 
 
-## Platz eines Begleiters hinter und neben seinem Führungsschiff.
-func _slot(h: Ship, i: int) -> Vector3:
-	var row := i / 2
-	var x := (150.0 + h.length * 0.5) * (-1.0 if i % 2 == 0 else 1.0)
-	return Vector3(x * (0.75 + 0.35 * (row % 2)), 0, 80.0 + (200.0 + h.length * 0.45) * row)
+## Platz eines Begleiters neben und hinter seinem Führungsschiff. Kleine Verbände stehen zu zweit, große zu viert je Reihe.
+func _slot(h: Ship, i: int, count := 4) -> Vector3:
+	var cols := 2 if count <= 4 else 4
+	var row := i / cols
+	var k := i % cols
+	var x := 170.0 + h.half_size.x + h.length * 0.2 + (k / 2) * 420.0
+	return Vector3(x * (-1.0 if k % 2 == 0 else 1.0), 0, 60.0 + (k / 2) * 160.0 + (260.0 + h.length * 0.25) * row)
 
 
 func place_wing(h: Ship) -> void:
 	var list := wing(h)
 	for i in list.size():
-		list[i].formation = _slot(h, i)
+		list[i].formation = _slot(h, i, list.size())
+	line_up(h)
+
+
+## Stellt alle Begleiter an ihren Platz in der Formation.
+func line_up(h: Ship) -> void:
+	var list := wing(h)
+	for i in list.size():
+		if list[i].formation == Vector3.ZERO:
+			list[i].formation = _slot(h, i, list.size())
 		list[i].rotation.y = h.rotation.y
 		_put(list[i], h.position + Basis(Vector3.UP, h.rotation.y) * list[i].formation)
+		list[i].position = Main.zone_clamp(list[i].position) if list[i].side == 0 and h.group == "" else list[i].position
+		list[i].position.y = list[i].base_y
 
 
 func _spawn(info: Dictionary, side: int, faction: String, idx: int) -> Ship:
@@ -221,6 +437,14 @@ func _spawn(info: Dictionary, side: int, faction: String, idx: int) -> Ship:
 
 func start() -> void:
 	running = true
+	for c in captains:              # Fertigkeiten der Kommandanten gelten für ihren ganzen Verband
+		var m := CommanderDB.mods(c.info)
+		for s in members(c.ship.wing):
+			s.boost(m)
+	for s in ships:                 # so aufgestellt fliegen sie auch in Formation
+		if s.side == 0 and s.lead and s not in supply[0] and s.group == "":
+			s.formation = s.lead.basis.inverse() * (s.position - s.lead.position)
+			s.formation.y = 0.0
 	for s in ships:
 		if s.group != "":
 			s.state = Ship.St.RESERVE
@@ -240,6 +464,8 @@ func start() -> void:
 	flagship.helm = "auto"
 	for s in ships:
 		s.target = null
+	for c in captains:
+		c.begin()
 	_living_at = -1.0
 	var hint: String = {"asteroiden": "Asteroiden voraus. Sie stoppen Schüsse, wir können dahinter in Deckung gehen.",
 		"nebel": "Nebel voraus. Wer darin steht, ist kaum zu orten, aber die Schilde laden nicht.",
@@ -274,7 +500,7 @@ func step(dt: float) -> void:
 	for s in ships:
 		if s.state != Ship.St.RESERVE and s.state != Ship.St.GONE:
 			s.step(dt)
-	for c in captains:
+	for c in captains.duplicate():
 		c.step(dt)
 	for q in squadrons:
 		q.step(dt)
@@ -306,11 +532,16 @@ func _step_groups(dt: float) -> void:
 			for i in list.size():
 				var s := list[i]
 				var b := Basis(Vector3.UP, g.yaw)
-				var spread := (float(i) - (list.size() - 1) * 0.5) * 400.0
-				var p: Vector3 = terrain.clear_of(g.pos + b.x * spread, s.length * 0.5)
+				var p: Vector3 = terrain.clear_of(g.pos + b * jump_spot(i, list.size()), s.length * 0.5)
 				p.y = s.base_y
 				after(0.35 * i, _arrive.bind(s, p, float(g.yaw)))
 			after(1.5, _alarm_enemy.bind(g.pos))
+
+
+## Platz am Sprungpunkt: Reihen zu fünf.
+static func jump_spot(i: int, count: int) -> Vector3:
+	var row := i / 5
+	return Vector3((i % 5 - (mini(5, count - row * 5) - 1) * 0.5) * 430.0, 0, row * 480.0)
 
 
 func _arrive(s: Ship, p: Vector3, yaw: float) -> void:
@@ -320,7 +551,9 @@ func _arrive(s: Ship, p: Vector3, yaw: float) -> void:
 	after(0.8, func() -> void:
 		if s.state != Ship.St.ACTIVE:
 			return
-		if s.lead == null or not s.lead.alive():
+		if s.captain and s.captain in captains:
+			s.captain.think_cd = 0.0
+		elif s.lead == null or not s.lead.alive():
 			s.give_order("angriff", pick_target(s))
 		else:
 			s.give_order(s.lead.order.type, s.lead.order.target)
@@ -342,7 +575,7 @@ func _step_supply(dt: float) -> void:
 		var home := Vector3(0, 0, 1.0 if side == 0 else -1.0)
 		s.lead = h                  # ohne Verband kämpft es allein weiter
 		if h:
-			s.formation = _slot(h, wing(h).size() - 1)
+			s.formation = _slot(h, wing(h).size() - 1, 9)
 		var p := (h.position if h else home * 2400.0) + home * randf_range(900, 1500) + Vector3(randf_range(-700, 700), 0, 0)
 		p = terrain.clear_of(p, s.length * 0.5)
 		p.y = s.base_y
@@ -558,20 +791,50 @@ func call_group(id: String) -> void:
 		sound.ui("order")
 
 
+## Schiffe, die Befehle vom Spieler annehmen: Kommandanten für ihren Verband, dazu jedes Schiff des eigenen Verbands.
+func subordinates() -> Array[Ship]:
+	var out: Array[Ship] = []
+	for c in captains:
+		if c.ship.state == Ship.St.ACTIVE:
+			out.append(c.ship)
+	out.append_array(own_wing())
+	return out
+
+
+## Schiffe unter direktem Kommando, ohne das Mutterschiff.
+func own_wing() -> Array[Ship]:
+	return wing(flagship).filter(func(s: Ship) -> bool: return s.state == Ship.St.ACTIVE)
+
+
+## type "frei": Kommandanten führen wieder selbst, eigene Schiffe suchen sich ihr Ziel.
 func order_ships(list: Array[Ship], type: String, tgt: Ship = null, pos := Vector3.ZERO, talk := true, yaw := INF) -> void:
 	var spoken := not talk
+	var mid := Vector3.ZERO
+	for s in list:
+		mid += s.position / list.size()
+	var ahead := pos - mid
+	ahead.y = 0.0
+	ahead = ahead.normalized() if ahead.length() > 1.0 else Vector3.FORWARD
+	if yaw != INF:
+		ahead = Basis(Vector3.UP, yaw) * Vector3.FORWARD
 	for i in list.size():
 		var s := list[i]
 		if s.state != Ship.St.ACTIVE or s.is_flagship:
 			continue
-		if s.captain and not s.captain.accept_order(type):
+		var led: bool = s.captain != null and s.captain in captains
+		if led and not s.captain.accept_order(type):
 			continue
 		var p := pos
 		if type == "bewegen" and list.size() > 1:
-			var line_dir := (pos - s.position).cross(Vector3.UP).normalized()
-			p += line_dir * (i - (list.size() - 1) * 0.5) * 420.0
-		order_wing(s, type, tgt, p, yaw)
-		if s.captain and not spoken:
+			var in_row := mini(6, list.size() - i / 6 * 6)
+			p += ahead.cross(Vector3.UP) * (i % 6 - (in_row - 1) * 0.5) * 460.0 - ahead * (i / 6) * 500.0
+		if type != "frei":
+			order_wing(s, type, tgt, p, yaw)
+		elif not led:
+			s.give_order("angriff", pick_target(s))
+		if not led:
+			s.direct = type != "folgen"
+		if led and not spoken:
 			spoken = true
 			s.captain.say("ack", [], true)
 	sound.ui("order")
@@ -585,6 +848,8 @@ func order_wing(s: Ship, type: String, tgt: Ship = null, pos := Vector3.ZERO, ya
 
 func order_escorts(h: Ship, type: String, tgt: Ship = null, pos := Vector3.ZERO, yaw := INF) -> void:
 	for e in wing(h):
+		if h == flagship and e.direct and e.side == 0:
+			continue                      # hat einen eigenen Befehl
 		var t := tgt
 		if type == "angriff" and tgt and randf() < 0.5:
 			t = nearest_enemy(e)          # die Hälfte hält dem Verband den Rücken frei
@@ -614,12 +879,14 @@ func set_target(t: Ship, talk := true) -> void:
 
 
 ## Fähigkeit auslösen und das Ergebnis melden.
-func use_ability(s: Ship, i: int) -> void:
+func use_ability(s: Ship, i: int, talk := true) -> void:
 	if i >= s.abilities.size():
 		return
 	var id: String = s.abilities[i].id
 	var err := s.use_ability(i)
 	var label: String = ShipDB.ABILITIES[id].label
+	if not talk:
+		return
 	if err != "":
 		if s.captain:
 			radio.emit(s.captain.speaker(), "%s: %s." % [label, err], s.captain.data.color)
@@ -647,6 +914,8 @@ func focus_all(t: Ship) -> void:
 			s.target = t
 			s.give_part_order(t.parts[t.weak_sub].kind, t.weak_sub)
 			s.retarget_cd = 40.0
+			if s.captain:
+				s.captain.mandate = "angriff"
 			if not s.is_flagship and s.order.type != "decken":
 				s.give_order("angriff", t)
 				s.give_part_order(t.parts[t.weak_sub].kind, t.weak_sub)
@@ -810,6 +1079,10 @@ func on_sub_down(s: Ship, sub: String) -> void:
 
 func on_ship_killed(s: Ship, by: Ship) -> void:
 	fx.ship_death(s)
+	if s.side == 1 and by and by.side == 0:
+		var c := by.captain if by.captain else (by.lead.captain if by.lead else null)
+		if c:
+			c.earned += CommanderDB.kill_xp(s.cls)
 	if s.side == 1:
 		if by and by.captain:
 			by.captain.say("kill", [s.ship_name])
@@ -832,14 +1105,71 @@ func on_ship_killed(s: Ship, by: Ship) -> void:
 		for c: Captain in friends:
 			c.trust = maxf(0.0, c.trust - 0.05)
 	_living_at = -1.0
+	var orphans: Array[Ship] = []
 	for e in ships:
 		if e.lead == s:
 			e.lead = null if s == leader(s.side) else leader(s.side)
+			if e.alive_or_waiting():
+				orphans.append(e)
+	if s.captain and s.captain in captains and s != flagship:
+		_commander_lost(s.captain, orphans)
 	if s == flagship:
 		_change_flagship()
 	if s == flagship.target and not enemies_of(0).is_empty():
 		after(1.5, _suggest_next)
 	_check_end()
+
+
+## Ein Kommandant ist gefallen. Das stärkste Schiff seines Verbands kann ihn ersetzen, sonst führst du den Rest selbst.
+func _commander_lost(c: Captain, rest: Array[Ship]) -> void:
+	var next: Ship = null
+	for s in rest:
+		s.direct = false
+		if s.state == Ship.St.ACTIVE:
+			s.give_order("angriff", pick_target(s))
+			if next == null or s.weight() * s.hull / s.max_hull > next.weight() * next.hull / next.max_hull:
+				next = s
+	if next == null or over:
+		crew("funk", "%s ist mit der %s gefallen!" % [c.data.name, c.ship.ship_name])
+		return
+	if autopilot:
+		succeed(c, next)
+		return
+	last_ask = time
+	requests.push_front({"ship": null, "face": "funk", "who": CREW.funk[0], "sub": "", "color": CREW.funk[1],
+		"text": "%s ist mit der %s gefallen! Soll der Kapitän der %s aufsteigen und den Verband übernehmen? Sonst hören die Schiffe auf Sie." % [c.data.name, c.ship.ship_name, next.ship_name],
+		"yes_label": "Befördern", "no_label": "Unter mein Kommando", "yes": succeed.bind(c, next), "no": Callable(), "t": 20.0, "max": 20.0})
+	sound.ui("alarm")
+
+
+## Im Gefecht befördert: s übernimmt den Platz des Gefallenen und alles, was von seinem Verband übrig ist.
+func succeed(c: Captain, s: Ship) -> void:
+	if s == flagship or s.captain or not s.alive() or c not in captains:
+		crew("funk", "Zu spät, das Schiff kann nicht mehr übernehmen.")
+		return
+	var w := captains.find(c)
+	fallen.append(c)
+	s.captain = Captain.new(_recruit(s), s, self)
+	s.wing = w + 1
+	s.lead = null
+	s.direct = false
+	captains[w] = s.captain
+	for x in ships:
+		if x.side == 0 and x.wing == w + 1 and x != s and x.lead == flagship and x.alive_or_waiting():
+			x.lead = s
+			x.formation = Vector3.ZERO
+	var list := wing(s)
+	for i in list.size():
+		list[i].formation = _slot(s, i, list.size())
+	s.captain.say("ack", [], true)
+
+
+## Leerer Kommandantenplatz, auf den ein Schiff befördert werden kann, sonst null.
+func open_slot() -> Captain:
+	for c in captains:
+		if not c.ship.alive_or_waiting():
+			return c
+	return null
 
 
 ## Nach einem Abschuss schlägt die Waffenstation das nächste Ziel vor.
@@ -859,7 +1189,8 @@ func _suggest_next() -> void:
 func _change_flagship() -> void:
 	var best: Ship = null
 	for s in ships:
-		if s.side == 0 and s.state == Ship.St.ACTIVE and (best == null or s.hull * (2.0 if s.captain else 1.0) > best.hull * (2.0 if best.captain else 1.0)):
+		var worth := s.hull * (0.2 if s.captain else 1.0)            # möglichst keinen Kommandanten verdrängen
+		if s.side == 0 and s.wing >= 0 and s.state == Ship.St.ACTIVE and (best == null or worth > best.hull * (0.2 if best.captain else 1.0)):
 			best = s
 	if best == null:
 		return
@@ -870,12 +1201,19 @@ func _change_flagship() -> void:
 	best.is_flagship = true
 	best.lead = null
 	best.helm = "auto"
+	best.wing = 0
 	if best.captain:
+		fallen.append(best.captain)           # er übergibt dir sein Schiff und bleibt am Leben
 		captains.erase(best.captain)
 		best.captain = null
+		for s in ships:
+			if s.lead == best:
+				s.wing = 0
+			elif s.side == 0 and s.wing == 2 and captains.size() == 1:
+				s.wing = 1
 	requests = requests.filter(func(r: Dictionary) -> bool: return r.ship != best)
 	for s in ships:
-		if s.side == 0 and s != best and s.captain == null and (s.lead == null or s.lead == old):
+		if s.side == 0 and s != best and s.wing >= 0 and s.captain == null and (s.lead == null or s.lead == old):
 			s.lead = best
 	flagship_changed.emit()
 	crew("funk", "Die %s ist verloren! Wir haben auf die %s übergesetzt. Sie haben das Kommando, Admiral." % [old.ship_name, best.ship_name])
