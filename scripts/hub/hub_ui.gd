@@ -23,6 +23,8 @@ var _hint: Label
 var _shade: ColorRect
 var _veil: TextureRect                # dunkler Verlauf links hinter dem Hauptmenü
 var _modal: PanelContainer
+var _news: PanelContainer             # neuestes Update rechts im Hauptmenü
+var _patch := 0                       # gewählter Eintrag der Patch-Notizen
 var _live := {}                      # Bereich -> Array[Callable]
 var _signs := {}
 var _tick := 0.0
@@ -75,6 +77,8 @@ func _ready() -> void:
 	add_child(_veil)
 	_modal = PanelContainer.new()
 	add_child(_modal)
+	_news = PanelContainer.new()
+	add_child(_news)
 	_shade.visible = false
 	_modal.visible = false
 
@@ -168,6 +172,8 @@ func popup_key(a: String) -> void:
 				_continue()
 			elif a == "optionen":
 				show_popup("optionen")
+			elif a == "schiffbau":             # Taste P
+				_open_patches()
 		"neu":
 			if a == "ja":
 				_start()
@@ -263,7 +269,7 @@ func _fit_scrolls() -> void:
 		var box: Vector2 = Vector2(want.x + (14.0 if want.y > s.max else 0.0), minf(want.y, s.max))
 		if s.box.custom_minimum_size != box:
 			s.box.custom_minimum_size = box
-	for p: Control in [_main, _side, _end, _modal]:
+	for p: Control in [_main, _side, _end, _modal, _news]:
 		if p.size != p.get_combined_minimum_size():
 			p.reset_size()
 
@@ -286,6 +292,8 @@ func _layout() -> void:
 	_modal.position = ((size - _modal.size) * Vector2(0.5 if popup != "haupt" else 0.055, 0.5)).round()
 	_shade.color = Color(0, 0.01, 0.03, 0.62 if popup != "haupt" else 0.0)
 	_veil.visible = popup == "haupt"
+	_news.visible = popup == "haupt"
+	_news.position = size - _news.size - Vector2(48, 48)
 	var h := ""
 	if hub.playing and popup == "":
 		if hub.view == Hub.View.TABLE:
@@ -334,6 +342,8 @@ func _signature(area: String) -> String:
 			var extra := ""
 			if popup == "laden":
 				extra = str(SaveGames.list().size())
+			elif popup == "patches":
+				extra = str(_patch)
 			elif popup == "neu":
 				extra = str(_setup)
 			elif popup == "angebot":
@@ -904,18 +914,19 @@ func _fleet_side() -> Control:
 func _build_modal() -> void:
 	_shade.visible = popup != ""
 	_modal.visible = popup != ""
+	_fill(_news, PatchView.card(_open_patches) if popup == "haupt" else null)
 	if popup == "":
 		_fill(_modal, null)
 		return
 	_fill(_modal, {"haupt": _p_main, "neu": _p_new, "willkommen": _p_welcome, "pause": _p_pause, "optionen": _p_options, "laden": _p_load,
-		"hilfe": _p_help, "schlacht": _p_battle, "angebot": _p_offer, "ereignis": DiplomacyUi.event.bind(self), "ende": _p_end, "ergebnis": _p_report}[popup].call())
+		"hilfe": _p_help, "schlacht": _p_battle, "angebot": _p_offer, "ereignis": DiplomacyUi.event.bind(self), "ende": _p_end, "ergebnis": _p_report, "patches": _p_patches}[popup].call())
 	# Im Hauptmenü liegt der Text ohne Rahmen auf der Brücke.
 	if popup == "haupt":
 		_modal.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	else:
 		_modal.remove_theme_stylebox_override("panel")
 	for b: Button in _modal.find_children("*", "Button", true, false):
-		if b.focus_mode == Control.FOCUS_ALL and not b.disabled and popup != "optionen":
+		if b.focus_mode == Control.FOCUS_ALL and not b.disabled and popup not in ["optionen", "patches"]:
 			b.grab_focus()
 			break
 
@@ -955,7 +966,7 @@ func _p_main() -> Control:
 		HSeparator.new(),
 		UiKit.row([_small("Spiel laden", show_popup.bind("laden"), "" if not saves.is_empty() else "Noch kein Spielstand"), _small("Optionen", show_popup.bind("optionen"))], 10),
 		UiKit.row([_small("Tasten", show_popup.bind("hilfe")), _small("Beenden", get_tree().quit)], 10),
-		UiKit.label("Pfeiltasten und Eingabe gehen auch.    O Optionen    H Tasten", 14, UiKit.DIM)])
+		UiKit.label("Pfeiltasten und Eingabe gehen auch.    O Optionen    H Tasten    P Updates", 14, UiKit.DIM)])
 	return UiKit.column(items, 10)
 
 
@@ -1053,6 +1064,15 @@ func _p_load() -> Control:
 	if list.is_empty():
 		list.append(UiKit.label("Es gibt noch keinen Spielstand.", 17, UiKit.DIM))
 	return _window("Spiel laden", UiKit.column(list, 6), close_popup, 640.0)
+
+
+func _open_patches() -> void:
+	_patch = 0
+	show_popup("patches")
+
+
+func _p_patches() -> Control:
+	return _window("Updates", PatchView.page(_patch, func(i: int) -> void: _patch = i), close_popup, 800.0)
 
 
 func _p_options() -> Control:
