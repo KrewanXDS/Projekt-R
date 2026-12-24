@@ -43,6 +43,7 @@ static func run(app: App, dir: String, only: String) -> void:
 	h.focus = Vector2.ZERO
 	await _shot(h, "4_karte", 2.0)
 	var g := h.galaxy
+	_borders(g, h.map)
 	h.show_system(g.me().capital)
 	await _shot(h, "5_system", 1.5)
 	for i in 3:
@@ -90,8 +91,9 @@ static func run(app: App, dir: String, only: String) -> void:
 	g.offers.append({"type": "frieden", "from": "konfoederation"})
 	h.ui.show_popup("angebot")
 	await _shot(h, "8_angebot", 0.2)
-	h.ui.close_popup()
 	g.offers.clear()
+	h.ui.close_popup()
+	await _commanders(h)
 	for p: String in ["pause", "optionen", "hilfe", "laden", "willkommen"]:
 		h.ui.show_popup(p)
 		await _shot(h, "9_" + p, 0.4)
@@ -172,7 +174,7 @@ static func _battle(app: App, foe: String) -> void:
 	h.battle_lead()
 	var m := app.battle
 	_expect(m != null and m.battle.ships.size() == own.ships.size() + target.ships.size(), "Schlacht übernimmt beide Flotten")
-	_expect(m.battle.captains.size() == mini(5, own.ships.size() - 1), "Kapitäne führen die Verbände")
+	_expect(m.battle.captains.size() == g.commanders_in(own).size(), "Kommandanten führen die Verbände")
 	m.set_process(false)
 	await _wait(app)
 	_picture(app, "11_aufstellung_" + foe)
@@ -204,7 +206,61 @@ static func _battle(app: App, foe: String) -> void:
 	await app.get_tree().process_frame
 	_expect(app.battle == null and h.is_inside_tree() and g.battle.is_empty(), "Zurück auf der Brücke")
 	_expect(g.fleet(target.id).is_empty(), "Besiegte Flotte ist weg")
+	_expect(h.ui.popup == "ergebnis" and h.reports.size() == 1 and h.reports[0].won and not h.reports[0].auto, "Bericht nach der %s Schlacht" % foe)
+	await _shot(h, "25_bericht_" + foe, 0.3)
+	h.ui.popup_key("ja")
+	_expect(h.ui.popup == "" and h.reports.is_empty(), "Bericht schließt sich")
+	if foe == "erste":
+		await _automatic(h)
 	await _shot(h, "13_danach_" + foe, 1.0)
+
+
+## Leveln, Reserve, Befördern und Zuteilen wie mit der Maus.
+static func _commanders(h: Hub) -> void:
+	var g := h.galaxy
+	h.ui.toggle_panel("kommandanten")
+	var c: Dictionary = g.active_commanders()[0]
+	CommanderDB.gain(c, 320)
+	_expect(CommanderDB.learn(c, "angriff") and int(c.points) == int(c.level) - 2, "Fertigkeit lernen")
+	h.ui.rebuild()
+	await _shot(h, "27_kommandanten", 0.3)
+	var ship: int = c.ship
+	g.move_commander(c.id, -1)
+	CommanderView._pick(h, CommanderView.NEW)
+	await _shot(h, "28_befoerdern", 0.3)
+	CommanderView._pick(h, c.id)
+	CommanderView._take(h, ship)
+	_expect(c.ship == ship and CommanderView.picking == "" and g.active_commanders().size() == 2, "Kommandant bekommt sein Schiff zurück")
+	h.ui.close_panel()
+	var f := CommanderView.fleet_of(g, ship)
+	var free: Array = f.ships.filter(func(s: Dictionary) -> bool: return not s.flag and g.commander_on(s.id).is_empty())
+	var before: int = g.wings_of(f)[free[0].id]
+	h.ui._next_wing(f, free[0])
+	_expect(g.wings_of(f)[free[0].id] != before, "Schiff wechselt den Verband")
+
+
+## Ein Verband ohne Mutterschiff trägt seine Schlacht ohne Rückfrage aus, danach kommt der Bericht.
+static func _automatic(h: Hub) -> void:
+	var g := h.galaxy
+	var sys: int = g.systems.filter(func(s: Dictionary) -> bool: return g.fleets_at(s.id).is_empty())[0].id
+	var ships := func(owner: String, n: int) -> Array:
+		return range(n).map(func(i: int) -> Dictionary: return g.new_ship(owner, ShipDB.class_of(owner, ShipDB.ROLES[i % 6])))
+	g.new_fleet("konfoederation", sys, ships.call("konfoederation", 24))
+	g.new_fleet("republik", sys, ships.call("republik", 14))
+	g.check_battles()
+	_expect(g.battle.is_empty() and h.reports.size() == 1 and h.reports[0].auto, "Verband ohne Mutterschiff kämpft automatisch")
+	var r: Dictionary = h.reports[0]
+	for i in 2:
+		var kills: int = r.sides[i].ships.reduce(func(a: int, s: Dictionary) -> int: return a + s.kills, 0)
+		_expect(kills == r.sides[1 - i].lost, "Abschüsse passen zu den Verlusten")
+	_finish_flights(h)                 # erst zieht sich der Verlierer sichtbar zurück
+	h._process(0.02)
+	_expect(h.ui.popup == "ergebnis", "Automatischer Bericht erscheint")
+	await _shot(h, "26_bericht_automatisch", 0.3)
+	h.ui.popup_key("ja")
+	for f: Dictionary in g.fleets_at(sys).duplicate():
+		g.fleets.erase(f)
+	h.refresh_map()
 
 
 ## Jede Seite der Optionen, jeder Regler, Zurücksetzen und was davon am Ton ankommt.
@@ -297,6 +353,22 @@ static func _run_turn(h: Hub) -> void:
 static func _wait(app: App) -> void:
 	for i in 3:
 		await app.get_tree().process_frame
+
+
+## Jede Route zwischen zwei Systemen eines Reichs muss in dessen Gebiet liegen, auch wenn das Reich weit verstreut ist.
+static func _borders(g: Galaxy, map: HoloMap) -> void:
+	var before := g.systems.map(func(s: Dictionary) -> String: return s.owner)
+	for s: Dictionary in g.systems:
+		s.owner = "republik" if (s.pos as Vector2).x < 0.0 else "konfoederation"
+	map.refresh([], -1)
+	var want := 0
+	for s: Dictionary in g.systems:
+		want += s.lanes.filter(func(n: int) -> bool: return n > s.id and g.systems[n].owner == s.owner).size()
+	_expect(want > 0 and map._area_mat.get_shader_parameter("band_count") == want, "Alle eigenen Routen gehören zum Gebiet")
+	_expect(map._area_mat.get_shader_parameter("tri_count") > 0 and map.name_spots.size() == 2, "Flächen zwischen Nachbarn sind gefüllt")
+	for s: Dictionary in g.systems:
+		s.owner = before[s.id]
+	map.refresh([], -1)
 
 
 static func _shot(h: Hub, title: String, seconds := 0.2) -> void:

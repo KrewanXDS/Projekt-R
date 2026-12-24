@@ -47,6 +47,7 @@ var marked: Array[int] = []          # markierte Schiffe zum Abteilen
 var box_from := Vector2.INF
 var last_event := -1
 var focus := Vector2.ZERO            # Kartenmitte in Tischmetern
+var reports: Array[Dictionary] = []   # noch nicht gelesene Schlachtberichte
 var zoom := 2.4
 var _zoom := 2.4
 var _blend := 0.0                    # 0 Brücke, 1 Kartentisch
@@ -145,6 +146,11 @@ func _set_galaxy(g: Galaxy) -> void:
 	g.battle_ready.connect(func(_b: Dictionary) -> void:
 		if playing:
 			SaveGames.save(galaxy, SaveGames.BEFORE_BATTLE))
+	reports.clear()
+	CommanderView.picking = ""
+	g.battle_reported.connect(func(r: Dictionary) -> void:
+		if playing:
+			reports.append(r))
 	g.offer_received.connect(func(_o: Dictionary) -> void:
 		sound.ui("call")
 		ui.show_popup("angebot"))
@@ -301,6 +307,8 @@ func _process(delta: float) -> void:
 		_drop_lost()
 		_update_ships()
 		refresh_map()
+	if playing and not galaxy.ending and not map.busy():
+		_next_report()
 	_step_window(dt)
 	# Auf der Brücke soll man den Hyperraum auch sehen, auf der Karte zählt Tempo.
 	map.pace = 3.0 if view == View.BRIDGE and in_hyperspace() else 0.45
@@ -505,7 +513,27 @@ func battle_lead() -> void:
 	battle_wanted.emit(battle_setup())
 
 
+## Zeigt den nächsten Schlachtbericht. Während die anderen ziehen, sammeln sie sich bis zum Ende der Runde.
+func _next_report() -> void:
+	if not reports.is_empty() and ui.popup == "" and playing:
+		jump_to(reports[0].sys)
+		ui.show_popup("ergebnis")
+		sound.ui("call", -12.0)
+
+
+func report_read() -> void:
+	reports.pop_front()
+	ui.close_popup()
+	_next_report()
+
+
+func reports_skip() -> void:
+	reports.clear()
+	ui.close_popup()
+
+
 func _after_battle() -> void:
+	_next_report()
 	_drop_lost()
 	_update_ships()
 	refresh_map()
@@ -516,7 +544,8 @@ func _after_battle() -> void:
 func battle_setup() -> Dictionary:
 	var pair := galaxy.battle_fleets()
 	var s: Dictionary = galaxy.systems[galaxy.battle.sys]
-	var out := {"title": "Schlacht um %s" % s.name, "planet": s.planet, "seed": s.seed, "terrain": TERRAIN.get(s.planet, "offen")}
+	var out := {"title": "Schlacht um %s" % s.name, "planet": s.planet, "seed": s.seed, "terrain": TERRAIN.get(s.planet, "offen"),
+		"direct_result": true}                 # Das Ergebnis zeigt der Bericht auf der Karte
 	for i in 2:
 		var f: Dictionary = pair[i]
 		var list: Array = f.ships.duplicate()
@@ -532,6 +561,9 @@ func battle_setup() -> Dictionary:
 			mods.hull *= site.hull
 			mods.shield *= site.shield
 			ships.append({"id": ship.id, "name": ship.name, "class": ship["class"], "hull": ship.hull, "mods": mods, "wing": wings.get(ship.id, 0)})
+			var lead := galaxy.commander_on(ship.id) if i == 0 else {}
+			if not lead.is_empty():
+				ships[-1].merge({"captain": lead.persona, "captain_name": lead.name, "trust": lead.trust})
 		var defenses := galaxy.forts_for(f)
 		for d: Dictionary in defenses:
 			d.mods = galaxy.combat_mods(s.owner)
@@ -548,6 +580,12 @@ func battle_setup() -> Dictionary:
 
 func battle_done(result: Dictionary) -> void:
 	var pair := galaxy.battle_fleets()
+	if not result.has("ships"):                # älteres Ergebnis der Schlacht
+		result.ships = result.crew
+		result.trust = {}
+		for id: int in result.crew:
+			if not galaxy.commander_on(id).is_empty():
+				result.trust[galaxy.commander_on(id).id] = result.crew[id].trust
 	for id: int in result.ships:               # im Aufmarsch geänderte Zuteilung merken
 		if result.ships[id].has("cmd"):
 			galaxy.assign_ship(id, result.ships[id].cmd)
@@ -751,7 +789,7 @@ func action(a: String) -> void:
 				toggle_view()
 			else:
 				use_station()
-		"forschung", "schiffbau", "flotten", "diplomatie", "reich", "logbuch":
+		"forschung", "schiffbau", "flotten", "kommandanten", "diplomatie", "reich", "logbuch":
 			ui.toggle_panel(a)
 			sound.ui("order")
 		"optionen": ui.show_popup("optionen")

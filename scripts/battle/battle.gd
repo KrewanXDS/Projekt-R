@@ -396,8 +396,12 @@ func _alarm_enemy(pos: Vector3) -> void:
 func _step_enemy() -> void:
 	if engaged:
 		# Nach langer Schlacht gibt der letzte Feind auf, statt sich endlos zu duellieren.
-		if time > 900.0 and supply[1].is_empty() and enemies_of(0).size() == 1:
-			enemies_of(0)[0].start_retreat()
+		if time > 900.0 and supply[1].is_empty() and not over:
+			if mobile_of(1) == 1:
+				for s in enemies_of(0):
+					s.start_retreat()             # Anlagen bleiben stehen
+			elif mobile_of(1) == 0:
+				_surrender()
 		if enemy_flagship.state == Ship.St.ACTIVE and enemy_flagship.order.type == "halten":
 			enemy_flagship.give_order("angriff")
 		# Angeschlagene Feinde suchen Deckung, bis ihre Schilde wieder stehen.
@@ -422,6 +426,15 @@ func _step_enemy() -> void:
 				s.give_order("angriff", pick_target(s))
 				if s.role in ["fregatte", "torpedo", "kreuzer"] and randf() < 0.45:
 					s.give_order("flanke", s.target)
+
+
+## Stehen nach langer Schlacht nur noch Anlagen, geben ihre Besatzungen auf.
+func _surrender() -> void:
+	over = true
+	for s in defenses_of(1):
+		s.hull = minf(s.hull, s.max_hull * DefenseDB.REPAIR)
+	crew("funk", "Die übrigen Verteidigungsanlagen ergeben sich!")
+	after(4.0, func() -> void: finished.emit(true, "Die letzten Verteidigungsanlagen haben sich ergeben."))
 
 
 func _step_requests(dt: float) -> void:

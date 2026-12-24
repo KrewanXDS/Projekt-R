@@ -166,7 +166,7 @@ const CLASSES := {
 	"r_plattform": {
 		"label": "Geschützplattform", "role": "anlage", "faction": "republik", "length": 170.0,
 		"info": "Schwere Zwillingstürme auf einer gepanzerten Scheibe",
-		"hull": 3400.0, "shield": 1300.0, "regen": 14.0, "power": 1.0,
+		"hull": 3000.0, "shield": 1150.0, "regen": 14.0, "power": 1.0,
 		"speed": 0.0, "turn": 0.0, "accel": 0.0,
 		"range": 2400.0, "laser": 4, "kanone": 4, "torpedo": 0, "pd": 16.0,
 		"abilities": [],
@@ -174,7 +174,7 @@ const CLASSES := {
 	"r_torpedoplattform": {
 		"label": "Torpedoplattform", "role": "anlage", "faction": "republik", "length": 170.0,
 		"info": "Feuert Torpedosalven auf alles in Reichweite",
-		"hull": 3000.0, "shield": 1100.0, "regen": 12.0, "power": 1.0,
+		"hull": 2700.0, "shield": 1000.0, "regen": 12.0, "power": 1.0,
 		"speed": 0.0, "turn": 0.0, "accel": 0.0,
 		"range": 2600.0, "laser": 4, "kanone": 0, "torpedo": 6, "pd": 10.0,
 		"abilities": ["torpedos"],
