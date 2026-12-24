@@ -132,7 +132,7 @@ func toggle_popup(id: String) -> void:
 
 func escape_popup() -> void:
 	match popup:
-		"haupt", "schlacht":
+		"haupt", "schlacht", "ereignis":
 			pass                      # hier muss man sich entscheiden
 		"angebot":
 			_answer(false)
@@ -152,6 +152,11 @@ func popup_key(a: String) -> void:
 		"angebot":
 			if a in ["ja", "nein"]:
 				_answer(a == "ja")
+		"ereignis":
+			if a == "ja" and GalaxyEvents.answered(hub.galaxy):
+				event_close()
+			elif a.begins_with("flotte_") and a.right(1).is_valid_int():
+				event_choose(int(a.right(1)) - 1)
 		"ergebnis":
 			if a == "ja":
 				hub.report_read()
@@ -169,6 +174,17 @@ func popup_key(a: String) -> void:
 		"optionen":
 			if a == "optionen":
 				close_popup()
+
+
+func event_choose(index: int) -> void:
+	if GalaxyEvents.choose(hub.galaxy, index):
+		hub.refresh_map()
+		rebuild()
+
+
+func event_close() -> void:
+	GalaxyEvents.finish(hub.galaxy)
+	close_popup()
 
 
 func clear_toasts() -> void:
@@ -298,10 +314,10 @@ func _signature(area: String) -> String:
 					return [s.id, s.buildings.get("werft"), s.yard.size(), s.occ.is_empty()]), _afford()])
 				"flotten": return str(["l", g.fleets_of(g.player).map(func(f: Dictionary) -> Array:
 					return [f.id, f.ships.size(), f.at, f.path, f.retreat, f.moves]), hub.selected])
-				"diplomatie": return str(["d", g.relations.values().map(func(r: Dictionary) -> Array: return [r.status, int(r.value)]),
-					g.empires.values().map(func(e: Dictionary) -> bool: return e.alive), g.turn, me.credits >= 100.0])
+				"diplomatie": return str(["d", g.relations.values().map(func(r: Dictionary) -> Array: return [r.status, int(r.value), r.get("trade", false)]),
+					g.empires.values().map(func(e: Dictionary) -> bool: return e.alive), g.powers.values().map(func(p: Dictionary) -> bool: return p.alive), g.turn, me.credits >= 100.0])
 				"reich": return str(["r", g.systems_of(g.player).map(func(s: Dictionary) -> Array:
-					return [s.id, s.buildings, s.level, s.build.get("what"), s.occ.is_empty()])])
+					return [s.id, s.buildings, s.level, s.build.get("what"), s.occ.is_empty()]), g.effects, g.turn])
 				"logbuch": return "b" + str(g.log_lines.slice(-1)) + str(g.log_lines.size())
 			return ""
 		"side":
@@ -322,6 +338,8 @@ func _signature(area: String) -> String:
 				extra = str(_setup)
 			elif popup == "angebot":
 				extra = str(g.offers)
+			elif popup == "ereignis":
+				extra = str(g.event)
 			return popup + extra
 	return ""
 
@@ -361,7 +379,7 @@ func _build_top() -> void:
 		l.mouse_filter = Control.MOUSE_FILTER_STOP
 		live("top", func() -> void: l.tooltip_text = _income_tip(r))
 		items.append(l)
-	items.append(live_label("top", func() -> String: return "Systeme %d / %d" % [g.systems_of(g.player).size(), ceili(g.systems.size() * GalaxyDB.VICTORY_SHARE)], 17, UiKit.DIM))
+	items.append(live_label("top", func() -> String: return "Systeme %d / %d" % [Diplomacy.realm_size(g, g.player), ceili(g.systems.size() * GalaxyDB.VICTORY_SHARE)], 17, UiKit.DIM))
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -377,7 +395,8 @@ func _income_tip(r: String) -> String:
 	var g := hub.galaxy
 	var inc := g.income(g.player)
 	match r:
-		"credits": return "Steuern und Handel %+d je Runde\nUnterhalt der Flotte %d je Runde\nBei leerer Kasse verfallen die Schiffe." % [inc.credits + inc.unterhalt, inc.unterhalt]
+		"credits": return "Steuern und Handel %+d je Runde, davon %d aus Handelsabkommen\nUnterhalt der Flotte %d je Runde\nBei leerer Kasse verfallen die Schiffe." % [
+			inc.credits + inc.unterhalt, Diplomacy.trade_income(g, g.player).credits, inc.unterhalt]
 		"metall": return "Für Schiffe und Gebäude."
 	return "Punkte je Runde für die laufende Forschung."
 
@@ -421,7 +440,7 @@ func _build_main() -> void:
 	if panel == "" or not hub.playing:
 		_fill(_main, null)
 		return
-	var content: Control = {"forschung": _research, "schiffbau": _yards, "flotten": _fleets, "kommandanten": CommanderView.build.bind(hub), "diplomatie": _diplomacy, "reich": _empire, "logbuch": _log}[panel].call()
+	var content: Control = {"forschung": _research, "schiffbau": _yards, "flotten": _fleets, "kommandanten": CommanderView.build.bind(hub), "diplomatie": DiplomacyUi.panel.bind(self), "reich": _empire, "logbuch": _log}[panel].call()
 	var title := ""
 	for p: Array in PANELS:
 		if p[0] == panel:
@@ -567,8 +586,8 @@ func _fleets() -> Control:
 	return UiKit.column(list, 6)
 
 
-## Hologramm des Oberhaupts.
-func _ruler_face(id: String, side: float) -> Control:
+## Hologramm eines Sprechers.
+func _face(who: String, side: float, color: Color) -> Control:
 	var face := ColorRect.new()
 	face.custom_minimum_size = Vector2(side, side)
 	face.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -576,62 +595,19 @@ func _ruler_face(id: String, side: float) -> Control:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/portrait.gdshader")
 	m.set_shader_parameter("fade", 1.0)
-	Portrait.apply(m, "herrscher_" + id, GalaxyDB.empire_color(id))
+	Portrait.apply(m, who, color)
 	face.material = m
 	return face
 
 
 ## Bild, Name und Amt des Oberhaupts, dazu seine Worte.
 func _ruler(id: String, words: String, width: float, side := 96.0) -> Control:
-	var r: Dictionary = GalaxyDB.EMPIRES[id].ruler
+	var r := GalaxyDB.ruler(id)
 	var inner := width - side - 12.0
 	var text: Array = [UiKit.label(r.name, 17, UiKit.TEXT, true), UiKit.wrap(r.title, inner, 15, UiKit.DIM)]
 	if words != "":
 		text.append(UiKit.wrap("„%s“" % words, inner, 16))
-	return UiKit.row([_ruler_face(id, side), UiKit.column(text, 3)], 12)
-
-
-func _diplomacy() -> Control:
-	var g := hub.galaxy
-	var list: Array = []
-	for id: String in g.empires:
-		if id == g.player:
-			continue
-		var e: Dictionary = g.empires[id]
-		var c := GalaxyDB.empire_color(id)
-		if not e.alive:
-			list.append(UiKit.card(UiKit.label(GalaxyDB.empire_name(id) + ": untergegangen", 17, UiKit.DIM)))
-			continue
-		var r := g.rel(g.player, id)
-		var war: bool = r.status == "krieg"
-		var ratio := g.empire_power(id) / maxf(1.0, g.empire_power(g.player))
-		var strength := "viel schwächer" if ratio < 0.5 else ("schwächer" if ratio < 0.85 else ("etwa gleich stark" if ratio < 1.2 else ("stärker" if ratio < 2.0 else "viel stärker")))
-		var foes: Array = g.enemies_of(id).map(func(o: String) -> String: return ShipDB.FACTIONS[o].short)
-		var state: String = Galaxy.STATUS_LABEL[r.status]
-		if war:
-			state += ", %s" % ("du liegst vorn" if g.war_score(g.player, id) > 8.0 else ("du liegst zurück" if g.war_score(g.player, id) < -8.0 else "ausgeglichen"))
-		var info := UiKit.column([UiKit.label(GalaxyDB.empire_name(id), 20, c, true),
-			UiKit.label("%d Systeme, Flotte %s" % [g.systems_of(id).size(), strength], 15, UiKit.DIM),
-			UiKit.label("Im Krieg mit: " + ", ".join(foes) if not foes.is_empty() else "Führt keinen Krieg", 15, UiKit.DIM)], 3)
-		UiKit.wide(info, 300)
-		var value := float(r.value)
-		var mood := UiKit.column([UiKit.label(state, 17, UiKit.BAD if war else (UiKit.GOOD if r.status != "frieden" else UiKit.TEXT), true),
-			UiKit.label("Beziehung %+d" % int(value), 15, UiKit.level_color((value + 100.0) / 200.0)),
-			UiKit.bar((value + 100.0) / 200.0, UiKit.level_color((value + 100.0) / 200.0), 200)], 4)
-		UiKit.wide(mood, 220)
-		var acts := HFlowContainer.new()
-		acts.custom_minimum_size.x = 330
-		for a: Array in ([["frieden", "Frieden anbieten", "Eroberte Systeme behält, wer sie hält."]] if war else [["krieg", "Krieg erklären", "Verbündete des Gegners treten bei. Vertragsbruch schadet deinem Ruf."],
-				["pakt", "Nichtangriffspakt", "Verbessert die Beziehung mit der Zeit."], ["buendnis", "Bündnis", "Ihr steht euch bei und dürft durch beide Gebiete fliegen."],
-				["geschenk", "Geschenk", "100 Credits für bessere Beziehungen."], ["kuendigen", "Vertrag kündigen", ""]]):
-			var problem := g.proposal_problem(g.player, id, a[0])
-			if a[0] == "kuendigen" and problem != "" or a[0] == "buendnis" and g.empires.size() < 3:
-				continue          # zu zweit gäbe es mit einem Bündnis keinen Gegner mehr
-			acts.add_child(UiKit.button(a[1], func() -> void:
-				g.propose(id, a[0])
-				rebuild(), a[2], problem, false, 14))
-		list.append(UiKit.card(UiKit.column([_ruler(id, GalaxyDB.EMPIRES[id].ruler.lines[r.status], 860), UiKit.row([info, mood, acts], 14)], 12), Color(c, 0.5 if war else 0.25)))
-	return UiKit.column(list, 8)
+	return UiKit.row([_face("herrscher_" + id, side, GalaxyDB.empire_color(id)), UiKit.column(text, 3)], 12)
 
 
 ## Was einen Ort über andere hebt, leer bei gewöhnlichen.
@@ -647,7 +623,7 @@ func _out_text(s: Dictionary) -> Array:
 
 func _empire() -> Control:
 	var g := hub.galaxy
-	var list: Array = []
+	var list: Array = DiplomacyUi.effects(self)
 	for s: Dictionary in g.systems_of(g.player):
 		var built: Array = s.buildings.keys().map(func(b: String) -> String: return "%s %d" % [GalaxyDB.BUILDINGS[b].label, int(s.buildings[b])])
 		var state := "Wird belagert!" if not s.occ.is_empty() else ("Baut: %s" % GalaxyDB.BUILDINGS[s.build.what].label if not s.build.is_empty() else "Kein Bauauftrag")
@@ -750,7 +726,7 @@ func _system_side(s: Dictionary) -> Control:
 		items.append(live_bar("side", func() -> float: return s.occ.get("progress", 0.0), GalaxyDB.empire_color(s.occ.by), 420, 8))
 	elif not mine:
 		var hint := "Schicke eine Flotte hierher. Steht sie am Ende der Runde allein da, nimmt sie das System ein, bei etwa %s." % GalaxyDB.turns_text(ceili(g.occupation_turns(s) - 0.001)) if s.owner == "" or g.at_war(g.player, s.owner) else (
-			"Verbündetes Gebiet. Deine Flotten dürfen passieren." if g.allied(g.player, s.owner) else "Fremdes Gebiet. Nur im Krieg oder mit Bündnis zugänglich.")
+			"Verbündetes Gebiet. Deine Flotten dürfen passieren." if g.allied(g.player, s.owner) else "Heimat einer kleineren Macht. Deine Flotten dürfen passieren. Handel und Bündnisse schließt du unter Diplomatie (K)." if g.powers.has(s.owner) else "Fremdes Gebiet. Nur im Krieg oder mit Bündnis zugänglich.")
 		items.append(UiKit.wrap(hint, 420, 15, UiKit.DIM))
 	items.append(HSeparator.new())
 	items.append(UiKit.label("Gebäude  %d von %d Bauplätzen, bis Stufe %d" % [s.buildings.size(), g.slots(s), int(s.level)], 17, UiKit.BLUE, true))
@@ -932,7 +908,7 @@ func _build_modal() -> void:
 		_fill(_modal, null)
 		return
 	_fill(_modal, {"haupt": _p_main, "neu": _p_new, "willkommen": _p_welcome, "pause": _p_pause, "optionen": _p_options, "laden": _p_load,
-		"hilfe": _p_help, "schlacht": _p_battle, "angebot": _p_offer, "ende": _p_end, "ergebnis": _p_report}[popup].call())
+		"hilfe": _p_help, "schlacht": _p_battle, "angebot": _p_offer, "ereignis": DiplomacyUi.event.bind(self), "ende": _p_end, "ergebnis": _p_report}[popup].call())
 	# Im Hauptmenü liegt der Text ohne Rahmen auf der Brücke.
 	if popup == "haupt":
 		_modal.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
@@ -1150,7 +1126,7 @@ func _p_offer() -> Control:
 		return UiKit.label("")
 	var o: Dictionary = g.offers[0]
 	return _window("Nachricht: " + GalaxyDB.empire_name(o.from), UiKit.column([UiKit.label("Vorschlag: " + Galaxy.STATUS_LABEL[o.type], 18, GalaxyDB.empire_color(o.from), true),
-		_ruler(o.from, GalaxyDB.EMPIRES[o.from].ruler.lines["angebot_" + o.type], 560, 120.0), UiKit.row([UiKit.button("Annehmen (Eingabe)", _answer.bind(true), "", "", false, 18), UiKit.button("Ablehnen (Rücktaste)", _answer.bind(false), "", "", false, 18)], 10)], 14), Callable(), 600.0)
+		_ruler(o.from, GalaxyDB.ruler(o.from).lines["angebot_" + o.type], 560, 120.0), UiKit.row([UiKit.button("Annehmen (Eingabe)", _answer.bind(true), "", "", false, 18), UiKit.button("Ablehnen (Rücktaste)", _answer.bind(false), "", "", false, 18)], 10)], 14), Callable(), 600.0)
 
 
 func _p_end() -> Control:

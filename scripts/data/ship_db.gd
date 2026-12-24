@@ -56,6 +56,47 @@ const FACTIONS := {
 		"window": Color(0.85, 1.0, 0.45),
 		"engine": Color(0.75, 0.95, 0.35),
 	},
+	# Kleinere Mächte, siehe PowersDB. Sie fahren Schiffe der beiden großen Werftschulen in eigenen Farben.
+	"liga": {
+		"label": "Handelsliga von Orsa", "short": "Handelsliga", "form": "republik",
+		"info": "Händler mit gut bezahlten Wachschiffen.",
+		"classes": ["r_fregatte", "r_rakete", "r_lazarett", "r_kreuzer", "r_traeger", "r_schlacht"],
+		"fleet_max": 25, "field": 11,
+		"ui": Color(0.95, 0.90, 0.35), "bolt": Color(1.00, 0.90, 0.30), "hull": Color(0.60, 0.56, 0.42),
+		"stripe": Color(0.45, 0.36, 0.05), "window": Color(1.00, 0.90, 0.60), "engine": Color(1.00, 0.85, 0.40),
+	},
+	"konklave": {
+		"label": "Konklave der Seher", "short": "Konklave", "form": "republik",
+		"info": "Gelehrte Selkaner hinter starken Schilden.",
+		"classes": ["r_fregatte", "r_rakete", "r_lazarett", "r_kreuzer", "r_traeger", "r_schlacht"],
+		"fleet_max": 25, "field": 11,
+		"ui": Color(0.74, 0.56, 1.00), "bolt": Color(0.70, 0.40, 1.00), "hull": Color(0.52, 0.50, 0.60),
+		"stripe": Color(0.24, 0.10, 0.42), "window": Color(0.85, 0.75, 1.00), "engine": Color(0.70, 0.50, 1.00),
+	},
+	"clans": {
+		"label": "Bergclans von Dhar", "short": "Bergclans", "form": "konfoederation",
+		"info": "Thurr in umgebauten Erzfrachtern.",
+		"classes": ["k_jagd", "k_torpedo", "k_stoer", "k_zerstoerer", "k_traeger", "k_lanze"],
+		"fleet_max": 50, "field": 18,
+		"ui": Color(0.48, 0.86, 0.44), "bolt": Color(0.50, 1.00, 0.35), "hull": Color(0.36, 0.40, 0.33),
+		"stripe": Color(0.10, 0.28, 0.08), "window": Color(0.80, 1.00, 0.60), "engine": Color(0.50, 1.00, 0.40),
+	},
+	"gilde": {
+		"label": "Werftgilde Tarsis", "short": "Werftgilde", "form": "konfoederation",
+		"info": "Schiffbauer mit eigenen Meisterstücken.",
+		"classes": ["k_jagd", "k_torpedo", "k_stoer", "k_zerstoerer", "k_traeger", "k_lanze"],
+		"fleet_max": 50, "field": 18,
+		"ui": Color(0.28, 0.88, 0.82), "bolt": Color(0.30, 1.00, 0.90), "hull": Color(0.42, 0.47, 0.47),
+		"stripe": Color(0.03, 0.30, 0.29), "window": Color(0.70, 1.00, 0.95), "engine": Color(0.30, 0.90, 0.85),
+	},
+	"nomaden": {
+		"label": "Karawane der Sahr", "short": "Nomaden", "form": "republik",
+		"info": "Eine wandernde Flotte ohne Planeten.",
+		"classes": ["r_fregatte", "r_rakete", "r_lazarett", "r_kreuzer", "r_traeger", "r_schlacht"],
+		"fleet_max": 25, "field": 11,
+		"ui": Color(1.00, 0.58, 0.76), "bolt": Color(1.00, 0.45, 0.70), "hull": Color(0.55, 0.47, 0.48),
+		"stripe": Color(0.42, 0.10, 0.22), "window": Color(1.00, 0.80, 0.85), "engine": Color(1.00, 0.50, 0.70),
+	},
 }
 
 const ROLES: Array[String] = ["fregatte", "torpedo", "hilfe", "kreuzer", "traeger", "schlachtschiff"]

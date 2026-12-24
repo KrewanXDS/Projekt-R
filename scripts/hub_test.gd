@@ -94,6 +94,7 @@ static func run(app: App, dir: String, only: String) -> void:
 	g.offers.clear()
 	h.ui.close_popup()
 	await _commanders(h)
+	await _diplomacy(h)
 	for p: String in ["pause", "optionen", "hilfe", "laden", "willkommen"]:
 		h.ui.show_popup(p)
 		await _shot(h, "9_" + p, 0.4)
@@ -302,6 +303,72 @@ static func _options(h: Hub) -> void:
 	h.ui.close_popup()
 
 
+## Kleinere Mächte, Waffenstillstand und jedes Ereignis mit jeder Antwort.
+static func _diplomacy(h: Hub) -> void:
+	var g := Galaxy.from_dict(bytes_to_var(var_to_bytes(h.galaxy.to_dict())))        # das Spiel dahinter bleibt, wie es ist
+	var kept := h.galaxy
+	h._set_galaxy(g)
+	var foe := "konfoederation"
+	var p: String = g.powers.keys()[0]
+	var home := Diplomacy.home(g, p)
+	_expect(g.systems[home].owner == p and g.may_enter("republik", home), "Kleinere Mächte lassen alle durch")
+	g.rel("republik", p).value = 60.0
+	g.rel("republik", p).gift = -99
+	g.me().credits = 5000.0
+	g.me().metall = 5000.0
+	var before: float = g.income("republik").credits + g.income("republik").metall + g.income("republik").forschung
+	_expect(g.propose(p, "handel") and g.income("republik").credits + g.income("republik").metall + g.income("republik").forschung > before, "Handel bringt Ertrag")
+	_expect(g.proposal_problem("republik", p, "buendnis") != "", "Ein Bündnis braucht Zeit")
+	g.rel("republik", p).trade_since = -20
+	_expect(g.propose(p, "buendnis") and g.at_war(p, foe), "Verbündete ziehen mit in den Krieg")
+	_expect(Diplomacy.realm_size(g, "republik") == g.systems_of("republik").size() + 1, "Verbündete zählen für den Sieg")
+	g._set_status("republik", foe, "waffenruhe")
+	_expect(not g.at_war("republik", foe) and not g.at_war(p, foe), "Waffenstillstand gilt auch für Verbündete")
+	h.ui.toggle_panel("diplomatie")
+	await _shot(h, "8_diplomatie_ruhe", 0.4)
+	h.ui.close_panel()
+	g.turn += PowersDB.TRUCE_TURNS
+	Diplomacy.step(g)
+	_expect(g.at_war("republik", foe) and g.at_war(p, foe), "Danach geht der Krieg weiter")
+	# Alte Spielstände kennen das alles nicht.
+	var old := g.to_dict()
+	for k: String in Galaxy.SAVED_LATER:
+		old.erase(k)
+	for k: String in old.relations.keys():
+		if p in k:
+			old.relations.erase(k)
+	var again := Galaxy.from_dict(bytes_to_var(var_to_bytes(old)))
+	_expect(again != null and not again.powers.is_empty() and again.event.is_empty(), "Alte Spielstände bekommen kleinere Mächte")
+	var fresh := var_to_bytes(g.to_dict())
+	for id: String in EventsDB.EVENTS:
+		for i in EventsDB.EVENTS[id].choices.size():
+			var t := Galaxy.from_dict(bytes_to_var(fresh))
+			h._set_galaxy(t)
+			h.ui.close_all()
+			var info: Dictionary = EventsDB.EVENTS[id]
+			if info.need == "reich_frieden":
+				t._set_status("republik", foe, "frieden")
+			var c := {"id": id, "sys": Diplomacy.home(t, p) if info.need == "macht" else t.systems_of("republik")[-1].id, "fleet": h.flag_fleet().id, "macht": p, "macht2": t.powers.keys()[1], "reich": foe}
+			GalaxyEvents.start(t, c)
+			h._process(0.01)
+			_expect(h.ui.popup == "ereignis", "Ereignis %s meldet sich" % id)
+			if i == 0 and id in ["wrack", "hilferuf", "senat"]:
+				await _shot(h, "27_ereignis_" + id, 0.3)
+			h.action("flotte_%d" % (i + 1))
+			_expect(GalaxyEvents.answered(t), "Antwort %d auf %s" % [i + 1, id])
+			_expect("{" not in GalaxyEvents.fill(t, info.title + info.text) and "{" not in str(t.event.text), "Platzhalter in %s" % id)
+			h.ui._tick = 0.0
+			h._process(0.01)
+			if i == 0 and id == "wrack":
+				await _shot(h, "28_ergebnis", 0.3)
+			h.action("ja")
+			_expect(t.event.is_empty() and h.ui.popup == "" and t.income("republik").size() == 4, "Ereignis %s ist erledigt" % id)
+	h.galaxy = kept                    # ohne _set_galaxy(), die Signale sind schon verbunden
+	h.map.show_galaxy(kept)
+	h.selected.clear()
+	h.ui.close_all()
+
+
 ## Drückt jede Taste auf der Brücke und auf der Karte.
 static func _keys(h: Hub) -> void:
 	for v in 2:
@@ -340,10 +407,14 @@ static func _finish_flights(h: Hub) -> void:
 
 
 static func _run_turn(h: Hub) -> void:
-	for i in 4000:
+	for n in 4000:
 		h._process(0.1)
 		if h.ui.popup == "schlacht":
 			h.battle_auto()
+		elif h.ui.popup == "ereignis":
+			for i in 4:
+				h.ui.event_choose(i)
+			h.ui.event_close()
 		elif h.ui.popup != "":
 			h.ui.escape_popup()
 		if not h.galaxy.ending and not h.map.busy():
