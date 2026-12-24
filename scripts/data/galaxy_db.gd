@@ -26,6 +26,9 @@ const EMPIRES := {
 			"frieden": "Der Senat beobachtet eure Werften genau.",
 			"pakt": "Ein Vertrag ist ein Anfang. Haltet ihn.",
 			"buendnis": "Wir stehen an eurer Seite, solange ihr an unserer steht.",
+			"waffenruhe": "Die Waffen schweigen. Nutzt die Zeit, um nachzudenken.",
+			"angebot_waffenruhe": "Beide Seiten müssen ihre Toten bergen. Der Senat schlägt einen Waffenstillstand vor.",
+			"angebot_handel": "Handel hat schon ältere Feindschaften beendet. Der Senat würde die Routen öffnen.",
 			"angebot_frieden": "Der Senat hat genug Namen auf Gedenktafeln gelesen. Beenden wir diesen Krieg. Jeder behält, was er hält.",
 			"angebot_pakt": "Unsere Grenzen sind lang. Ein Nichtangriffspakt würde beiden Seiten Ruhe geben.",
 			"angebot_buendnis": "Gemeinsam sind wir stärker. Der Senat bietet euch ein Bündnis an."}},
@@ -43,6 +46,9 @@ const EMPIRES := {
 			"frieden": "Unsere Werke stehen still. Vorerst.",
 			"pakt": "Meine Maschinen halten sich an jeden Befehl. Auch an diesen Vertrag.",
 			"buendnis": "Unsere Schwärme fliegen jetzt auch für euch.",
+			"waffenruhe": "Meine Maschinen warten. Sie warten sehr geduldig.",
+			"angebot_waffenruhe": "Meine Werke brauchen Wartung und eure Werften auch. Sechs Monate Ruhe, dann sehen wir weiter.",
+			"angebot_handel": "Ihr habt Rohstoffe, ich habe Fabriken. Rechnet selbst nach.",
 			"angebot_frieden": "Maschinen kann ich ersetzen, Metall nicht. Beenden wir diesen Krieg. Jeder behält, was er hält.",
 			"angebot_pakt": "Ich habe den Angriff auf eure Grenze durchrechnen lassen. Er lohnt sich nicht. Schließen wir einen Pakt.",
 			"angebot_buendnis": "Eure Köpfe, unsere Maschinen. Die Erbauer bieten euch ein Bündnis an."}},
@@ -261,6 +267,11 @@ static func captain_name(faction: String, rng: RandomNumberGenerator) -> String:
 
 static func empire_name(id: String) -> String:
 	return ShipDB.FACTIONS[id].label
+
+
+## Oberhaupt eines Reichs oder einer kleineren Macht.
+static func ruler(id: String) -> Dictionary:
+	return EMPIRES[id].ruler if EMPIRES.has(id) else PowersDB.POWERS[id].ruler
 
 
 static func empire_color(id: String) -> Color:

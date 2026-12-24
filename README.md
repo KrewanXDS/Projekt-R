@@ -57,6 +57,9 @@ Du gewinnst mit 75 Prozent aller Systeme oder wenn der Gegner untergeht.
 - **Orte:** Planeten, Asteroidenfelder, Nebel, Trümmerfelder und Schwarze Löcher. Jeder Ort entwickelt sich, seine Stufe begrenzt die Gebäude.
 - **Knotenpunkte** liegen zentral, beschleunigen Reisen und starten weiter entwickelt. **Einzigartige Orte** (golden) wie die Titanwerften geben besondere Vorteile.
 - **Verteidigung** baust du als Gebäude: erst Geschütz- und Torpedoplattformen, ab Stufe 3 eine Raumstation, auf Stufe 5 eine Sternenfestung. Sie stehen in Schlachten um das System im Feld. Zerstörte Anlagen werden in den Runden danach neu gebaut.
+- **Kleinere Mächte:** Drei bis fünf unabhängige Welten, zum Beispiel die Handelsliga oder die Bergclans. Geschenke und Handel verbessern die Beziehung, danach sind Bündnisse möglich. Verbündete geben deinem Reich Vorteile, ziehen mit in den Krieg und zählen für den Sieg. Der Gegner umwirbt sie auch.
+- **Diplomatie:** Mit dem anderen Reich kannst du Waffenstillstand (6 Runden), Frieden, Handel und Nichtangriffspakte schließen.
+- **Ereignisse:** Alle paar Runden kommt etwas dazwischen, etwa ein Aufstand oder ein verlassenes Wrack. Mit 1 bis 3 entscheidest du, die Folgen siehst du sofort, befristete stehen unter Reich.
 - **Schiffe** schaltest du unter Forschung erst frei und verbesserst sie danach.
 
 | Taste | Wirkung |
@@ -114,6 +117,7 @@ Godot 4.8, reines GDScript. Projektordner in Godot öffnen und F5 drücken.
 
 - `scripts/data/`: Werte der Galaxie (`galaxy_db.gd`), der Schiffe und Kapitäne, hier wird ausbalanciert
 - `scripts/galaxy/`: Regeln, Erzeugung und KI des Galaxiemodus, laufen auch ohne Bild
+- `scripts/data/powers_db.gd`, `events_db.gd`: kleinere Mächte und Ereignisse, ihre Regeln stehen in `scripts/galaxy/diplomacy.gd` und `events.gd`
 - `scripts/hub/`: Brücke, Holotisch und Oberfläche des Galaxiemodus, `map_hotkeys.gd` enthält ihre Tasten
 - `scripts/career/`: Kampagne mit Rangaufstieg, `career_db.gd` enthält Ränge, Geschütze und Missionen
 - `scripts/battle/`: Regeln der Schlacht, laufen auch ohne Bild

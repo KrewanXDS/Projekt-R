@@ -5,6 +5,7 @@ class_name DefenseDB
 const ROLE := "anlage"
 const MAX_LEVEL := 5
 ## Je Stufe der Verteidigung: Klassen und Anzahl. Die Konföderation baut mehr, dafür schwächere Anlagen.
+## Kleinere Mächte bauen in der Form ihrer Schiffe (ShipDB.FACTIONS form).
 const SETS := {
 	"republik": [
 		{"r_plattform": 2},
@@ -31,9 +32,9 @@ const READY := 0.35                   # ab diesem Rumpf ist eine zerstörte Anla
 ## Alle Anlagen einer Stufe: [{key, class, name}]. key bleibt gleich, solange es die Anlage gibt, und merkt sich ihre Schäden.
 static func list(faction: String, level: int) -> Array:
 	var out := []
-	if level <= 0 or not SETS.has(faction):
+	if level <= 0 or not ShipDB.FACTIONS.has(faction):
 		return out
-	var line: Dictionary = SETS[faction][mini(level, MAX_LEVEL) - 1]
+	var line: Dictionary = SETS[ShipDB.FACTIONS[faction].form][mini(level, MAX_LEVEL) - 1]
 	for cls: String in line:
 		for i: int in line[cls]:
 			var label: String = ShipDB.CLASSES[cls].label
@@ -64,10 +65,10 @@ static func places(classes: Array, side: int) -> Array[Vector3]:
 
 ## Kurzer Text für die Karte, etwa "Raumstation, 2 × Geschützplattform".
 static func summary(faction: String, level: int) -> String:
-	if level <= 0 or not SETS.has(faction):
+	if level <= 0 or not ShipDB.FACTIONS.has(faction):
 		return "keine"
 	var parts: Array[String] = []
-	var line: Dictionary = SETS[faction][mini(level, MAX_LEVEL) - 1]
+	var line: Dictionary = SETS[ShipDB.FACTIONS[faction].form][mini(level, MAX_LEVEL) - 1]
 	for cls: String in line:
 		var label: String = ShipDB.CLASSES[cls].label
 		parts.append(label if line[cls] == 1 else "%d × %s" % [line[cls], label])
