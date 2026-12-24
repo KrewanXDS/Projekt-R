@@ -100,7 +100,7 @@ func step(dt: float) -> void:
 				break
 			# Die Flugabwehr holt nahe Minen langsam herunter, damit niemand festsitzt.
 			if gap < 420.0 and randf() < 0.004 * float(spec_pd(s)):
-				battle.projectiles.tracer(s.position, p, s.faction, 0.6)
+				battle.projectiles.tracer(s.position, p, s.side, 0.6)
 				blow(i)
 				break
 

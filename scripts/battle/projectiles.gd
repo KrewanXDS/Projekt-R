@@ -59,12 +59,12 @@ func launch(by: Ship, from: Vector3, t: Ship, sub: String, kind: String) -> void
 	b.target = t
 	b.by = by
 	b.sub = sub
-	b.hits = randf() < float(w.acc) + (0.12 if t.length > 320.0 else 0.0) - (0.35 if by.leaderless > 0.0 else 0.0)
+	b.hits = randf() < float(w.acc) + (0.12 if t.length > 400.0 else 0.0) - (0.35 if by.leaderless > 0.0 else 0.0)
 	if kind in ["laser", "kanone"]:
 		b.dmg *= float(by.spec.fit.dmg)
 		b.hits = b.hits or randf() < float(by.spec.fit.acc)
 	b.size = w.size
-	b.color = ShipDB.FACTIONS[by.faction].bolt
+	b.color = ShipDB.SIDES[by.side].bolt
 	var h := t.half_size
 	b.aim = Vector3(randf_range(-0.5, 0.5) * h.x, randf_range(-0.4, 0.4) * h.y, randf_range(-0.65, 0.65) * h.z)
 	if sub != "":
@@ -118,7 +118,7 @@ func shoot_down(at: Vector3, reach: float, side: int, most: int) -> Array[Vector
 
 
 ## Nur Leuchtspur ohne Wirkung, für Flugabwehr und Luftkampf.
-func tracer(from: Vector3, to: Vector3, faction: String, size: float) -> void:
+func tracer(from: Vector3, to: Vector3, side: int, size: float) -> void:
 	if bolts.size() >= MAX:
 		return
 	var b := Bolt.new()
@@ -127,7 +127,7 @@ func tracer(from: Vector3, to: Vector3, faction: String, size: float) -> void:
 	b.kind = "spur"
 	b.hits = false
 	b.size = size
-	b.color = ShipDB.FACTIONS[faction].bolt
+	b.color = ShipDB.SIDES[side].bolt
 	b.vel = (to - from).normalized() * b.speed
 	b.life = from.distance_to(to) / b.speed + 0.03
 	bolts.append(b)

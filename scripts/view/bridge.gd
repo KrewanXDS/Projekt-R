@@ -39,7 +39,7 @@ func setup(b: Battle, own: Ship = null) -> void:
 	_holotable()
 	_lights()
 	cam = Camera3D.new()
-	cam.fov = 72.0
+	cam.fov = 64.0
 	cam.near = 0.06
 	cam.far = 150000.0
 	add_child(cam)
@@ -360,7 +360,7 @@ func add_holo(s: Ship) -> void:
 	m.mesh = (StationBuilder.get_station(s.cls, s.faction) if s.fixed else ShipBuilder.get_model(s.cls, s.faction)).mesh
 	var hm := ShaderMaterial.new()
 	hm.shader = preload("res://shaders/holo.gdshader")
-	var c: Color = ShipDB.FACTIONS[s.faction].ui
+	var c: Color = s.tint()
 	if s.is_flagship:
 		c = Color(0.7, 1.0, 0.75)
 	hm.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))

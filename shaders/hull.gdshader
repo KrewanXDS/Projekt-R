@@ -9,6 +9,8 @@ uniform float ship_length = 600.0;
 uniform float detail = 0.7;       // Größe der Platten und Fenster
 uniform float damage = 0.0;      // 0 heil, 1 Wrack
 uniform float powered = 1.0;
+uniform vec3 team_color : source_color = vec3(1.0);
+uniform float team_glow = 0.0;    // Lichtsaum in der Farbe der Seite, nur in der Schlacht
 uniform sampler2D grime : repeat_enable, filter_linear_mipmap_anisotropic;
 
 varying vec3 op;
@@ -136,6 +138,7 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	METALLIC = metal;
-	EMISSION = emit;
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
+	EMISSION = emit + team_color * (rim + 0.05) * team_glow * powered * smoothstep(200.0, 900.0, -VERTEX.z);
 	AO = 1.0 - seam * 0.5;
 }

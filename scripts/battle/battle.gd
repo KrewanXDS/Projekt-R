@@ -335,7 +335,7 @@ func set_formation(i: int) -> void:
 			continue
 		var at := Vector3(0, 0, 2550.0 + (500.0 if i in [1, 3] else 0.0))
 		if w > 0:
-			at += Vector3((1550.0 if field_count() > 7 else 1200.0) * f.x * (-1.0 if w == 1 else 1.0), 0, f.y)
+			at += Vector3((1750.0 if field_count() > 7 else 1300.0) * f.x * (-1.0 if w == 1 else 1.0), 0, f.y)
 		_put(h, at)
 		h.home_pos = h.position
 		if h.group == "":
@@ -429,8 +429,8 @@ func _slot(h: Ship, i: int, count := 4) -> Vector3:
 	var cols := 2 if count <= 4 else 4
 	var row := i / cols
 	var k := i % cols
-	var x := 170.0 + h.half_size.x + h.length * 0.2 + (k / 2) * 420.0
-	return Vector3(x * (-1.0 if k % 2 == 0 else 1.0), 0, 60.0 + (k / 2) * 160.0 + (260.0 + h.length * 0.25) * row)
+	var x := 170.0 + h.half_size.x + h.length * 0.2 + (k / 2) * 520.0
+	return Vector3(x * (-1.0 if k % 2 == 0 else 1.0), 0, 60.0 + (k / 2) * 160.0 + (320.0 + h.length * 0.25) * row)
 
 
 func place_wing(h: Ship) -> void:
@@ -450,6 +450,10 @@ func line_up(h: Ship) -> void:
 		_put(list[i], h.position + Basis(Vector3.UP, h.rotation.y) * list[i].formation)
 		list[i].position = Main.zone_clamp(list[i].position) if list[i].side == 0 and h.group == "" else list[i].position
 		list[i].position.y = list[i].base_y
+	for n in 12:                       # große Begleiter rücken auseinander, statt übereinander zu stehen
+		for x in list:
+			if x.state == Ship.St.ACTIVE:
+				x.position += squeeze(x)
 
 
 func _spawn(info: Dictionary, side: int, faction: String, idx: int) -> Ship:

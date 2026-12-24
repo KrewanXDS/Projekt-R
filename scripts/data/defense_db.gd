@@ -55,7 +55,7 @@ static func places(classes: Array, side: int) -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	var i := 0
 	for cls: String in classes:
-		var p := Vector3(0, -60, 3750)
+		var p := Vector3(0, -60, 4100)
 		if not is_station(cls):
 			# Von der Mitte abwechselnd nach außen, die äußeren stehen weiter zurück.
 			var k := (float(i / 2) + (0.5 if n % 2 == 0 else float((i + 1) / 2 - i / 2))) * (1.0 if i % 2 == 0 else -1.0)

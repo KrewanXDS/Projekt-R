@@ -17,6 +17,15 @@ const FACING_LABEL: Array[String] = ["Bug", "Steuerbord", "Heck", "Backbord"]
 
 ## classes: Schiffstypen, immer in der Reihenfolge von ROLES. fleet_max: Schiffe je Flotte auf der Karte.
 ## field: Schiffe gleichzeitig im Feld, der Rest springt nach.
+## In der Schlacht zählt die Seite, nicht die Fraktion: 0 sind immer die eigenen Schiffe, 1 immer die Feinde.
+## ui: Beschriftung und Licht, bolt: Schüsse, paint: Bemalung und Triebwerke.
+const SIDES: Array[Dictionary] = [
+	{"ui": Color(0.36, 0.74, 1.0), "bolt": Color(0.22, 0.62, 1.0), "paint": {"stripe": Color(0.03, 0.17, 0.48), "engine": Color(0.30, 0.62, 1.0)}},
+	{"ui": Color(1.0, 0.25, 0.18), "bolt": Color(1.0, 0.16, 0.06), "paint": {"stripe": Color(0.60, 0.035, 0.02), "engine": Color(1.0, 0.30, 0.10)}},
+]
+## Eigene Verbände: Mutterschiff, erster und zweiter Kommandant. Kein Ton in der Nähe von Rot.
+const WING_COLORS: Array[Color] = [Color(0.36, 0.74, 1.0), Color(0.42, 1.0, 0.55), Color(0.35, 0.98, 0.95)]
+
 const FACTIONS := {
 	"republik": {
 		"label": "Republik", "short": "Republik", "form": "republik",
@@ -107,7 +116,7 @@ const ROLES: Array[String] = ["fregatte", "torpedo", "hilfe", "kreuzer", "traege
 ## Richtwert: Ein Schiff der Republik ist so viel wert wie zwei der Konföderation in derselben Rolle.
 const CLASSES := {
 	"r_fregatte": {
-		"label": "Geleitfregatte", "role": "fregatte", "faction": "republik", "length": 210.0,
+		"label": "Geleitfregatte", "role": "fregatte", "faction": "republik", "length": 260.0,
 		"info": "Zäher Begleiter, schießt Staffeln und Torpedos ab",
 		"hull": 4900.0, "shield": 1900.0, "regen": 18.0, "power": 1.0,
 		"speed": 82.0, "turn": 13.0, "accel": 13.0,
@@ -115,7 +124,7 @@ const CLASSES := {
 		"abilities": ["sperrfeuer"],
 	},
 	"r_rakete": {
-		"label": "Raketenkreuzer", "role": "torpedo", "faction": "republik", "length": 330.0,
+		"label": "Raketenkreuzer", "role": "torpedo", "faction": "republik", "length": 410.0,
 		"info": "Schwere Torpedosalven aus großer Entfernung",
 		"hull": 5750.0, "shield": 2100.0, "regen": 18.0, "power": 1.0,
 		"speed": 64.0, "turn": 9.0, "accel": 9.0,
@@ -123,7 +132,7 @@ const CLASSES := {
 		"abilities": ["torpedos"],
 	},
 	"r_lazarett": {
-		"label": "Lazarettschiff", "role": "hilfe", "faction": "republik", "length": 360.0,
+		"label": "Lazarettschiff", "role": "hilfe", "faction": "republik", "length": 450.0,
 		"info": "Repariert Rumpf, Schilde und zerstörte Teile in der Nähe",
 		"hull": 6250.0, "shield": 2600.0, "regen": 24.0, "power": 1.0,
 		"speed": 64.0, "turn": 9.0, "accel": 9.0,
@@ -131,7 +140,7 @@ const CLASSES := {
 		"abilities": ["reparatur"],
 	},
 	"r_kreuzer": {
-		"label": "Panzerkreuzer", "role": "kreuzer", "faction": "republik", "length": 600.0,
+		"label": "Panzerkreuzer", "role": "kreuzer", "faction": "republik", "length": 750.0,
 		"info": "Hält die Linie und schützt seine Nachbarn",
 		"hull": 9500.0, "shield": 3000.0, "regen": 24.0, "power": 1.0,
 		"speed": 52.0, "turn": 7.0, "accel": 7.0,
@@ -139,7 +148,7 @@ const CLASSES := {
 		"abilities": ["schildwall", "feuersturm"],
 	},
 	"r_traeger": {
-		"label": "Flottenträger", "role": "traeger", "faction": "republik", "length": 860.0,
+		"label": "Flottenträger", "role": "traeger", "faction": "republik", "length": 1075.0,
 		"info": "Startet Jäger und schwere Bomber",
 		"hull": 11250.0, "shield": 3400.0, "regen": 26.0, "power": 1.0,
 		"speed": 44.0, "turn": 5.5, "accel": 5.5,
@@ -147,7 +156,7 @@ const CLASSES := {
 		"abilities": ["jaeger", "bomber", "schildschub"],
 	},
 	"r_schlacht": {
-		"label": "Großkampfschiff", "role": "schlachtschiff", "faction": "republik", "length": 1120.0,
+		"label": "Großkampfschiff", "role": "schlachtschiff", "faction": "republik", "length": 1400.0,
 		"info": "Schwimmende Festung, das Rückgrat jeder Flotte",
 		"hull": 21900.0, "shield": 5500.0, "regen": 41.0, "power": 1.0,
 		"speed": 36.0, "turn": 4.6, "accel": 4.6,
@@ -155,7 +164,7 @@ const CLASSES := {
 		"abilities": ["jaeger", "torpedos", "schildwall"],
 	},
 	"k_jagd": {
-		"label": "Jagdkorvette", "role": "fregatte", "faction": "konfoederation", "length": 95.0,
+		"label": "Jagdkorvette", "role": "fregatte", "faction": "konfoederation", "length": 120.0,
 		"info": "Sehr schnell, greift am Heck an",
 		"hull": 2860.0, "shield": 840.0, "regen": 10.0, "power": 2.0,
 		"speed": 125.0, "turn": 23.0, "accel": 30.0,
@@ -163,7 +172,7 @@ const CLASSES := {
 		"abilities": ["turbo"],
 	},
 	"k_torpedo": {
-		"label": "Torpedoboot", "role": "torpedo", "faction": "konfoederation", "length": 120.0,
+		"label": "Torpedoboot", "role": "torpedo", "faction": "konfoederation", "length": 150.0,
 		"info": "Zwei große Rohre und kaum etwas darum herum",
 		"hull": 3080.0, "shield": 840.0, "regen": 10.0, "power": 2.0,
 		"speed": 98.0, "turn": 16.0, "accel": 18.0,
@@ -171,7 +180,7 @@ const CLASSES := {
 		"abilities": ["torpedos"],
 	},
 	"k_stoer": {
-		"label": "Störschiff", "role": "hilfe", "faction": "konfoederation", "length": 165.0,
+		"label": "Störschiff", "role": "hilfe", "faction": "konfoederation", "length": 205.0,
 		"info": "Lähmt Schilde und Geschütze der Feinde in der Nähe",
 		"hull": 3470.0, "shield": 1290.0, "regen": 14.0, "power": 2.0,
 		"speed": 96.0, "turn": 15.0, "accel": 17.0,
@@ -179,7 +188,7 @@ const CLASSES := {
 		"abilities": ["stoerfeld"],
 	},
 	"k_zerstoerer": {
-		"label": "Zerstörer", "role": "kreuzer", "faction": "konfoederation", "length": 310.0,
+		"label": "Zerstörer", "role": "kreuzer", "faction": "konfoederation", "length": 390.0,
 		"info": "Überlädt seine Geschütze auf Kosten der Schilde",
 		"hull": 5320.0, "shield": 1400.0, "regen": 13.0, "power": 2.0,
 		"speed": 78.0, "turn": 12.0, "accel": 13.0,
@@ -187,7 +196,7 @@ const CLASSES := {
 		"abilities": ["ueberladung"],
 	},
 	"k_traeger": {
-		"label": "Schwarmträger", "role": "traeger", "faction": "konfoederation", "length": 520.0,
+		"label": "Schwarmträger", "role": "traeger", "faction": "konfoederation", "length": 650.0,
 		"info": "Offenes Gerüst voller Drohnen",
 		"hull": 6380.0, "shield": 1570.0, "regen": 14.0, "power": 2.0,
 		"speed": 64.0, "turn": 9.0, "accel": 9.0,
@@ -195,7 +204,7 @@ const CLASSES := {
 		"abilities": ["drohnen"],
 	},
 	"k_lanze": {
-		"label": "Lanzenkreuzer", "role": "schlachtschiff", "faction": "konfoederation", "length": 680.0,
+		"label": "Lanzenkreuzer", "role": "schlachtschiff", "faction": "konfoederation", "length": 850.0,
 		"info": "Ein Schiff, gebaut um ein einziges Geschütz",
 		"hull": 12320.0, "shield": 2690.0, "regen": 19.0, "power": 2.0,
 		"speed": 56.0, "turn": 8.0, "accel": 8.0,
