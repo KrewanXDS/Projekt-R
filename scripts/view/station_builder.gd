@@ -1,14 +1,16 @@
 class_name StationBuilder
 extends ShipBuilder
 ## Baut die Verteidigungsanlagen: Raumstationen und Plattformen, rund um die Hochachse.
-## Alle Maße als Anteil des Durchmessers (length), nur bei Türmen und Kuppeln in Metern.
+## Alle Maße als Anteil des Durchmessers (length), nur die Größe der kleinen Türme in Metern.
 
-var guns: Array[Dictionary] = []      # {kind, pos, dir, side, arc, size}
-var domes: Array = []                 # [Position, Größe, Seite]
+var guns: Array[Dictionary] = []      # {kind, pos, dir, arc, size}
+## Große, einzeln angreifbare Teile wie an den Schiffen
+var batteries: Array = []             # [Position, Größe]
+var dome: Array = []                  # [Position, Größe]
 var deck := 0.0                       # Größe der Kommandobrücke, 0 ohne
 var deck_at := Vector3.ZERO
-var tubes := Vector3.ZERO
-var hangar := Vector3.ZERO
+var tubes: Array = []                 # [Position, Breite, Winkel]
+var hangar: Array = []                # ebenso, leer ohne Staffeln
 
 
 static func get_station(cls: String, faction: String) -> Dictionary:
@@ -42,7 +44,7 @@ func _build_station(cls: String) -> Dictionary:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var box := mesh.get_aabb()
 	var half := Vector3(length * 0.5, maxf(absf(box.position.y), absf(box.end.y)), length * 0.5)
-	return {"mesh": mesh, "half": half, "engines": [], "guns": guns, "domes": domes, "deck": deck, "bridge": deck_at, "tubes": tubes, "hangar": hangar}
+	return {"mesh": mesh, "half": half, "engines": [], "guns": guns, "batteries": batteries, "dome": dome, "deck": deck, "bridge": deck_at, "tubes": tubes, "hangar": hangar}
 
 
 # --- Formen -------------------------------------------------------------------
@@ -72,13 +74,14 @@ func _station_republik(spec: Dictionary, big: bool) -> void:
 	_guns("kanone", spec.kanone, 0.425, 0.047, 7.5 if big else 6.5, 0.0)
 	_guns("laser", spec.laser, 0.150, 0.047, 3.8, 0.5)
 	_tubes(spec.torpedo, 0.16, -0.02)
-	for i in 4:
-		var a := TAU * (i + 0.5) / 4.0
-		domes.append([_at(a, 0.475, 0.038), length * 0.017, _at(a, 1.0, 0.0).normalized()])
+	# Vorn und seitlich die Batterien, auf den Dockköpfen Schild, Hangar und Rohre
+	for a: float in [0.0, PI * 0.5, -PI * 0.5]:
+		batteries.append([_at(a, 0.425, 0.047), length * 0.027])
+	dome = [_at(PI * 0.75, 0.465, 0.040), length * 0.032]
+	hangar = [_at(-PI * 0.75, 0.465, 0.036), length * 0.085, -PI * 0.75]
+	tubes = [_at(PI * 0.25, 0.465, 0.036), length * 0.065, PI * 0.25]
 	deck = length * 0.045
 	deck_at = Vector3(0, 0.262, -0.036) * length
-	hangar = Vector3(0, -0.1, 0) * length
-	tubes = Vector3(0, -0.02, -0.16) * length
 
 
 ## Senkrechte Nadel mit drei Klingen, offenen Ringen und Gestellen voller Drohnen.
@@ -110,12 +113,13 @@ func _station_konfoederation(spec: Dictionary, big: bool) -> void:
 	_guns("laser", spec.laser, 0.271, 0.011, 3.4, 0.75)
 	_tubes(spec.torpedo, 0.10, -0.03)
 	for i in arms:
-		var a := TAU * i / arms + PI / 2.0
-		domes.append([_at(a, 0.33, 0.055), length * 0.013, _at(a, 1.0, 0.0).normalized()])
+		batteries.append([_at(TAU * i / arms + PI / 2.0, 0.33, 0.044), length * 0.025])
+	var b := PI / 2.0 + PI / arms
+	dome = [_at(b, 0.20, 0.012), length * 0.030]
+	hangar = [_at(b + TAU / arms, 0.20, 0.010), length * 0.075, b + TAU / arms]
+	tubes = [_at(b + 2.0 * TAU / arms, 0.20, 0.010), length * 0.06, b + 2.0 * TAU / arms]
 	deck = length * 0.034
 	deck_at = Vector3(0, 0.198, -0.046) * length
-	hangar = Vector3(0, -0.02, 0) * length
-	tubes = Vector3(0, -0.03, -0.1) * length
 
 
 ## Gepanzerte Scheibe mit vier Auslegern.
@@ -127,16 +131,14 @@ func _platform_republik(spec: Dictionary) -> void:
 		_beam(a, 0.20, 0.44, 0.045, -0.045, 0.045, 1.2)
 		_beam(a, 0.40, 0.50, 0.075, -0.055, 0.055, 1.0)
 	if spec.torpedo > 0:
-		for s: float in [-1.0, 1.0]:
-			for d: float in [0.0, PI]:
-				_beam_at(d + PI * 0.5, -0.20, 0.24, s * 0.095, 0.075, 0.070, 0.175, 1.0)
 		_guns("laser", spec.laser, 0.45, 0.055, 4.2, 0.5, true)
 	else:
 		_guns("kanone", spec.kanone, 0.45, 0.055, 8.5, 0.5, true)
 		_guns("laser", spec.laser, 0.16, 0.074, 4.2, 0.0, true)
 	_tubes(spec.torpedo, 0.2, 0.12)
-	tubes = Vector3(0, 0.13, -0.1) * length
-	domes.append([Vector3(0, 0.11 if spec.torpedo == 0 else 0.10, 0) * length, length * (0.055 if spec.torpedo == 0 else 0.04), Vector3.ZERO])
+	tubes = [Vector3(0, 0.105, 0) * length, length * 0.36, 0.0]
+	batteries.append([Vector3(0, 0.11, 0) * length, length * 0.085] if spec.torpedo == 0 else [_at(PI * 0.25, 0.45, 0.055), length * 0.05])
+	dome = [_at(PI, 0.31, 0.016), length * 0.055]
 
 
 ## Drei Klingen um einen Kern.
@@ -155,8 +157,9 @@ func _platform_konfoederation(spec: Dictionary) -> void:
 		_guns("kanone", spec.kanone, 0.31, 0.050, 7.0, 0.75, true)
 		_guns("laser", spec.laser, 0.23, 0.012, 3.2, 0.25, true)
 	_tubes(spec.torpedo, 0.3, 0.0)
-	tubes = Vector3(0, 0, -0.25) * length
-	domes.append([Vector3(0, 0.15, 0) * length, length * 0.042, Vector3.ZERO])
+	tubes = [Vector3(0, 0.145, 0) * length, length * 0.26, 0.0]
+	batteries.append([Vector3(0, 0.15, 0) * length, length * 0.075] if spec.torpedo == 0 else [_at(PI * 0.5, 0.33, 0.050), length * 0.05])
+	dome = [_at(PI * 0.5 + PI / 3.0, 0.22, 0.012), length * 0.055]
 
 
 # --- Türme --------------------------------------------------------------------
@@ -170,14 +173,14 @@ func _guns(kind: String, count: int, r: float, y: float, size: float, turn: floa
 	for i in count:
 		var a := TAU * (i + turn) / count
 		var out := Vector3(sin(a), 0.0, -cos(a))
-		guns.append({"kind": kind, "pos": _at(a, r, y), "dir": (out + Vector3(0, 0.1, 0)).normalized(), "side": Vector3.ZERO if free else out,
+		guns.append({"kind": kind, "pos": _at(a, r, y), "dir": (out + Vector3(0, 0.1, 0)).normalized(),
 			"arc": -1.0 if free else cos(deg_to_rad(100)), "size": size})
 
 
 func _tubes(count: int, r: float, y: float) -> void:
 	for i in count:
 		var a := TAU * i / count
-		guns.append({"kind": "torpedo", "pos": _at(a, r, y), "dir": Vector3(sin(a), 0, -cos(a)), "side": Vector3.ZERO, "arc": -1.0, "size": 0.0})
+		guns.append({"kind": "torpedo", "pos": _at(a, r, y), "dir": Vector3(sin(a), 0, -cos(a)), "arc": -1.0, "size": 0.0})
 
 
 # --- Geometrie ----------------------------------------------------------------

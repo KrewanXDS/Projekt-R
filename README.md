@@ -107,7 +107,7 @@ Im Hauptmenü wählst du für die freie Schlacht deine Seite:
 - Gelände: Asteroiden und Wracks stoppen Schüsse und bieten Deckung, Trümmer bremsen große Schiffe, Nebel verbirgt
   Schiffe und verhindert das Laden der Schilde, ein Schwarzes Loch zieht alles an.
 - Panzerung ist vorn am stärksten und am Heck am schwächsten.
-- Bei jedem Schiff sind Türme, Schildgeneratoren, Triebwerke, Hangar, Kommandobrücke und Reaktor einzeln zerstörbar, nur
+- Bei jedem Schiff sind Geschützbatterien, Schildgenerator, Triebwerke, Torpedorohre, Hangar und Kommandobrücke (je Schiff drei bis sieben Teile) einzeln zerstörbar, nur
   bei Jägern und Bombern nicht. Ohne Brücke ist ein Schiff 30 Sekunden lang langsam, ungenau und ohne Fähigkeiten.
 - Gestartete Staffeln sind eigene Einheiten. Dieselbe Fähigkeit ruft sie zur Reparatur in den Hangar zurück.
 - Republik bis 25 Schiffe, 11 gleichzeitig im Feld. Konföderation und Piraten bis 50, 18 im Feld. Der Rest springt nach.

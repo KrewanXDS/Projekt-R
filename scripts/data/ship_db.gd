@@ -1,16 +1,15 @@
 class_name ShipDB
 ## Alle Schiffswerte an einer Stelle. Zum Ausbalancieren nur hier drehen.
 
-## Angreifbare Teile, jedes Schiff hat sie. Nur Jäger und Bomber nicht. share: Haltbarkeit als Anteil am Rumpf, bei Triebwerken zusammen.
+## Angreifbare Teile, jedes Schiff hat drei bis sieben. Nur Jäger und Bomber nicht. share: Haltbarkeit als Anteil am Rumpf,
+## grow: Zuschlag je 100 Einheiten Schiffslänge.
 const PARTS := {
-	"kanone": {"label": "Geschützturm", "many": "Geschütztürme", "share": 0.035},
-	"laser": {"label": "Blasterturm", "many": "Blastertürme", "share": 0.018},
-	"torpedo": {"label": "Torpedorohre", "many": "Torpedorohre", "share": 0.07},
+	"kanone": {"label": "Geschützbatterie", "many": "Geschützbatterien", "share": 0.14, "grow": 0.008},
+	"torpedo": {"label": "Torpedorohre", "many": "Torpedorohre", "share": 0.10},
 	"hangar": {"label": "Hangar", "many": "Hangar", "share": 0.09},
-	"schild": {"label": "Schildgenerator", "many": "Schildgeneratoren", "share": 0.065},
-	"triebwerk": {"label": "Triebwerk", "many": "Triebwerke", "share": 0.17},
+	"schild": {"label": "Schildgenerator", "many": "Schildgenerator", "share": 0.06, "grow": 0.01},
+	"triebwerk": {"label": "Triebwerke", "many": "Triebwerke", "share": 0.17},
 	"bruecke": {"label": "Kommandobrücke", "many": "Kommandobrücke", "share": 0.07},
-	"reaktor": {"label": "Reaktor", "many": "Reaktor", "share": 0.11},
 }
 ## Rumpfschaden je getroffener Seite: Bug, Steuerbord, Heck, Backbord.
 const ARMOR: Array[float] = [0.75, 1.0, 1.6, 1.0]

@@ -9,6 +9,7 @@ var mounts: Array[Dictionary] = []
 var radii := Vector3.ONE
 var half_size := Vector3.ONE
 var part_spots: Array[Dictionary] = []   # {kind, pos, dir, node, mounts}
+var big_guns: Array[Node3D] = []         # drehbare Köpfe der Geschützbatterien
 var bridge_node: Node3D                 # auf dem eigenen Flaggschiff ausgeblendet, dort steht die Kamera
 var _nozzles: Array[Array] = []
 var hull_mat: ShaderMaterial
@@ -166,39 +167,37 @@ func _row(secs: Array, kind: String, count: int, xf: float, arc: float) -> void:
 			node.rotation.y = -s * PI * 0.5
 			add_child(node)
 			mounts.append({"kind": kind, "pos": pos + Vector3(0, size * 0.7, 0), "dir": dir, "arc": arc, "cd": 0.0, "node": node, "aim": null})
-			part_spots.append({"kind": kind, "pos": pos + Vector3(0, size * 0.5, 0), "dir": Vector3(s, 0, 0), "node": node, "mounts": [mounts.size() - 1]})
 
 
+## Wenige, große Teile, die man auch von weitem erkennt: Batterien, Schildkuppel, Triebwerke, dazu je nach Schiff Brücke, Rohre und Hangar.
 func _add_parts(model: Dictionary) -> void:
 	var L := ship.length
 	var secs: Array = model.secs
-	# Schildgeneratoren sitzen als Kuppeln auf dem Rücken
-	var n := 1 if L < 320.0 else (2 if L < 700.0 else 3)
-	for i in n:
-		var z := [0.02, 0.24, -0.16][i] as float if n == 3 else (0.2 if n == 2 else 0.32)
-		var p := ShipBuilder.profile(secs, z)
-		var x := 0.0 if n == 1 or (n == 3 and i == 2) else (-1.0 if i % 2 == 0 else 1.0)
-		var size := clampf(L * 0.015, 2.4, 15.0)
-		var pos := Vector3(x * p.x * 0.66, p.y + 0.004, z) * L
-		if x == 0.0:
-			pos.y = ShipBuilder.crest(model.spine, z) * L
-		var node := _dome(size)
-		node.position = pos
-		add_child(node)
-		part_spots.append({"kind": "schild", "pos": pos + Vector3(0, size * 0.4, 0), "dir": Vector3(x, 0, 0), "node": node})
-	for i in _nozzles.size():
-		part_spots.append({"kind": "triebwerk", "pos": model.engines[i][0], "dir": Vector3(0, 0, 1), "nozzle": i, "node": null})
+	var nose: float = secs[0][0]
+	var back := minf(float(model.bridge.z) / L + 0.17, 0.42)
+	_batteries(model, nose)
+	var size := clampf(L * 0.034, 4.2, 38.0)
+	var dome := _dome(size)
+	_place(dome, "schild", Vector3(0, ShipBuilder.crest(model.spine, back) * L, back * L), size * 0.6)
+	var mid := Vector3.ZERO
+	for e: Array in model.engines:
+		mid += e[0] / model.engines.size()
+	part_spots.append({"kind": "triebwerk", "pos": mid, "dir": Vector3(0, 0, 1), "node": null})
 	var deck := _bridge_block(clampf(L * 0.03, 3.6, 26.0))
 	deck.position = (model.bridge as Vector3) - Vector3(0, 0.4, 0)
 	add_child(deck)
 	bridge_node = deck
-	part_spots.append({"kind": "bruecke", "pos": model.bridge, "dir": Vector3.ZERO, "node": deck})
-	part_spots.append({"kind": "reaktor", "pos": Vector3(0, -half_size.y * 0.4, 0.12 * L), "dir": Vector3.ZERO})
+	if L >= 300.0:
+		part_spots.append({"kind": "bruecke", "pos": model.bridge, "dir": Vector3.ZERO, "node": deck})
 	if ship.spec.torpedo > 0:
-		part_spots.append({"kind": "torpedo", "pos": Vector3(0, -0.01, -0.38) * L, "dir": Vector3(0, 0, -1)})
+		var w := clampf(L * 0.045, 7.0, 44.0)
+		var z := maxf(nose + 0.07, -0.41)
+		_place(_box_part(w, Vector3(1.0, 0.42, 1.25), 4, Color(1.0, 0.42, 0.12)), "torpedo", Vector3(0, ShipBuilder.crest(model.spine, z) * L, z * L), w * 0.3)
 	for id: String in ship.spec.abilities:
 		if ShipDB.SQUADRONS.has(id):
-			part_spots.append({"kind": "hangar", "pos": Vector3(0, 0.02, -0.20) * L, "dir": Vector3.ZERO})
+			var w := clampf(L * 0.075, 14.0, 72.0)
+			var z := -0.24
+			_place(_box_part(w, Vector3(1.0, 0.34, 1.1), 3, Color(0.30, 0.55, 0.75)), "hangar", Vector3(0, ShipBuilder.crest(model.spine, z) * L, z * L), w * 0.3)
 			break
 
 
@@ -212,24 +211,138 @@ func _add_station(model: Dictionary) -> void:
 			node.position = pos
 			node.rotation.y = atan2(-g.dir.x, -g.dir.z)
 			add_child(node)
-			part_spots.append({"kind": g.kind, "pos": pos + Vector3(0, g.size * 0.5, 0), "dir": g.side, "node": node, "mounts": [mounts.size()]})
 			pos.y += g.size * 0.7
 		mounts.append({"kind": g.kind, "pos": pos, "dir": g.dir, "arc": g.arc, "cd": 0.0, "node": node, "aim": null})
-	for d: Array in model.domes:
-		var dome := _dome(d[1])
-		dome.position = d[0]
-		add_child(dome)
-		part_spots.append({"kind": "schild", "pos": d[0] + Vector3(0, d[1] * 0.4, 0), "dir": d[2], "node": dome})
+	# Jede Batterie steht für die Türme in ihrer Nähe.
+	var spots: Array = model.batteries
+	var groups := spots.map(func(_b: Array) -> Array: return [])
+	for i in mounts.size():
+		if mounts[i].kind == "torpedo":
+			continue
+		var best := 0
+		for k in spots.size():
+			if spots[k][0].distance_to(mounts[i].pos) < spots[best][0].distance_to(mounts[i].pos):
+				best = k
+		groups[best].append(i)
+		if Vector2(mounts[i].pos.x - spots[best][0].x, mounts[i].pos.z - spots[best][0].z).length() < float(spots[best][1]) * 2.2:
+			(mounts[i].node as Node3D).get_child(0).visible = false
+	for k in spots.size():
+		var at: Vector3 = spots[k][0]
+		var out := Vector3(at.x, 0, at.z).normalized() if spots.size() > 1 else Vector3.ZERO
+		_place(_battery(spots[k][1]), "kanone", at, float(spots[k][1]) * 0.7, out, groups[k])
+	_place(_dome(model.dome[1]), "schild", model.dome[0], float(model.dome[1]) * 0.6)
 	if model.deck > 0.0:
 		var deck := _bridge_block(model.deck)
 		deck.position = model.bridge
 		add_child(deck)
 		part_spots.append({"kind": "bruecke", "pos": model.bridge, "dir": Vector3.ZERO, "node": deck})
-	part_spots.append({"kind": "reaktor", "pos": Vector3(0, -half_size.y * 0.35, 0), "dir": Vector3.ZERO})
 	if ship.spec.torpedo > 0:
-		part_spots.append({"kind": "torpedo", "pos": model.tubes, "dir": Vector3.ZERO})
-	if ship.spec.abilities.any(func(id: String) -> bool: return ShipDB.SQUADRONS.has(id)):
-		part_spots.append({"kind": "hangar", "pos": model.hangar, "dir": Vector3.ZERO})
+		var box := _box_part(model.tubes[1], Vector3(1.0, 0.42, 1.25), 4, Color(1.0, 0.42, 0.12))
+		box.rotation.y = -float(model.tubes[2])
+		_place(box, "torpedo", model.tubes[0], float(model.tubes[1]) * 0.3)
+	if not model.hangar.is_empty():
+		var box := _box_part(model.hangar[1], Vector3(1.0, 0.34, 1.1), 3, Color(0.30, 0.55, 0.75))
+		box.rotation.y = -float(model.hangar[2])
+		_place(box, "hangar", model.hangar[0], float(model.hangar[1]) * 0.3)
+
+
+func _place(node: Node3D, kind: String, at: Vector3, up: float, dir := Vector3.ZERO, guns: Array = []) -> void:
+	node.position = at
+	add_child(node)
+	part_spots.append({"kind": kind, "pos": at + Vector3(0, up, 0), "dir": dir, "node": node, "mounts": guns})
+
+
+## Ein großes Geschütz steht für alle Türme seiner Seite. Kleine Schiffe haben nur eines, mittig vor der Brücke.
+func _batteries(model: Dictionary, nose: float) -> void:
+	var L := ship.length
+	var size := clampf(L * 0.031, 4.0, 36.0)
+	var bridge: float = model.bridge.z / L
+	for s: float in ([0.0] if L < 300.0 else [-1.0, 1.0]):
+		var z := lerpf(maxf(nose, -0.4), bridge, 0.62 if s == 0.0 else 0.72)
+		var p := ShipBuilder.profile(model.secs, z)
+		var at := Vector3(s * maxf(p.x * 0.66, 0.036), p.y if s != 0.0 else ShipBuilder.crest(model.spine, z), z) * L
+		var node := _battery(size)
+		var guns: Array[int] = []
+		for i in mounts.size():
+			var m := mounts[i]
+			if m.kind == "torpedo" or (s != 0.0 and signf(m.pos.x) != s):
+				continue
+			guns.append(i)
+			if Vector2(m.pos.x - at.x, m.pos.z - at.z).length() < size * 2.2:
+				(m.node as Node3D).get_child(0).visible = false      # sonst steckt der kleine Turm im großen
+		_place(node, "kanone", at, size * 0.7, Vector3(s, 0, 0), guns)
+
+
+func _battery(size: float) -> Node3D:
+	var node := Node3D.new()
+	node.add_child(_socket(size * 1.35))
+	var head := _turret("kanone", size)
+	head.name = "Kopf"
+	head.position.y = size * 0.3
+	node.add_child(head)
+	big_guns.append(head)
+	return node
+
+
+## Sockel mit Leuchtring, der erlischt, wenn das Teil zerstört ist.
+func _socket(r: float) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Sockel"
+	var foot := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r * 1.15
+	cm.height = r * 0.5
+	cm.radial_segments = 40
+	foot.mesh = cm
+	foot.material_override = hull_mat
+	root.add_child(foot)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = r * 0.93
+	tm.outer_radius = r * 1.05
+	tm.rings = 40
+	tm.ring_segments = 8
+	ring.mesh = tm
+	ring.position.y = r * 0.25
+	ring.material_override = _light(ShipDB.FACTIONS[ship.faction].ui)
+	ring.name = "Licht"
+	root.add_child(ring)
+	return root
+
+
+func _light(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(c.r * 1.9, c.g * 1.9, c.b * 1.9)
+	return m
+
+
+## Kasten mit leuchtenden Öffnungen vorn und oben: Torpedorohre oder Hangartor.
+func _box_part(w: float, form: Vector3, holes: int, c: Color) -> Node3D:
+	var root := Node3D.new()
+	var box := MeshInstance3D.new()
+	box.mesh = Bridge.chamfer_box(form * w, w * 0.06)
+	box.position.y = form.y * w * 0.4
+	box.material_override = hull_mat
+	root.add_child(box)
+	var lit := Node3D.new()
+	lit.name = "Licht"
+	root.add_child(lit)
+	var mat := _light(c)
+	var step := form.x * w / holes
+	for i in holes:
+		var x := (i - (holes - 1) * 0.5) * step
+		for top in 2:
+			var m := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(step * 0.66, form.y * w * 0.4, w * 0.03) if top == 0 else Vector3(step * 0.66, w * 0.03, form.z * w * (0.5 if holes > 1 else 0.6))
+			m.mesh = bm
+			m.position = Vector3(x, form.y * w * 0.42, -form.z * w * 0.5) if top == 0 else Vector3(x, form.y * w * 0.9, 0)
+			m.material_override = mat
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			lit.add_child(m)
+	return root
 
 
 ## Kommandobrücke: flacher Aufbau mit Fensterband.
@@ -255,15 +368,7 @@ func _bridge_block(w: float) -> Node3D:
 
 func _dome(size: float) -> Node3D:
 	var root := Node3D.new()
-	var foot := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = size * 1.05
-	cm.bottom_radius = size * 1.25
-	cm.height = size * 0.5
-	cm.radial_segments = 40
-	foot.mesh = cm
-	foot.material_override = hull_mat
-	root.add_child(foot)
+	root.add_child(_socket(size * 1.15))
 	var ball := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = size * 0.92
@@ -281,21 +386,24 @@ func _dome(size: float) -> Node3D:
 	m.emission = c
 	m.emission_energy_multiplier = 0.55
 	ball.material_override = m
-	ball.name = "Kuppel"
+	ball.name = "Kopf"
 	root.add_child(ball)
 	return root
 
 
 ## Zerstörte Teile verschwinden oder erlöschen, reparierte kommen zurück.
 func part_switch(p: Dictionary, on: bool) -> void:
+	for i: int in p.mounts:
+		(mounts[i].node as Node3D).visible = on
 	if p.kind == "triebwerk":
-		var k := int((p.id as String).trim_prefix("triebwerk")) - 1
-		_nozzles[k][0].visible = on
-		_nozzles[k][1].visible = on
-	elif p.kind == "schild":
-		(p.node as Node3D).get_node("Kuppel").visible = on
-	elif p.node:
+		for n: Array in _nozzles:
+			n[0].visible = on
+			n[1].visible = on
+	elif p.kind == "bruecke":
 		(p.node as Node3D).visible = on
+	else:
+		for n: Node3D in (p.node as Node3D).find_children("Kopf", "", true, false) + (p.node as Node3D).find_children("Licht", "", true, false):
+			n.visible = on
 
 
 func _turret(kind: String, s: float) -> Node3D:
@@ -392,13 +500,19 @@ func step(dt: float) -> void:
 		wreck_t = randf_range(0.5, 1.0)
 		var down := ship.parts.values().filter(func(x: Dictionary) -> bool: return x.hp <= 0.0)
 		if not down.is_empty():
-			ship.battle.fx.hull_hit(ship.global_transform * (down[randi() % down.size()].pos as Vector3), 40.0)
+			var at := ship.global_transform * (down[randi() % down.size()].pos as Vector3)
+			ship.battle.fx.hull_hit(at, clampf(ship.length * 0.2, 40.0, 160.0))
+			ship.battle.fx.smoke(at, clampf(ship.length * 0.07, 14.0, 70.0), 3.0)
 	for m in mounts:
 		var node: Node3D = m.node
 		if node == null or m.aim == null or not (m.aim as Ship).alive():
 			continue
 		var l := ship.global_transform.affine_inverse() * (m.aim as Ship).position - node.position
 		node.rotation.y = lerp_angle(node.rotation.y, atan2(-l.x, -l.z), minf(1.0, dt * 2.5))
+	if ship.target and is_instance_valid(ship.target) and ship.target.alive():
+		for n in big_guns:
+			var l := ship.global_transform.affine_inverse() * ship.target.position - (n.get_parent() as Node3D).position
+			n.rotation.y = lerp_angle(n.rotation.y, atan2(-l.x, -l.z), minf(1.0, dt * 1.2))
 
 
 func die() -> void:

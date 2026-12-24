@@ -35,10 +35,12 @@ static func list(faction: String, level: int) -> Array:
 	if level <= 0 or not ShipDB.FACTIONS.has(faction):
 		return out
 	var line: Dictionary = SETS[ShipDB.FACTIONS[faction].form][mini(level, MAX_LEVEL) - 1]
+	var n := 0                          # Plattformen beider Arten zählen durch, ihre Art steht im Ziel darunter
 	for cls: String in line:
 		for i: int in line[cls]:
+			n += int(not is_station(cls))
 			var label: String = ShipDB.CLASSES[cls].label
-			out.append({"key": "%s%d" % [cls, i + 1], "class": cls, "name": label if line[cls] == 1 else "%s %d" % [label, i + 1]})
+			out.append({"key": "%s%d" % [cls, i + 1], "class": cls, "name": label if is_station(cls) else "Plattform %d" % n})
 	return out
 
 

@@ -167,18 +167,19 @@ func distance_to(o: Ship) -> float:
 func _make_parts() -> void:
 	var count := {}
 	for p: Dictionary in visual.part_spots:
-		var kind: String = p.kind
-		count[kind] = count.get(kind, 0) + 1
+		count[p.kind] = count.get(p.kind, 0) + 1
 	var seen := {}
 	for p: Dictionary in visual.part_spots:
 		var kind: String = p.kind
 		seen[kind] = seen.get(kind, 0) + 1
 		var info_kind: Dictionary = ShipDB.PARTS[kind]
-		var hp := maxf(90.0, max_hull * float(info_kind.share) / (float(count.triebwerk) / float(spec.fit.engine) if kind == "triebwerk" else 1.0))
+		var hp := max_hull * (float(info_kind.share) + float(info_kind.get("grow", 0.0)) * length / 100.0)
+		if kind == "triebwerk":
+			hp *= float(spec.fit.engine)
 		var id := kind + str(seen[kind])
-		parts[id] = {"id": id, "kind": kind, "label": info_kind.label if count[kind] == 1 else "%s %d" % [info_kind.label, seen[kind]],
+		parts[id] = {"id": id, "kind": kind, "label": info_kind.label if count[kind] == 1 else "%s %d" % [info_kind.label, seen[kind]] if count[kind] > 2 else "%s %s" % [info_kind.label, "Backbord" if p.pos.x < 0.0 else "Steuerbord"],
 			"pos": p.pos, "dir": p.dir, "hp": hp, "max": hp, "node": p.get("node"), "mounts": p.get("mounts", [])}
-	var soft := parts.keys().filter(func(id: String) -> bool: return parts[id].kind not in ["laser", "kanone"])
+	var soft := parts.keys().filter(func(id: String) -> bool: return parts[id].kind != "kanone")
 	weak_sub = soft[randi() % soft.size()]
 
 
@@ -324,8 +325,6 @@ func start_retreat() -> void:
 
 func mod_speed() -> float:
 	var m := speed_mod * (0.25 + 0.75 * working("triebwerk"))
-	if not part_up("reaktor1") and parts.has("reaktor1"):
-		m *= 0.75
 	if in_field and length > Terrain.FIELD_SLOW_FROM:
 		m *= 0.55
 	if leaderless > 0.0:
@@ -377,7 +376,7 @@ func _choose_part() -> void:
 	if target_kind != "":
 		target_sub = target.find_part(target_kind, position)
 		if target_sub == "" and is_flagship and side == 0:
-			battle.crew("waffen", "%s der %s ausgeschaltet. Wir feuern auf den Rumpf." % [ShipDB.PARTS[target_kind].many, target.ship_name])
+			battle.crew("waffen", "%s der %s zerstört. Wir feuern auf den Rumpf." % [ShipDB.PARTS[target_kind].many, target.ship_name])
 			target_kind = ""
 	elif target.weak_known and side == 0 and target.part_up(target.weak_sub):
 		target_sub = target.weak_sub
@@ -385,7 +384,7 @@ func _choose_part() -> void:
 		target_sub = ""
 	else:
 		# Kapitäne wählen selbst: erst die Schilde, bei angeschlagenen Schiffen den Rumpf.
-		var kind := "" if target.hull < target.max_hull * 0.35 else ["schild", "schild", "triebwerk", "kanone", "laser", "torpedo", ""][randi() % 7] as String
+		var kind := "" if target.hull < target.max_hull * 0.35 else ["schild", "schild", "triebwerk", "kanone", "kanone", "torpedo", ""][randi() % 7] as String
 		target_sub = "" if kind == "" else target.find_part(kind, position)
 
 
@@ -839,8 +838,6 @@ func _weapons(dt: float) -> void:
 			_look = 0.0
 		retarget_cd = randf_range(9.0, 15.0)
 	var rate := 1.0
-	if parts.has("reaktor1") and not part_up("reaktor1"):
-		rate *= 0.65
 	if effects.has("feuersturm"):
 		rate *= 2.0
 	if jammed > 0.0:
@@ -939,7 +936,7 @@ func facing_of(world_pos: Vector3) -> int:
 func _part_near(at: Vector3) -> String:
 	var l := global_transform.affine_inverse() * at
 	var best := ""
-	var bd := length * 0.16
+	var bd := length * 0.14
 	for id: String in parts:
 		var d := (parts[id].pos as Vector3).distance_to(l)
 		if d < bd and parts[id].hp > 0.0:
@@ -990,7 +987,7 @@ func take_hit(dmg: float, at: Vector3, sub: String, kind: String, by: Ship) -> v
 			p.hp = 0.0
 			_part_switch(p, false)
 			battle.fx.explosion(global_transform * (p.pos as Vector3), clampf(length * 0.09, 22.0, 60.0))
-			if weak or p.kind == "reaktor":
+			if weak:
 				hull -= max_hull * 0.12
 				battle.fx.explosion(global_transform * (p.pos as Vector3), length * 0.3)
 			if p.kind == "bruecke":

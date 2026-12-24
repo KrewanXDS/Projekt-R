@@ -126,10 +126,10 @@ func start_deploy() -> void:
 	mode = Mode.DEPLOY
 	bird_view = true
 	bird.current = true
-	bird.focus = Vector3(500, 0, 350)
+	bird.focus = Vector3(0, 0, 1500)
 	bird.turn = 0.0
 	bird.tilt = deg_to_rad(66)
-	bird.zoom = 8300.0
+	bird.zoom = 8000.0
 	bird.snap()
 	deploy_ship = null
 	deploy_group = ""
@@ -181,10 +181,10 @@ func set_bird(on: bool) -> void:
 func _on_finished(won: bool, reason: String) -> void:
 	victory = won
 	end_reason = reason
+	mode = Mode.END
 	if campaign.get("direct_result", false):       # die Brücke zeigt das Ergebnis selbst
 		quit.call_deferred()
 		return
-	mode = Mode.END
 	show_help = false
 	menu_open = false
 	_mouse()

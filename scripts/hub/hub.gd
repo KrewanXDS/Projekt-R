@@ -581,9 +581,6 @@ func battle_setup() -> Dictionary:
 			mods.shield *= site.shield
 			ships.append({"id": ship.id, "name": ship.name, "class": ship["class"], "hull": ship.hull, "mods": mods, "wing": wings.get(ship.id, 0),
 				"outfit": ship.get("outfit", {}), "paint": livery() if ship.flag else {}})
-			var lead := galaxy.commander_on(ship.id) if i == 0 else {}
-			if not lead.is_empty():
-				ships[-1].merge({"captain": lead.persona, "captain_name": lead.name, "trust": lead.trust})
 		var defenses := galaxy.forts_for(f)
 		for d: Dictionary in defenses:
 			d.mods = galaxy.combat_mods(s.owner)
@@ -600,12 +597,6 @@ func battle_setup() -> Dictionary:
 
 func battle_done(result: Dictionary) -> void:
 	var pair := galaxy.battle_fleets()
-	if not result.has("ships"):                # älteres Ergebnis der Schlacht
-		result.ships = result.crew
-		result.trust = {}
-		for id: int in result.crew:
-			if not galaxy.commander_on(id).is_empty():
-				result.trust[galaxy.commander_on(id).id] = result.crew[id].trust
 	for id: int in result.ships:               # im Aufmarsch geänderte Zuteilung merken
 		if result.ships[id].has("cmd"):
 			galaxy.assign_ship(id, result.ships[id].cmd)

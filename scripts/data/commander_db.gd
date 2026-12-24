@@ -89,7 +89,9 @@ static func kill_xp(cls: String) -> int:
 ## Der Verband des Mutterschiffs bekommt etwas mehr Begleiter, weil sein Flaggschiff nur halb zählt.
 static func distribute(ships: Array, commanders: int, mother := true) -> void:
 	var first := 0 if mother or commanders == 0 else 1
-	var load: Array[float] = [0.0, 0.0, 0.0]
+	var load: Array[float] = []
+	load.resize(commanders + 1)
+	load.fill(0.0)
 	var open := []
 	for i in ships.size():
 		if ships[i].wing >= 0:
