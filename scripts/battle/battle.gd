@@ -1064,17 +1064,13 @@ func on_shield_down(s: Ship, f: int) -> void:
 
 
 func on_sub_down(s: Ship, sub: String) -> void:
-	var small: bool = s.parts[sub].kind in ["laser", "kanone"]
-	if small and s.captain == null and flagship.target_kind != s.parts[sub].kind and not (s.is_flagship and s.parts[sub].kind == "kanone"):
-		return                      # einzelne Türme meldet die Crew nur, wenn du auf sie zielst
 	if s.captain:
 		s.captain.on_sub_down(sub)
 	elif s.is_flagship:
-		note("technik", "%s ausgefallen!" % s.part_label(sub), "teil_" + str(s.parts[sub].kind), 30.0 if small else 5.0)
-		if not small:
-			sound.ui("alarm")
+		note("technik", "%s ausgefallen!" % s.part_label(sub), "teil_" + str(s.parts[sub].kind), 5.0)
+		sound.ui("alarm")
 	elif s == flagship.target and s.side == 1:
-		note("sensorik", "%s der %s zerstört!" % [s.part_label(sub), s.ship_name], "ziel_" + str(small), 25.0 if small else 6.0)
+		note("sensorik", "%s der %s zerstört!" % [s.part_label(sub), s.ship_name], "ziel_teil", 6.0)
 
 
 func on_ship_killed(s: Ship, by: Ship) -> void:

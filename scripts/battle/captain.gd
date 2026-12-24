@@ -292,5 +292,4 @@ func on_shield_down(facing: int) -> void:
 
 
 func on_sub_down(sub: String) -> void:
-	if ship.parts[sub].kind not in ["laser", "kanone"]:
-		say("sub", [ship.part_label(sub)])
+	say("sub", [ship.part_label(sub)])
