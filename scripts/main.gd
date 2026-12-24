@@ -25,6 +25,7 @@ var hud: Hud
 var difficulty := 1
 var own_side := 0                     # freie Schlacht: 0 Republik, 1 Konföderation
 var fleet := 0                        # Index in ShipDB.FLEET_SIZE
+var forts := 0                         # freie Schlacht: Stufe der Verteidigungsanlagen beider Seiten
 var ground := 0                       # 0 zufällig, sonst Gelände aus Terrain.LABEL
 var show_help := false
 var menu_open := false
@@ -72,6 +73,8 @@ func _ready() -> void:
 		if a.begins_with("--shots="):
 			if a.ends_with("=galerie"):
 				AutoTest.gallery(self, a.get_slice("=", 1))
+			elif a.ends_with("=anlagen"):
+				DefenseTest.shots(self, a.get_slice("=", 1))
 			else:
 				AutoTest.shots(self, a.get_slice("=", 1))
 
@@ -105,6 +108,7 @@ func _new_battle() -> void:
 	battle.fleet_size = ShipDB.FLEET_SIZE[fleet][1]
 	battle.factions.assign(["republik", "konfoederation"] if own_side == 0 else ["konfoederation", "republik"])
 	battle.terrain_kind = "" if ground == 0 else Terrain.LABEL.keys()[ground - 1]
+	battle.forts = [forts, forts]
 	add_child(battle)
 	battle.create_fleets()
 	battle.radio.connect(hud.add_log)

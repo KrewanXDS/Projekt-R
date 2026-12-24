@@ -40,6 +40,7 @@ var base_y := 0.0
 var order := {"type": "halten", "target": null, "pos": Vector3.ZERO, "yaw": INF}
 const EDGE := 4600.0                  # ab hier drehen Schiffe wieder zur Mitte
 var formation := Vector3.ZERO
+var fixed := false                    # Verteidigungsanlage: steht fest, ohne Antrieb, Verband und Kapitän
 var role := ""                        # siehe ShipDB.ROLES
 var leaderless := 0.0                 # Brücke zerstört, die Notbrücke übernimmt nach dieser Zeit
 var guarded := 0.0                    # steht unter dem Schildwall eines Freundes
@@ -84,6 +85,7 @@ func setup(b: Battle, entry: Dictionary, s: int, f: String) -> void:
 	ship_name = info.name
 	cls = info["class"]
 	role = ShipDB.CLASSES[cls].role
+	fixed = role == DefenseDB.ROLE
 	side = s
 	faction = f
 	spec = ShipDB.CLASSES[cls]

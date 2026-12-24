@@ -48,6 +48,7 @@ var time := 0.0
 ## player und enemy: {faction, mods, ships}.
 var campaign := {}
 var fleet_size := 6             # freie Schlacht: Schiffe der Republik, die Konföderation hat doppelt so viele
+var forts: Array = [0, 0]       # freie Schlacht: Stufe der Verteidigungsanlagen je Seite
 var terrain := Terrain.new()
 var terrain_kind := ""          # leer: aus der Kampagne oder zufällig
 var supply: Array[Array] = [[], []]   # Verstärkung je Seite, springt nach, sobald Platz ist
@@ -120,6 +121,8 @@ func create_fleets() -> void:
 	var first_enemy := ships.size()
 	_create_side(enemies, 1)
 	enemy_flagship = ships[first_enemy]
+	for side in 2:
+		_create_defenses(side)
 
 
 ## Erstes Schiff führt, bis zu fünf weitere führen Verbände, alle übrigen begleiten sie.
@@ -159,6 +162,29 @@ func _create_side(list: Array, side: int) -> void:
 			supply[side].append(s)
 	for h in heads:
 		place_wing(h)
+
+
+## Verteidigungsanlagen von der Galaxiekarte. Sie stehen fest, gehören keinem Verband an und zählen nicht zur Feldgrenze.
+func _create_defenses(side: int) -> void:
+	var list: Array
+	if campaign.is_empty():
+		list = DefenseDB.list(factions[side], forts[side])
+	else:
+		list = (campaign.player if side == 0 else campaign.enemy).get("defenses", [])
+	var spots := DefenseDB.places(list.map(func(d: Dictionary) -> String: return d["class"]), side)
+	for i in list.size():
+		var s := Ship.new()
+		add_child(s)
+		s.setup(self, list[i], side, factions[side])
+		s.apply_mods(list[i].get("mods", {"dmg": 1.0, "hull": 1.0, "shield": 1.0, "speed": 1.0}), list[i].get("hull", 1.0))
+		s.base_y = spots[i].y
+		_put(s, spots[i])
+		ships.append(s)
+
+
+## Lebende Anlagen einer Seite.
+func defenses_of(side: int) -> Array[Ship]:
+	return enemies_of(1 - side).filter(func(s: Ship) -> bool: return s.fixed)
 
 
 func field_max(side: int) -> int:

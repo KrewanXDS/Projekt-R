@@ -25,10 +25,13 @@ var wreck_t := 1.0
 func setup(s: Ship) -> void:
 	ship = s
 	var f: Dictionary = ShipDB.FACTIONS[s.faction]
-	var model := ShipBuilder.get_model(s.cls, s.faction)
+	var fixed: bool = s.spec.role == DefenseDB.ROLE
+	var model := StationBuilder.get_station(s.cls, s.faction) if fixed else ShipBuilder.get_model(s.cls, s.faction)
 	var L := s.length
 	half_size = model.half
 	radii = Vector3(half_size.x * 1.45, half_size.y * 1.5, half_size.z * 1.16)
+	if fixed:
+		radii = half_size * Vector3(1.12, 1.25, 1.12)
 	if grime == null:
 		grime = _make_grime()
 	hull_mat = ShaderMaterial.new()
@@ -44,8 +47,11 @@ func setup(s: Ship) -> void:
 	add_child(hull)
 	_add_engines(model.engines, f)
 	_add_shield(f)
-	_add_mounts(model.secs)
-	_add_parts(model)
+	if fixed:
+		_add_station(model)
+	else:
+		_add_mounts(model.secs)
+		_add_parts(model)
 
 
 static func _make_grime() -> Texture2D:
@@ -187,6 +193,36 @@ func _add_parts(model: Dictionary) -> void:
 			break
 
 
+## Verteidigungsanlage: Türme und Teile sitzen rundherum, die Plätze kommen aus StationBuilder.
+func _add_station(model: Dictionary) -> void:
+	for g: Dictionary in model.guns:
+		var node: Node3D = null
+		var pos: Vector3 = g.pos
+		if g.kind != "torpedo":
+			node = _turret(g.kind, g.size)
+			node.position = pos
+			node.rotation.y = atan2(-g.dir.x, -g.dir.z)
+			add_child(node)
+			part_spots.append({"kind": g.kind, "pos": pos + Vector3(0, g.size * 0.5, 0), "dir": g.side, "node": node, "mounts": [mounts.size()]})
+			pos.y += g.size * 0.7
+		mounts.append({"kind": g.kind, "pos": pos, "dir": g.dir, "arc": g.arc, "cd": 0.0, "node": node, "aim": null})
+	for d: Array in model.domes:
+		var dome := _dome(d[1])
+		dome.position = d[0]
+		add_child(dome)
+		part_spots.append({"kind": "schild", "pos": d[0] + Vector3(0, d[1] * 0.4, 0), "dir": d[2], "node": dome})
+	if model.deck > 0.0:
+		var deck := _bridge_block(model.deck)
+		deck.position = model.bridge
+		add_child(deck)
+		part_spots.append({"kind": "bruecke", "pos": model.bridge, "dir": Vector3.ZERO, "node": deck})
+	part_spots.append({"kind": "reaktor", "pos": Vector3(0, -half_size.y * 0.35, 0), "dir": Vector3.ZERO})
+	if ship.spec.torpedo > 0:
+		part_spots.append({"kind": "torpedo", "pos": model.tubes, "dir": Vector3.ZERO})
+	if ship.spec.abilities.any(func(id: String) -> bool: return ShipDB.SQUADRONS.has(id)):
+		part_spots.append({"kind": "hangar", "pos": model.hangar, "dir": Vector3.ZERO})
+
+
 ## Kommandobrücke: flacher Aufbau mit Fensterband.
 func _bridge_block(w: float) -> Node3D:
 	var root := Node3D.new()
@@ -317,7 +353,7 @@ func step(dt: float) -> void:
 	shield_mat.set_shader_parameter("hits", hits)
 	if ship.state == Ship.St.DEAD:
 		return
-	var p := 0.35 + 0.65 * clampf(ship.speed / float(ship.spec.speed), 0.0, 1.5)
+	var p := 0.35 + 0.65 * clampf(ship.speed / maxf(1.0, ship.spec.speed), 0.0, 1.5)
 	if ship.working("triebwerk") <= 0.0:
 		p = 0.12 + 0.1 * randf()
 	engine_mat.set_shader_parameter("power", p)
