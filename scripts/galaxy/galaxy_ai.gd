@@ -177,11 +177,19 @@ static func _diplomacy(g: Galaxy, id: String) -> void:
 	for o: String in war:
 		if g.willingness(o, id, "frieden") >= 0.0:
 			g.ai_propose(id, o, "frieden")
+		elif g.war_score(id, o) < -6.0 and g.willingness(o, id, "waffenruhe") >= 0.0 and g.rng.randf() < 0.3:
+			g.ai_propose(id, o, "waffenruhe")      # wer zurückliegt, braucht eine Pause
+	Diplomacy.court(g, id)
 	for o: String in g.empires:
 		if o == id or not g.empires[o].alive or g.at_war(id, o):
 			continue
 		var r := g.rel(id, o)
-		if r.status == "frieden" and float(r.value) > 20.0 and g.rng.randf() < 0.25:
+		if r.status == "waffenruhe":
+			if g.willingness(o, id, "frieden") >= 0.0:
+				g.ai_propose(id, o, "frieden")
+		elif not Diplomacy.trades(g, id, o) and float(r.value) > -20.0 and g.rng.randf() < 0.2:
+			g.ai_propose(id, o, "handel")
+		elif r.status == "frieden" and float(r.value) > 20.0 and g.rng.randf() < 0.25:
 			g.ai_propose(id, o, "pakt")
 		elif r.status == "pakt" and g.empires.size() > 2 and float(r.value) > 45.0 and g.rng.randf() < 0.2:
 			g.ai_propose(id, o, "buendnis")
@@ -213,6 +221,9 @@ static func drift(g: Galaxy) -> void:
 				"pakt": d += 2.2
 				"buendnis": d += 2.8
 				"krieg": d = -1.0
+				"waffenruhe": d = 0.5
+			if Diplomacy.trades(g, a, b):
+				d += 1.5
 			for o: String in g.enemies_of(a):
 				if o != b and g.at_war(b, o):
 					d += 2.0

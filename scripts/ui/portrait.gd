@@ -34,6 +34,12 @@ const MORE := {
 	"Gründer Magnus Kharon": {"hair": 6, "hair_tone": 0.70, "jaw": 1.04, "face_len": 1.05, "nose": 1.2, "brow": 0.8, "beard": 0.75, "skin": 0.74, "turn": 0.26},
 	"herrscher_republik": {"species": 1, "hair": 0, "jaw": 0.86, "face_len": 1.08, "nose": 0.3, "brow": 0.0, "skin": 0.88, "turn": -0.24},
 	"Kanzlerin Ilvane": {"species": 1, "hair": 0, "jaw": 0.86, "face_len": 1.08, "nose": 0.3, "brow": 0.0, "skin": 0.88, "turn": -0.24},
+	# Oberhäupter der kleineren Mächte
+	"herrscher_liga": {"hair": 3, "hair_tone": 0.08, "jaw": 0.84, "face_len": 1.0, "nose": 0.7, "brow": 0.3, "skin": 0.52, "turn": 0.28},
+	"herrscher_konklave": {"species": 1, "hair": 0, "jaw": 0.80, "face_len": 1.14, "nose": 0.3, "brow": 0.0, "skin": 0.66, "turn": 0.22},
+	"herrscher_clans": {"species": 2, "hair": 0, "jaw": 1.20, "face_len": 1.0, "nose": 1.0, "brow": 0.0, "skin": 0.46, "turn": -0.30},
+	"herrscher_gilde": {"hair": 0, "hair_tone": 0.80, "jaw": 1.06, "face_len": 1.02, "nose": 1.3, "brow": 0.9, "beard": 0.9, "skin": 0.78, "glasses": 1.0, "turn": -0.26},
+	"herrscher_nomaden": {"hair": 2, "hair_tone": 0.20, "jaw": 0.96, "face_len": 1.05, "nose": 1.1, "brow": 0.6, "beard": 0.45, "skin": 0.58, "turn": 0.32},
 }
 const DEFAULTS := {"species": 0, "robot": 0, "visor": 0.0, "hair": 1, "hair_tone": 0.3, "jaw": 1.0, "face_len": 1.0, "nose": 1.0, "brow": 0.5, "beard": 0.0,
 	"skin": 0.7, "glasses": 0.0, "headset": 0.0, "turn": 0.25}

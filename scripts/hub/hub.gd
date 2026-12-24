@@ -124,6 +124,7 @@ func load_game(path: String) -> void:
 	_set_galaxy(g)
 	ui.close_all()
 	_set_view(View.TABLE)
+	ui.close_popup()                   # öffnet ein wartendes Angebot oder Ereignis
 	ui.toast("Spielstand geladen.", "gut")
 
 
@@ -148,6 +149,10 @@ func _set_galaxy(g: Galaxy) -> void:
 	g.offer_received.connect(func(_o: Dictionary) -> void:
 		sound.ui("call")
 		ui.show_popup("angebot"))
+	g.event_started.connect(func() -> void:
+		if playing:
+			sound.ui("call")
+			ui.show_popup("ereignis"))
 	g.ended.connect(func(_v: bool) -> void: ui.show_popup("ende"))
 	g.borders_changed.connect(refresh_map)
 	ui.clear_toasts()
