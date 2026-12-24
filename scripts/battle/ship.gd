@@ -81,6 +81,11 @@ var visual: ShipVisual
 var exit_pos := Vector3.ZERO
 
 
+## Farbe in Anzeigen und an Lichtern: in der Schlacht nach Seite, sonst nach Fraktion.
+func tint() -> Color:
+	return ShipDB.SIDES[side].ui if battle else ShipDB.FACTIONS[faction].ui
+
+
 func setup(b: Battle, entry: Dictionary, s: int, f: String) -> void:
 	battle = b
 	info = entry
@@ -743,7 +748,7 @@ func use_ability(i: int) -> String:
 			if why != "":
 				return why
 			battle.projectiles.launch(self, global_transform * Vector3(0, 0, -length * 0.5), target, target_sub, "lanze")
-			battle.fx.ring(global_transform * Vector3(0, 0, -length * 0.5), 90.0, ShipDB.FACTIONS[faction].bolt)
+			battle.fx.ring(global_transform * Vector3(0, 0, -length * 0.5), 90.0, ShipDB.SIDES[side].bolt)
 		"ueberladung":
 			effects[id] = float(ShipDB.ABILITIES[id].dur)
 			shields.fill(0.0)
@@ -809,7 +814,7 @@ func _point_defense(dt: float) -> void:
 	if flak:
 		reach = ShipDB.FLAK_RANGE
 		for at in battle.projectiles.shoot_down(position, reach, side, 2):
-			battle.projectiles.tracer(position + Vector3(0, half_size.y, 0), at, faction, 0.8)
+			battle.projectiles.tracer(position + Vector3(0, half_size.y, 0), at, side, 0.8)
 			battle.fx.explosion(at, 14.0, false)
 	for s in battle.squadrons:
 		if s.side == side or s.center.distance_to(position) > reach + 700.0:
@@ -817,7 +822,7 @@ func _point_defense(dt: float) -> void:
 		for c in s.crafts:
 			if c.delay <= 0.0 and c.pos.distance_to(position) < reach:
 				var from := global_transform * Vector3(randf_range(-0.6, 0.6) * half_size.x, half_size.y * 0.5, randf_range(-0.7, 0.7) * half_size.z)
-				battle.projectiles.tracer(from, c.pos, faction, 0.6)
+				battle.projectiles.tracer(from, c.pos, side, 0.6)
 				if randf() < 0.45:
 					c.hp -= float(spec.pd) * 0.3 / 0.45
 				if not flak:

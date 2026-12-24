@@ -4,7 +4,7 @@ extends Node3D
 ## große Schiffe, Nebel verbirgt Schiffe und stört ihre Schilde, ein Schwarzes Loch zieht an allem.
 
 const LABEL := {"offen": "Offener Raum", "asteroiden": "Asteroidenfeld", "nebel": "Nebel", "truemmer": "Trümmerfeld", "schwarzes_loch": "Schwarzes Loch"}
-const FIELD_SLOW_FROM := 320.0        # ab dieser Schiffslänge bremst ein Feld
+const FIELD_SLOW_FROM := 400.0        # ab dieser Schiffslänge bremst ein Feld
 const NEBULA_SIGHT := 950.0           # auf diese Nähe sieht man auch im Nebel
 const HOLE_REACH := 2100.0
 

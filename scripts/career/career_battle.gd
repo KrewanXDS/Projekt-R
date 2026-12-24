@@ -348,7 +348,7 @@ func _step_gimmicks(dt: float) -> void:
 			if _spark <= 0.0:
 				_spark = 0.5
 				for r in relays:
-					fx.shield_beam(r.position, enemy_flagship.position, ShipDB.FACTIONS[factions[1]].ui)
+					fx.shield_beam(r.position, enemy_flagship.position, ShipDB.SIDES[1].ui)
 	if dock_t > 0.0 and enemy_flagship.alive():
 		dock_t -= dt
 		var s := enemy_flagship
@@ -500,7 +500,7 @@ func _new_task() -> void:
 		if _has_part(s, kind):
 			kinds.append(kind)
 	# Kleine oder angeschlagene Schiffe sollen ganz weg, bei großen erst die wichtigen Teile.
-	var whole := s.hull < s.max_hull * 0.45 or s.length < 200.0 or kinds.is_empty() or s in relays
+	var whole := s.hull < s.max_hull * 0.45 or s.length < 250.0 or kinds.is_empty() or s in relays
 	if not whole or (role == "pilot" and not kinds.is_empty() and randf() < 0.4 and s not in relays):
 		var kind: String = kinds[randi() % kinds.size()]
 		if role == "pilot" and _has_part(s, "bruecke") and randf() < 0.35:

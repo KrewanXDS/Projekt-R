@@ -3,6 +3,7 @@ extends Node3D
 ## Sichtbarer Teil eines Schiffs: Rumpf, Geschütztürme, Triebwerke und Schildtreffer.
 
 static var grime: Texture2D
+static var _rings := false               # nur in der Vogelperspektive
 
 var ship: Ship
 var mounts: Array[Dictionary] = []
@@ -47,7 +48,9 @@ func setup(s: Ship) -> void:
 	add_child(hull)
 	_add_engines(model.engines)
 	repaint(s.info.get("paint", {}))
-	_add_shield(f)
+	_add_shield()
+	if ship.battle:
+		_add_ring()
 	if fixed:
 		_add_station(model)
 	else:
@@ -68,7 +71,14 @@ static func _make_grime() -> Texture2D:
 
 ## livery: eigene Farben, siehe OutfitDB.default_paint(). Was fehlt, kommt von der Fraktion.
 func repaint(livery: Dictionary) -> void:
-	var p := OutfitDB.paint(ship.faction, livery)
+	var p := OutfitDB.default_paint(ship.faction)
+	var own := livery.duplicate()
+	if ship.battle:
+		for k: String in livery:
+			if livery[k] == p[k]:
+				own.erase(k)            # Serienfarbe, da gilt die Farbe der Seite
+		p.merge(ShipDB.SIDES[ship.side].paint, true)
+	p.merge(own, true)
 	hull_mat.set_shader_parameter("base_color", p.hull)
 	hull_mat.set_shader_parameter("stripe_color", p.stripe)
 	hull_mat.set_shader_parameter("pattern", p.pattern)
@@ -114,12 +124,35 @@ func _add_engines(list: Array) -> void:
 		_nozzles.append([disc, flame])
 
 
-func _add_shield(f: Dictionary) -> void:
+## Bodenring in der Farbe der Seite.
+func _add_ring() -> void:
+	hull_mat.set_shader_parameter("team_color", ship.tint())
+	hull_mat.set_shader_parameter("team_glow", 0.55)
+	var m := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(maxf(radii.x * 2.3, half_size.z * 1.1), half_size.z * 2.5)
+	m.mesh = pm
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/team_ring.gdshader")
+	mat.set_shader_parameter("tint", ship.tint())
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.visible = _rings
+	add_child(m)
+	m.add_to_group("seitenring")
+
+
+static func show_rings(on: bool) -> void:
+	_rings = on
+	(Engine.get_main_loop() as SceneTree).set_group("seitenring", "visible", on)
+
+
+func _add_shield() -> void:
 	for i in 6:
 		hits.append(Vector4.ZERO)
 	shield_mat = ShaderMaterial.new()
 	shield_mat.shader = preload("res://shaders/shield.gdshader")
-	var c: Color = f.ui
+	var c := ship.tint()
 	shield_mat.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
 	shield_mat.set_shader_parameter("radii", radii)
 	shield_mat.set_shader_parameter("hits", hits)
@@ -176,7 +209,7 @@ func _add_parts(model: Dictionary) -> void:
 	var nose: float = secs[0][0]
 	var back := minf(float(model.bridge.z) / L + 0.17, 0.42)
 	_batteries(model, nose)
-	var size := clampf(L * 0.034, 4.2, 38.0)
+	var size := clampf(L * 0.034, 4.2, 48.0)
 	var dome := _dome(size)
 	_place(dome, "schild", Vector3(0, ShipBuilder.crest(model.spine, back) * L, back * L), size * 0.6)
 	var mid := Vector3.ZERO
@@ -190,12 +223,12 @@ func _add_parts(model: Dictionary) -> void:
 	if L >= 300.0:
 		part_spots.append({"kind": "bruecke", "pos": model.bridge, "dir": Vector3.ZERO, "node": deck})
 	if ship.spec.torpedo > 0:
-		var w := clampf(L * 0.045, 7.0, 44.0)
+		var w := clampf(L * 0.045, 7.0, 55.0)
 		var z := maxf(nose + 0.07, -0.41)
 		_place(_box_part(w, Vector3(1.0, 0.42, 1.25), 4, Color(1.0, 0.42, 0.12)), "torpedo", Vector3(0, ShipBuilder.crest(model.spine, z) * L, z * L), w * 0.3)
 	for id: String in ship.spec.abilities:
 		if ShipDB.SQUADRONS.has(id):
-			var w := clampf(L * 0.075, 14.0, 72.0)
+			var w := clampf(L * 0.075, 14.0, 90.0)
 			var z := -0.24
 			_place(_box_part(w, Vector3(1.0, 0.34, 1.1), 3, Color(0.30, 0.55, 0.75)), "hangar", Vector3(0, ShipBuilder.crest(model.spine, z) * L, z * L), w * 0.3)
 			break
@@ -255,7 +288,7 @@ func _place(node: Node3D, kind: String, at: Vector3, up: float, dir := Vector3.Z
 ## Ein großes Geschütz steht für alle Türme seiner Seite. Kleine Schiffe haben nur eines, mittig vor der Brücke.
 func _batteries(model: Dictionary, nose: float) -> void:
 	var L := ship.length
-	var size := clampf(L * 0.031, 4.0, 36.0)
+	var size := clampf(L * 0.031, 4.0, 45.0)
 	var bridge: float = model.bridge.z / L
 	for s: float in ([0.0] if L < 300.0 else [-1.0, 1.0]):
 		var z := lerpf(maxf(nose, -0.4), bridge, 0.62 if s == 0.0 else 0.72)
@@ -305,7 +338,7 @@ func _socket(r: float) -> Node3D:
 	tm.ring_segments = 8
 	ring.mesh = tm
 	ring.position.y = r * 0.25
-	ring.material_override = _light(ShipDB.FACTIONS[ship.faction].ui)
+	ring.material_override = _light(ship.tint())
 	ring.name = "Licht"
 	root.add_child(ring)
 	return root
@@ -378,7 +411,7 @@ func _dome(size: float) -> Node3D:
 	ball.mesh = sm
 	ball.position.y = size * 0.3
 	var m := StandardMaterial3D.new()
-	var c: Color = ShipDB.FACTIONS[ship.faction].ui
+	var c: Color = ship.tint()
 	m.albedo_color = c.darkened(0.6)
 	m.metallic = 0.7
 	m.roughness = 0.22

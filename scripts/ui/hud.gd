@@ -127,8 +127,7 @@ func hull_color(v: float) -> Color:
 
 ## Farbe eines eigenen Verbands: deiner blau, die anderen in der Farbe ihres Kommandanten.
 func wing_color(w: int) -> Color:
-	var b := main.battle
-	return b.captains[w - 1].data.color if w > 0 and w <= b.captains.size() else SHIELD
+	return ShipDB.WING_COLORS[clampi(w, 0, 2)]
 
 
 func button(r: Rect2, label: String, what: Callable, active := false, size := 20) -> void:
@@ -353,13 +352,14 @@ func _squad_marker(q: Squadron) -> void:
 	var p := cam.unproject_position(q.center)
 	if not Rect2(Vector2.ZERO, size).has_point(p):
 		return
-	var c: Color = ShipDB.FACTIONS[q.home.faction].ui
+	var c: Color = ShipDB.SIDES[q.side].ui
 	if q in main.wings and main.bird_view:
 		draw_arc(p + Vector2(0, -28), 21.0, 0, TAU, 32, GOOD, 2.0, true)
 	for i in 3:
 		var o := p + Vector2((i - 1) * 9.0, -30.0 + absf(i - 1) * 5.0)
-		draw_colored_polygon([o + Vector2(0, -5), o + Vector2(4, 4), o + Vector2(-4, 4)], c)
-	text(p + Vector2(16, -24), str(q.crafts.size()), 13, c, bold)
+		var up := 1.0 if q.side == 0 else -1.0        # Freund zeigt nach oben, Feind nach unten
+		draw_colored_polygon([o + Vector2(0, -6 * up), o + Vector2(5, 4 * up), o + Vector2(-5, 4 * up)], c)
+	text(p + Vector2(18, -24), str(q.crafts.size()), 13, c, bold)
 
 
 func _ship_marker(s: Ship, selected: bool) -> void:
@@ -369,7 +369,7 @@ func _ship_marker(s: Ship, selected: bool) -> void:
 	if s.is_flagship and not main.bird_view and main.mode == Main.Mode.BATTLE:
 		return
 	var p := cam.unproject_position(s.position)
-	var c: Color = wing_color(s.wing) if s.wing > 0 else ShipDB.FACTIONS[s.faction].ui
+	var c: Color = wing_color(s.wing) if s.side == 0 else s.tint()
 	var dist := cam.global_position.distance_to(s.position)
 	var px := s.length * 0.55 * size.y / (dist * 2.0 * tan(deg_to_rad(cam.fov) * 0.5))
 	var r := clampf(px, 16.0, 190.0)
@@ -399,10 +399,24 @@ func _ship_marker(s: Ship, selected: bool) -> void:
 	if s.lead == null and (not s.fixed or s.length > 500.0) or is_target or selected or b.ships.size() < 14:
 		text(top + Vector2(-120, -10), label, 16, c, bold, HORIZONTAL_ALIGNMENT_CENTER, 240)
 	if main.mode == Main.Mode.BATTLE:
-		bar(Rect2(top + Vector2(-32, -5), Vector2(64, 3)), s.shield_ratio(), SHIELD)
-		bar(Rect2(top + Vector2(-32, 0), Vector2(64, 3)), s.hull / s.max_hull, hull_color(s.hull / s.max_hull))
+		var foe := s.side == 1
+		bar(Rect2(top + Vector2(-32, -6), Vector2(64, 4)), s.shield_ratio(), Color(1.0, 0.70, 0.62) if foe else SHIELD)
+		bar(Rect2(top + Vector2(-32, 0), Vector2(64, 4)), s.hull / s.max_hull, c if foe else hull_color(s.hull / s.max_hull))
+		_side_badge(top + Vector2(-44, -1), s, c)
 	elif s.lead == null and (not s.fixed or s.length > 500.0) or b.ships.size() < 14:
 		text(top + Vector2(-120, 6), s.spec.label, 13, DIM, font, HORIZONTAL_ALIGNMENT_CENTER, 240)
+
+
+## Feinde tragen eine rote Raute, eigene Schiffe einen Kreis mit der Nummer ihres Verbands.
+func _side_badge(p: Vector2, s: Ship, c: Color) -> void:
+	if s.side == 1:
+		draw_colored_polygon([p + Vector2(0, -8), p + Vector2(8, 0), p + Vector2(0, 8), p + Vector2(-8, 0)], c)
+		draw_polyline([p + Vector2(0, -8), p + Vector2(8, 0), p + Vector2(0, 8), p + Vector2(-8, 0), p + Vector2(0, -8)], Color(0.15, 0.0, 0.0), 1.5, true)
+		return
+	draw_circle(p, 8.0, Color(BG, 0.9))
+	draw_arc(p, 8.0, 0.0, TAU, 24, c, 2.0, true)
+	if s.wing >= 0:
+		text(p + Vector2(-8, 5), str([3, 1, 2][s.wing]), 12, c, bold, HORIZONTAL_ALIGNMENT_CENTER, 16)
 
 
 ## Auf der Brücke sieht man nur nach vorn und zur Seite hinaus, hinten ist Wand.
@@ -476,12 +490,12 @@ func _commander_card(r: Rect2, i: int) -> void:
 	var s := c.ship
 	var y := r.position.y
 	var active := s in main.selection if main.bird_view else b.comms.contact == i + 1
-	panel(r, GOOD if active else Color(c.data.color, 0.35))
+	panel(r, GOOD if active else Color(wing_color(i + 1), 0.4))
 	var gone := s.state in [Ship.St.DEAD, Ship.St.GONE]
 	if not gone:
 		var speaks: bool = not last_speaker.is_empty() and last_speaker.face == c.face and last_speaker.talk > 0.0
 		portrait(Rect2(28, y + 4, 84, 84), c.face, c.data.color, speaks)
-	text(Vector2(122, y + 23), "%d  %s" % [i + 1, c.data.name], 18, DIM if gone else c.data.color, bold)
+	text(Vector2(122, y + 23), "%d  %s" % [i + 1, c.data.name], 18, DIM if gone else wing_color(i + 1), bold)
 	text(Vector2(300, y + 22), "Stufe %d" % c.info.level, 13, DIM, font, HORIZONTAL_ALIGNMENT_RIGHT, 78)
 	var all := b.members(i + 1)
 	var active_n := all.filter(func(x: Ship) -> bool: return x.alive() or x.group != "").size()
@@ -547,7 +561,7 @@ func _target_panel() -> void:
 		panel(Rect2(x, 24, 340, 50))
 		text(Vector2(x + 16, 56), "Kein Ziel erfasst", 18, DIM)
 		return
-	var c: Color = ShipDB.FACTIONS[t.faction].ui
+	var c: Color = t.tint()
 	panel(Rect2(x, 24, 340, 304), Color(c, 0.5))
 	text(Vector2(x + 16, 52), t.ship_name, 23, c, bold)
 	text(Vector2(x + 16, 74), "%s · %.1f km" % [t.spec.label, f.distance_to(t) / 100.0], 16, DIM)
@@ -775,8 +789,8 @@ func _top_line() -> void:
 		var forts := b.defenses_of(k).size()
 		more.append((" (+%d)" % b.supply[k].size() if not b.supply[k].is_empty() else "") + (", %d Anlagen" % forts if forts > 0 else ""))
 	draw_rect(Rect2(c - 260, 14, 520, 44), Color(BG, 0.6))
-	text(Vector2(c - 330, 44), "%s  %d%s" % [ShipDB.FACTIONS[b.factions[0]].short, own, more[0]], 22, ShipDB.FACTIONS[b.factions[0]].ui, bold, HORIZONTAL_ALIGNMENT_RIGHT, 260)
-	text(Vector2(c + 70, 44), "%d%s  %s" % [foe, more[1], ShipDB.FACTIONS[b.factions[1]].short], 22, ShipDB.FACTIONS[b.factions[1]].ui, bold)
+	text(Vector2(c - 330, 44), "%s  %d%s" % [ShipDB.FACTIONS[b.factions[0]].short, own, more[0]], 22, ShipDB.SIDES[0].ui, bold, HORIZONTAL_ALIGNMENT_RIGHT, 260)
+	text(Vector2(c + 70, 44), "%d%s  %s" % [foe, more[1], ShipDB.FACTIONS[b.factions[1]].short], 22, ShipDB.SIDES[1].ui, bold)
 	text(Vector2(c - 60, 42), "%d:%02d" % [int(b.time) / 60, int(b.time) % 60], 18, DIM, font, HORIZONTAL_ALIGNMENT_CENTER, 120)
 	if main.paused and not main.menu_open:
 		text(Vector2(0, 104), "PAUSE", 40, WARN, bold, HORIZONTAL_ALIGNMENT_CENTER, size.x)

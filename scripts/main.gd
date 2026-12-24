@@ -125,11 +125,12 @@ func start_deploy() -> void:
 		_new_battle()
 	mode = Mode.DEPLOY
 	bird_view = true
+	ShipVisual.show_rings(true)
 	bird.current = true
-	bird.focus = Vector3(0, 0, 1500)
+	bird.focus = Vector3(0, 0, 2050)
 	bird.turn = 0.0
 	bird.tilt = deg_to_rad(66)
-	bird.zoom = 8000.0
+	bird.zoom = 6600.0
 	bird.snap()
 	deploy_ship = null
 	deploy_group = ""
@@ -141,9 +142,9 @@ func start_battle() -> void:
 	battle.start()
 	_build_bridge(true)
 	battle.sound.start_hum()
-	bird.zoom = 3600.0
+	bird.zoom = 2300.0
 	bird.tilt = deg_to_rad(58)
-	bird.focus = battle.flagship.position + Vector3(0, 0, -900)
+	bird.focus = battle.flagship.position + Vector3(0, 0, -450)
 	bird.snap()
 	set_bird(false)
 
@@ -168,6 +169,7 @@ func set_bird(on: bool) -> void:
 	if not on and not battle.flagship.alive():
 		return
 	bird_view = on
+	ShipVisual.show_rings(on)
 	box_from = Vector2.INF
 	battle.comms.close()
 	if on:
@@ -336,7 +338,7 @@ func _process(delta: float) -> void:
 				bridge.step(dt if not halted else 0.0)
 			elif not bird_view:
 				set_bird(true)
-				bird.zoom = 2200.0
+				bird.zoom = 1700.0
 			selection = selection.filter(func(s: Ship) -> bool: return s.alive() or s.state == Ship.St.RESERVE)
 			wings = wings.filter(func(q: Squadron) -> bool: return not q.crafts.is_empty())
 	battle.projectiles.render()
@@ -586,7 +588,7 @@ func ship_at(p: Vector2, tolerance := 34.0) -> Ship:
 func _mouse_button(e: InputEventMouseButton) -> void:
 	if e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		if e.pressed and bird_view:
-			bird.wheel(-1.0 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0)
+			bird.wheel(-1.0 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0, e.position)
 		return
 	if e.button_index == MOUSE_BUTTON_LEFT and e.pressed and hud.click(e.position):
 		return

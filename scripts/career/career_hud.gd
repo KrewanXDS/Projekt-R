@@ -150,7 +150,7 @@ func _contacts() -> void:
 		var p := _on_screen(s.position + Vector3(0, s.half_size.y * 1.6, 0))
 		if p == Vector2.INF:
 			continue
-		var c: Color = ShipDB.FACTIONS[s.faction].ui
+		var c: Color = s.tint()
 		var d := cam.global_position.distance_to(s.position)
 		var a := 0.9 if s.side == 1 else 0.6
 		text(p + Vector2(-120, -14), s.ship_name if s.side == 0 or d < 2600.0 else "%.1f km" % (d / 100.0), 14, Color(c, a), bold, HORIZONTAL_ALIGNMENT_CENTER, 240)

@@ -168,7 +168,7 @@ func _fire() -> void:
 	var ahead := clampf(pos.distance_to(f.position), 250.0, 1500.0) if f and f.alive() else 700.0
 	var dir := (pos + aim_dir() * ahead - muzzle).normalized()
 	(battle as CareerBattle).shots.fire(muzzle, dir * (float(spec.speed) + speed), float(spec.dmg) * damage, spec.size)
-	battle.fx.muzzle(muzzle, ShipDB.FACTIONS[home.faction].bolt, 0.25)
+	battle.fx.muzzle(muzzle, ShipDB.SIDES[0].bolt, 0.25)
 	battle.sound.shot("laser", muzzle, true)
 	_cd = spec.reload
 	heat += float(spec.heat)

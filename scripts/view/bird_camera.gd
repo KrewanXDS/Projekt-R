@@ -3,10 +3,10 @@ extends Camera3D
 ## Vogelperspektive: WASD schieben, Mausrad zoomen.
 
 var focus := Vector3.ZERO
-var zoom := 3600.0
+var zoom := 2300.0
 var turn := 0.0
 var tilt := deg_to_rad(58)
-var _zoom := 3600.0
+var _zoom := 2300.0
 
 
 func _init() -> void:
@@ -27,8 +27,12 @@ func step(dt: float) -> void:
 	place()
 
 
-func wheel(dir: float) -> void:
-	zoom = clampf(zoom * pow(1.16, dir), 150.0, 9500.0)
+## Beim Heranzoomen wandert die Mitte zu der Stelle unter der Maus.
+func wheel(dir: float, mouse: Vector2) -> void:
+	var before := zoom
+	zoom = clampf(zoom * pow(1.2, dir), 90.0, 8500.0)
+	if zoom < before:
+		focus = ground(mouse).lerp(focus, zoom / before).clamp(Vector3(-6500, 0, -6500), Vector3(6500, 0, 6500))
 
 
 func snap() -> void:

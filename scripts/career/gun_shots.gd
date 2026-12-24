@@ -57,7 +57,7 @@ func fire(from: Vector3, vel: Vector3, dmg: float, size: float, splash := 0.0, p
 	s.size = size
 	s.splash = splash
 	s.pierce = pierce
-	s.color = ShipDB.FACTIONS[battle.factions[0]].bolt
+	s.color = ShipDB.SIDES[0].bolt
 	if list.size() < MAX:
 		list.append(s)
 	return s
@@ -111,7 +111,7 @@ func _test(s: Shot, next: Vector3) -> bool:
 		battle.merit("Mine geräumt", 4)
 		struck.emit("mine")
 		return true
-	var reach := 9.0 + s.size * 2.0 + s.splash * 0.4
+	var reach := 12.0 + s.size * 2.0 + s.splash * 0.4
 	for q in battle.squadrons:
 		if q.side == 0 or q.center.distance_to(a) > 1500.0:
 			continue

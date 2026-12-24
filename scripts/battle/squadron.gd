@@ -205,7 +205,7 @@ func _shoot_craft(c: Craft, prey: Craft, dir: Vector3) -> void:
 		_break_off(c, dir)
 	elif c.cd <= 0.0 and d < 420.0 and to.dot(dir) > 0.9 * d:
 		c.cd = 0.45
-		battle.projectiles.tracer(c.pos, prey.pos, home.faction, 0.5)
+		battle.projectiles.tracer(c.pos, prey.pos, side, 0.5)
 		if randf() < 0.42:
 			prey.hp -= 13.0
 

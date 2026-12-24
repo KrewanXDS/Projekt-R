@@ -1,34 +1,35 @@
 class_name Fighters
 extends Node3D
-## Zeichnet alle Jäger und Bomber. Je Fraktion und Typ ein MultiMesh.
+## Zeichnet alle Jäger und Bomber. Je Seite, Fraktion und Typ ein MultiMesh.
 
 const MAX := 140
-const SIZE := 0.6                # Jäger sind etwa neun Meter lang
+const SIZE := 1.0
 
 var battle: Battle
 var sets := {}
 
 
-func _ready() -> void:
-	for faction: String in ShipDB.FACTIONS:
-		for kind: String in ShipDB.SQUADRONS:
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = _mesh(faction, kind)
-			mm.instance_count = MAX
-			mm.visible_instance_count = 0
-			mm.custom_aabb = AABB(Vector3.ONE * -40000, Vector3.ONE * 80000)
-			var mi := MultiMeshInstance3D.new()
-			mi.multimesh = mm
-			add_child(mi)
-			sets[faction + kind] = mm
+func _set_of(side: int, faction: String, kind: String) -> MultiMesh:
+	var key := str(side) + faction + kind
+	if not sets.has(key):
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = _mesh(side, faction, kind)
+		mm.instance_count = MAX
+		mm.visible_instance_count = 0
+		mm.custom_aabb = AABB(Vector3.ONE * -40000, Vector3.ONE * 80000)
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		add_child(mi)
+		sets[key] = mm
+	return sets[key]
 
 
 func render() -> void:
 	var used := {}
 	for s in battle.squadrons:
-		var key: String = s.home.faction + s.kind
-		var mm: MultiMesh = sets[key]
+		var key: String = str(s.side) + s.home.faction + s.kind
+		var mm := _set_of(s.side, s.home.faction, s.kind)
 		var n: int = used.get(key, 0)
 		for c in s.crafts:
 			if n >= MAX or c.delay > 0.0:
@@ -47,10 +48,10 @@ func render() -> void:
 
 
 ## Kleiner Rumpf mit Flügeln, Kanzel und Triebwerksglut. Vorn ist -Z.
-func _mesh(faction: String, kind: String) -> ArrayMesh:
+func _mesh(side: int, faction: String, kind: String) -> ArrayMesh:
 	var f: Dictionary = ShipDB.FACTIONS[faction]
 	if kind == "drohnen":
-		return _drone(f)
+		return _drone(side, f)
 	var union: bool = f.form == "republik"
 	var big := kind == "bomber"
 	var hull := SurfaceTool.new()
@@ -77,7 +78,7 @@ func _mesh(faction: String, kind: String) -> ArrayMesh:
 		hull.append_from(pod, 0, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(s * (3.0 if big else 2.2), -0.3, 2.8)))
 	var mesh := hull.commit()
 	var m := StandardMaterial3D.new()
-	m.albedo_color = (f.hull as Color).lightened(0.12) if union else Color(0.36, 0.13, 0.10)
+	m.albedo_color = (f.hull as Color).lerp(ShipDB.SIDES[side].ui, 0.4)
 	m.metallic = 0.55
 	m.roughness = 0.42
 	mesh.surface_set_material(0, m)
@@ -92,14 +93,14 @@ func _mesh(faction: String, kind: String) -> ArrayMesh:
 	var g := StandardMaterial3D.new()
 	g.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	g.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	var c: Color = f.engine
+	var c: Color = ShipDB.SIDES[side].paint.engine
 	g.albedo_color = Color(c.r * 2.2, c.g * 2.2, c.b * 2.2)
 	mesh.surface_set_material(1, g)
 	return mesh
 
 
 ## Unbemannte Drohne: kleiner Kern mit vier schrägen Klingen und einer Düse.
-func _drone(f: Dictionary) -> ArrayMesh:
+func _drone(side: int, f: Dictionary) -> ArrayMesh:
 	var hull := SurfaceTool.new()
 	hull.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var core := SphereMesh.new()
@@ -116,7 +117,7 @@ func _drone(f: Dictionary) -> ArrayMesh:
 		hull.append_from(blade, 0, Transform3D(Basis(Vector3(0, 0, 1), out, Vector3(0, 0, 1).cross(out)), out * 2.6 + Vector3(0, 0, 0.8)))
 	var mesh := hull.commit()
 	var m := StandardMaterial3D.new()
-	m.albedo_color = (f.hull as Color).lightened(0.1)
+	m.albedo_color = (f.hull as Color).lerp(ShipDB.SIDES[side].ui, 0.4)
 	m.metallic = 0.6
 	m.roughness = 0.4
 	mesh.surface_set_material(0, m)
@@ -130,7 +131,7 @@ func _drone(f: Dictionary) -> ArrayMesh:
 	var g := StandardMaterial3D.new()
 	g.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	g.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	var c: Color = f.engine
+	var c: Color = ShipDB.SIDES[side].paint.engine
 	g.albedo_color = Color(c.r * 2.2, c.g * 2.2, c.b * 2.2)
 	mesh.surface_set_material(1, g)
 	return mesh

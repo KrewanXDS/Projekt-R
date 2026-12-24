@@ -245,7 +245,7 @@ func _radar(r: Rect2) -> void:
 	hud.draw_colored_polygon(zone, Color(0.3, 0.9, 0.5, 0.14))
 	for s in main.battle.ships:
 		if s.visible:
-			hud.draw_circle(at.call(s.position), 2.0 + s.length / 500.0, hud.wing_color(s.wing) if s.side == 0 and s.wing >= 0 else ShipDB.FACTIONS[s.faction].ui, true, -1.0, true)
+			hud.draw_circle(at.call(s.position), 2.0 + s.length / 500.0, hud.wing_color(s.wing) if s.side == 0 and s.wing >= 0 else s.tint(), true, -1.0, true)
 	var cam := main.bird
 	var view := PackedVector2Array()
 	for corner: Vector2 in [Vector2.ZERO, Vector2(hud.size.x, 0), Vector2(hud.size.x, bar_top()), Vector2(0, bar_top())]:
@@ -281,8 +281,8 @@ func _strength(at: Vector2, side: int) -> void:
 	var list := b.ships.filter(func(s: Ship) -> bool: return s.side == side and not s.fixed)
 	var forts := b.defenses_of(side).size()
 	var f: Dictionary = ShipDB.FACTIONS[b.factions[side]]
-	hud.panel(Rect2(at, Vector2(340, 154)), Color(f.ui, 0.45))
-	hud.text(at + Vector2(14, 27), f.label, 19, f.ui, hud.bold)
+	hud.panel(Rect2(at, Vector2(340, 154)), Color(ShipDB.SIDES[side].ui, 0.6))
+	hud.text(at + Vector2(14, 27), f.label, 19, ShipDB.SIDES[side].ui, hud.bold)
 	hud.text(at + Vector2(14, 27), "%d Schiffe" % list.size() + (", %d Anlagen" % forts if forts > 0 else ""), 17, Hud.TEXT, hud.font, HORIZONTAL_ALIGNMENT_RIGHT, 312)
 	var classes: Array = f.classes.duplicate()
 	classes.reverse()
