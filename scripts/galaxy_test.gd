@@ -10,10 +10,13 @@ static func simulate(tree: SceneTree, runs: int, years: int, first := 0) -> void
 		seed(500 + i)
 		var g := GalaxyGen.create(GalaxyDB.EMPIRES.keys()[i % 2], i % GalaxyDB.MAP_SIZES.size(), i % 3, 500 + i)
 		g.ai_plays_player = i % 3 != 2
-		var stats := {"kriege": 0, "schlachten": 0, "erobert": 0}
+		var stats := {"kriege": 0, "schlachten": 0, "erobert": 0, "handel": 0, "buendnisse": 0, "ruhe": 0, "ereignisse": 0}
 		g.note.connect(func(t: String, _k: String, _s: int) -> void:
 			stats.kriege += int("den Krieg" in t)
 			stats.schlachten += int(t.begins_with("Schlacht um"))
+			stats.handel += int("Handelsabkommen" in t and "lehnt" not in t)
+			stats.buendnisse += int(t.ends_with(": Bündnis."))
+			stats.ruhe += int(t.ends_with(": Waffenstillstand.") or t.begins_with("Waffenstillstand mit"))
 			stats.erobert += int(" erobert " in t))
 		var start := Time.get_ticks_msec()
 		var won_at := 0
@@ -26,6 +29,16 @@ static func simulate(tree: SceneTree, runs: int, years: int, first := 0) -> void
 						g.evade()
 					else:
 						g.auto_resolve(g.battle)
+			if not g.event.is_empty():
+				stats.ereignisse += 1
+				var tried := 0
+				while not GalaxyEvents.choose(g, (d + tried) % GalaxyEvents.info(g).choices.size()):
+					tried += 1
+					if tried > 3:
+						errors += 1
+						print("FEHLER: Keine Antwort möglich auf ", g.event.id)
+						break
+				GalaxyEvents.finish(g)
 			while not g.offers.is_empty():
 				g.answer_offer(g.offers[0], d % 2 == 0)
 			if g.over and won_at == 0:
@@ -77,6 +90,14 @@ static func _check(g: Galaxy) -> int:
 		for r: String in ["credits", "metall"]:
 			if e[r] < -0.01 or is_nan(e[r]):
 				bad.append("%s negativ: %s" % [r, id])
+	for p: String in g.powers:
+		if g.powers[p].alive:
+			var sides: Array = g.empires.keys().filter(func(e: String) -> bool: return g.allied(e, p))
+			if sides.size() > 1:
+				bad.append("%s hat zwei Verbündete" % p)
+			for e: String in g.empires:
+				if not sides.is_empty() and g.empires[e].alive and g.empires[sides[0]].alive and g.at_war(sides[0], e) and not g.at_war(e, p):
+					bad.append("%s hilft seinem Verbündeten nicht" % p)
 	for s: Dictionary in g.systems:
 		if int(s.level) < 1 or int(s.level) > g.level_cap(s):
 			bad.append("Stufe %d auf %s" % [s.level, s.name])

@@ -47,6 +47,7 @@ var marked: Array[int] = []          # markierte Schiffe zum Abteilen
 var box_from := Vector2.INF
 var last_event := -1
 var focus := Vector2.ZERO            # Kartenmitte in Tischmetern
+var reports: Array[Dictionary] = []   # noch nicht gelesene Schlachtberichte
 var zoom := 2.4
 var _zoom := 2.4
 var _blend := 0.0                    # 0 Brücke, 1 Kartentisch
@@ -124,6 +125,7 @@ func load_game(path: String) -> void:
 	_set_galaxy(g)
 	ui.close_all()
 	_set_view(View.TABLE)
+	ui.close_popup()                   # öffnet ein wartendes Angebot
 	ui.toast("Spielstand geladen.", "gut")
 
 
@@ -145,6 +147,11 @@ func _set_galaxy(g: Galaxy) -> void:
 	g.battle_ready.connect(func(_b: Dictionary) -> void:
 		if playing:
 			SaveGames.save(galaxy, SaveGames.BEFORE_BATTLE))
+	reports.clear()
+	CommanderView.picking = ""
+	g.battle_reported.connect(func(r: Dictionary) -> void:
+		if playing:
+			reports.append(r))
 	g.offer_received.connect(func(_o: Dictionary) -> void:
 		sound.ui("call")
 		ui.show_popup("angebot"))
@@ -301,6 +308,9 @@ func _process(delta: float) -> void:
 		_drop_lost()
 		_update_ships()
 		refresh_map()
+	if playing and not galaxy.ending and not map.busy():
+		_next_report()
+		_next_event()
 	_step_window(dt)
 	# Auf der Brücke soll man den Hyperraum auch sehen, auf der Karte zählt Tempo.
 	map.pace = 3.0 if view == View.BRIDGE and in_hyperspace() else 0.45
@@ -505,7 +515,34 @@ func battle_lead() -> void:
 	battle_wanted.emit(battle_setup())
 
 
+## Zeigt den nächsten Schlachtbericht. Während die anderen ziehen, sammeln sie sich bis zum Ende der Runde.
+func _next_report() -> void:
+	if not reports.is_empty() and ui.popup == "" and playing:
+		jump_to(reports[0].sys)
+		ui.show_popup("ergebnis")
+		sound.ui("call", -12.0)
+
+
+## Ein Ereignis kommt erst, wenn alles andere gelesen ist. Nach dem Laden meldet es sich wieder.
+func _next_event() -> void:
+	if not galaxy.event.is_empty() and reports.is_empty() and galaxy.battle.is_empty() and ui.popup == "":
+		sound.ui("call")
+		ui.show_popup("ereignis")
+
+
+func report_read() -> void:
+	reports.pop_front()
+	ui.close_popup()
+	_next_report()
+
+
+func reports_skip() -> void:
+	reports.clear()
+	ui.close_popup()
+
+
 func _after_battle() -> void:
+	_next_report()
 	_drop_lost()
 	_update_ships()
 	refresh_map()
@@ -516,7 +553,8 @@ func _after_battle() -> void:
 func battle_setup() -> Dictionary:
 	var pair := galaxy.battle_fleets()
 	var s: Dictionary = galaxy.systems[galaxy.battle.sys]
-	var out := {"title": "Schlacht um %s" % s.name, "planet": s.planet, "seed": s.seed, "terrain": TERRAIN.get(s.planet, "offen")}
+	var out := {"title": "Schlacht um %s" % s.name, "planet": s.planet, "seed": s.seed, "terrain": TERRAIN.get(s.planet, "offen"),
+		"direct_result": true}                 # Das Ergebnis zeigt der Bericht auf der Karte
 	for i in 2:
 		var f: Dictionary = pair[i]
 		var list: Array = f.ships.duplicate()
@@ -525,28 +563,36 @@ func battle_setup() -> Dictionary:
 			return galaxy.ship_power(f.owner, a) + (1e6 if a.flag else 0.0) > galaxy.ship_power(f.owner, b) + (1e6 if b.flag else 0.0))
 		var site := galaxy.site_mods(s.id, f.arrived < pair[1 - i].arrived)
 		var ships := []
+		var wings := galaxy.wings_of(f) if i == 0 else {}
 		for k in list.size():
 			var ship: Dictionary = list[k]
 			var mods := galaxy.ship_mods(f.owner, ship["class"])
 			mods.hull *= site.hull
 			mods.shield *= site.shield
-			var captain: Dictionary = ship.captain
-			ships.append({"id": ship.id, "name": ship.name, "class": ship["class"], "hull": ship.hull, "mods": mods,
-				"captain": captain.get("persona", "") if i == 0 and k > 0 else "",
-				"captain_name": captain.get("name", "Erster Offizier"), "trust": captain.get("trust", 0.7)})
+			ships.append({"id": ship.id, "name": ship.name, "class": ship["class"], "hull": ship.hull, "mods": mods, "wing": wings.get(ship.id, 0)})
+			var lead := galaxy.commander_on(ship.id) if i == 0 else {}
+			if not lead.is_empty():
+				ships[-1].merge({"captain": lead.persona, "captain_name": lead.name, "trust": lead.trust})
 		out["player" if i == 0 else "enemy"] = {"faction": f.owner, "mods": galaxy.combat_mods(f.owner), "ships": ships}
+	# Kommandanten, die in anderen Flotten fliegen, belegen ihren Platz auch hier.
+	out.player.commanders = galaxy.commanders_in(pair[0]).duplicate(true)
+	out.player.slots = CommanderDB.ACTIVE - galaxy.active_commanders().size() + out.player.commanders.size()
+	out.player.used_names = galaxy.me().used_captains
 	return out
 
 
 func battle_done(result: Dictionary) -> void:
 	var pair := galaxy.battle_fleets()
-	for s: Dictionary in pair[0].ships:
-		var c: Dictionary = result.crew.get(s.id, {})
-		if not c.is_empty():
-			s.kills += int(c.kills)
-			if not s.captain.is_empty():
-				s.captain.trust = c.trust
-	galaxy.finish_battle(galaxy.battle, pair[0 if result.won else 1].id, result.hulls)
+	if not result.has("ships"):                # älteres Ergebnis der Schlacht
+		result.ships = result.crew
+		result.trust = {}
+		for id: int in result.crew:
+			if not galaxy.commander_on(id).is_empty():
+				result.trust[galaxy.commander_on(id).id] = result.crew[id].trust
+	for id: int in result.ships:               # im Aufmarsch geänderte Zuteilung merken
+		if result.ships[id].has("cmd"):
+			galaxy.assign_ship(id, result.ships[id].cmd)
+	galaxy.finish_battle(galaxy.battle, pair[0 if result.won else 1].id, result.hulls, result)
 	bridge.cam.current = true
 	_after_battle()
 
@@ -746,7 +792,7 @@ func action(a: String) -> void:
 				toggle_view()
 			else:
 				use_station()
-		"forschung", "schiffbau", "flotten", "diplomatie", "reich", "logbuch":
+		"forschung", "schiffbau", "flotten", "kommandanten", "diplomatie", "reich", "logbuch":
 			ui.toggle_panel(a)
 			sound.ui("order")
 		"optionen": ui.show_popup("optionen")

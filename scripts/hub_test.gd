@@ -100,8 +100,10 @@ static func run(app: App, dir: String, only: String) -> void:
 	g.offers.append({"type": "frieden", "from": "konfoederation"})
 	h.ui.show_popup("angebot")
 	await _shot(h, "8_angebot", 0.2)
-	h.ui.close_popup()
 	g.offers.clear()
+	h.ui.close_popup()
+	await _commanders(h)
+	await _diplomacy(h)
 	for p: String in ["pause", "optionen", "hilfe", "laden", "willkommen"]:
 		h.ui.show_popup(p)
 		await _shot(h, "9_" + p, 0.4)
@@ -182,7 +184,7 @@ static func _battle(app: App, foe: String) -> void:
 	h.battle_lead()
 	var m := app.battle
 	_expect(m != null and m.battle.ships.size() == own.ships.size() + target.ships.size(), "Schlacht übernimmt beide Flotten")
-	_expect(m.battle.captains.size() == mini(5, own.ships.size() - 1), "Kapitäne führen die Verbände")
+	_expect(m.battle.captains.size() == g.commanders_in(own).size(), "Kommandanten führen die Verbände")
 	m.set_process(false)
 	await _wait(app)
 	_picture(app, "11_aufstellung_" + foe)
@@ -214,7 +216,61 @@ static func _battle(app: App, foe: String) -> void:
 	await app.get_tree().process_frame
 	_expect(app.battle == null and h.is_inside_tree() and g.battle.is_empty(), "Zurück auf der Brücke")
 	_expect(g.fleet(target.id).is_empty(), "Besiegte Flotte ist weg")
+	_expect(h.ui.popup == "ergebnis" and h.reports.size() == 1 and h.reports[0].won and not h.reports[0].auto, "Bericht nach der %s Schlacht" % foe)
+	await _shot(h, "25_bericht_" + foe, 0.3)
+	h.ui.popup_key("ja")
+	_expect(h.ui.popup == "" and h.reports.is_empty(), "Bericht schließt sich")
+	if foe == "erste":
+		await _automatic(h)
 	await _shot(h, "13_danach_" + foe, 1.0)
+
+
+## Leveln, Reserve, Befördern und Zuteilen wie mit der Maus.
+static func _commanders(h: Hub) -> void:
+	var g := h.galaxy
+	h.ui.toggle_panel("kommandanten")
+	var c: Dictionary = g.active_commanders()[0]
+	CommanderDB.gain(c, 320)
+	_expect(CommanderDB.learn(c, "angriff") and int(c.points) == int(c.level) - 2, "Fertigkeit lernen")
+	h.ui.rebuild()
+	await _shot(h, "27_kommandanten", 0.3)
+	var ship: int = c.ship
+	g.move_commander(c.id, -1)
+	CommanderView._pick(h, CommanderView.NEW)
+	await _shot(h, "28_befoerdern", 0.3)
+	CommanderView._pick(h, c.id)
+	CommanderView._take(h, ship)
+	_expect(c.ship == ship and CommanderView.picking == "" and g.active_commanders().size() == 2, "Kommandant bekommt sein Schiff zurück")
+	h.ui.close_panel()
+	var f := CommanderView.fleet_of(g, ship)
+	var free: Array = f.ships.filter(func(s: Dictionary) -> bool: return not s.flag and g.commander_on(s.id).is_empty())
+	var before: int = g.wings_of(f)[free[0].id]
+	h.ui._next_wing(f, free[0])
+	_expect(g.wings_of(f)[free[0].id] != before, "Schiff wechselt den Verband")
+
+
+## Ein Verband ohne Mutterschiff trägt seine Schlacht ohne Rückfrage aus, danach kommt der Bericht.
+static func _automatic(h: Hub) -> void:
+	var g := h.galaxy
+	var sys: int = g.systems.filter(func(s: Dictionary) -> bool: return g.fleets_at(s.id).is_empty())[0].id
+	var ships := func(owner: String, n: int) -> Array:
+		return range(n).map(func(i: int) -> Dictionary: return g.new_ship(owner, ShipDB.class_of(owner, ShipDB.ROLES[i % 6])))
+	g.new_fleet("konfoederation", sys, ships.call("konfoederation", 24))
+	g.new_fleet("republik", sys, ships.call("republik", 14))
+	g.check_battles()
+	_expect(g.battle.is_empty() and h.reports.size() == 1 and h.reports[0].auto, "Verband ohne Mutterschiff kämpft automatisch")
+	var r: Dictionary = h.reports[0]
+	for i in 2:
+		var kills: int = r.sides[i].ships.reduce(func(a: int, s: Dictionary) -> int: return a + s.kills, 0)
+		_expect(kills == r.sides[1 - i].lost, "Abschüsse passen zu den Verlusten")
+	_finish_flights(h)                 # erst zieht sich der Verlierer sichtbar zurück
+	h._process(0.02)
+	_expect(h.ui.popup == "ergebnis", "Automatischer Bericht erscheint")
+	await _shot(h, "26_bericht_automatisch", 0.3)
+	h.ui.popup_key("ja")
+	for f: Dictionary in g.fleets_at(sys).duplicate():
+		g.fleets.erase(f)
+	h.refresh_map()
 
 
 ## Jede Seite der Optionen, jeder Regler, Zurücksetzen und was davon am Ton ankommt.
@@ -256,6 +312,72 @@ static func _options(h: Hub) -> void:
 	h.ui.close_popup()
 
 
+## Kleinere Mächte, Waffenstillstand und jedes Ereignis mit jeder Antwort.
+static func _diplomacy(h: Hub) -> void:
+	var g := Galaxy.from_dict(bytes_to_var(var_to_bytes(h.galaxy.to_dict())))        # das Spiel dahinter bleibt, wie es ist
+	var kept := h.galaxy
+	h._set_galaxy(g)
+	var foe := "konfoederation"
+	var p: String = g.powers.keys()[0]
+	var home := Diplomacy.home(g, p)
+	_expect(g.systems[home].owner == p and g.may_enter("republik", home), "Kleinere Mächte lassen alle durch")
+	g.rel("republik", p).value = 60.0
+	g.rel("republik", p).gift = -99
+	g.me().credits = 5000.0
+	g.me().metall = 5000.0
+	var before: float = g.income("republik").credits + g.income("republik").metall + g.income("republik").forschung
+	_expect(g.propose(p, "handel") and g.income("republik").credits + g.income("republik").metall + g.income("republik").forschung > before, "Handel bringt Ertrag")
+	_expect(g.proposal_problem("republik", p, "buendnis") != "", "Ein Bündnis braucht Zeit")
+	g.rel("republik", p).trade_since = -20
+	_expect(g.propose(p, "buendnis") and g.at_war(p, foe), "Verbündete ziehen mit in den Krieg")
+	_expect(Diplomacy.realm_size(g, "republik") == g.systems_of("republik").size() + 1, "Verbündete zählen für den Sieg")
+	g._set_status("republik", foe, "waffenruhe")
+	_expect(not g.at_war("republik", foe) and not g.at_war(p, foe), "Waffenstillstand gilt auch für Verbündete")
+	h.ui.toggle_panel("diplomatie")
+	await _shot(h, "8_diplomatie_ruhe", 0.4)
+	h.ui.close_panel()
+	g.turn += PowersDB.TRUCE_TURNS
+	Diplomacy.step(g)
+	_expect(g.at_war("republik", foe) and g.at_war(p, foe), "Danach geht der Krieg weiter")
+	# Alte Spielstände kennen das alles nicht.
+	var old := g.to_dict()
+	for k: String in Galaxy.SAVED_LATER:
+		old.erase(k)
+	for k: String in old.relations.keys():
+		if p in k:
+			old.relations.erase(k)
+	var again := Galaxy.from_dict(bytes_to_var(var_to_bytes(old)))
+	_expect(again != null and not again.powers.is_empty() and again.event.is_empty(), "Alte Spielstände bekommen kleinere Mächte")
+	var fresh := var_to_bytes(g.to_dict())
+	for id: String in EventsDB.EVENTS:
+		for i in EventsDB.EVENTS[id].choices.size():
+			var t := Galaxy.from_dict(bytes_to_var(fresh))
+			h._set_galaxy(t)
+			h.ui.close_all()
+			var info: Dictionary = EventsDB.EVENTS[id]
+			if info.need == "reich_frieden":
+				t._set_status("republik", foe, "frieden")
+			var c := {"id": id, "sys": Diplomacy.home(t, p) if info.need == "macht" else t.systems_of("republik")[-1].id, "fleet": h.flag_fleet().id, "macht": p, "macht2": t.powers.keys()[1], "reich": foe}
+			GalaxyEvents.start(t, c)
+			h._process(0.01)
+			_expect(h.ui.popup == "ereignis", "Ereignis %s meldet sich" % id)
+			if i == 0 and id in ["wrack", "hilferuf", "senat"]:
+				await _shot(h, "27_ereignis_" + id, 0.3)
+			h.action("flotte_%d" % (i + 1))
+			_expect(GalaxyEvents.answered(t), "Antwort %d auf %s" % [i + 1, id])
+			_expect("{" not in GalaxyEvents.fill(t, info.title + info.text) and "{" not in str(t.event.text), "Platzhalter in %s" % id)
+			h.ui._tick = 0.0
+			h._process(0.01)
+			if i == 0 and id == "wrack":
+				await _shot(h, "28_ergebnis", 0.3)
+			h.action("ja")
+			_expect(t.event.is_empty() and h.ui.popup == "" and t.income("republik").size() == 4, "Ereignis %s ist erledigt" % id)
+	h.galaxy = kept                    # ohne _set_galaxy(), die Signale sind schon verbunden
+	h.map.show_galaxy(kept)
+	h.selected.clear()
+	h.ui.close_all()
+
+
 ## Drückt jede Taste auf der Brücke und auf der Karte.
 static func _keys(h: Hub) -> void:
 	for v in 2:
@@ -294,10 +416,14 @@ static func _finish_flights(h: Hub) -> void:
 
 
 static func _run_turn(h: Hub) -> void:
-	for i in 4000:
+	for n in 4000:
 		h._process(0.1)
 		if h.ui.popup == "schlacht":
 			h.battle_auto()
+		elif h.ui.popup == "ereignis":
+			for i in 4:
+				h.ui.event_choose(i)
+			h.ui.event_close()
 		elif h.ui.popup != "":
 			h.ui.escape_popup()
 		if not h.galaxy.ending and not h.map.busy():
