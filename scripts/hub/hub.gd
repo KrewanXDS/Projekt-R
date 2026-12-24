@@ -125,6 +125,7 @@ func load_game(path: String) -> void:
 	_set_galaxy(g)
 	ui.close_all()
 	_set_view(View.TABLE)
+	ui.close_popup()                   # öffnet ein wartendes Angebot
 	ui.toast("Spielstand geladen.", "gut")
 
 
@@ -317,6 +318,7 @@ func _process(delta: float) -> void:
 		refresh_map()
 	if playing and not galaxy.ending and not map.busy():
 		_next_report()
+		_next_event()
 	_step_window(dt)
 	# Auf der Brücke soll man den Hyperraum auch sehen, auf der Karte zählt Tempo.
 	map.pace = 3.0 if view == View.BRIDGE and in_hyperspace() else 0.45
@@ -529,6 +531,13 @@ func _next_report() -> void:
 		jump_to(reports[0].sys)
 		ui.show_popup("ergebnis")
 		sound.ui("call", -12.0)
+
+
+## Ein Ereignis kommt erst, wenn alles andere gelesen ist. Nach dem Laden meldet es sich wieder.
+func _next_event() -> void:
+	if not galaxy.event.is_empty() and reports.is_empty() and galaxy.battle.is_empty() and ui.popup == "":
+		sound.ui("call")
+		ui.show_popup("ereignis")
 
 
 func report_read() -> void:

@@ -17,6 +17,8 @@ signal turn_started
 const SAVE_VERSION := 3
 const SAVED: Array[String] = ["seed_value", "turn", "clock", "player", "difficulty", "systems", "empires", "fleets", "relations", "offers",
 	"next_id", "over", "log_lines", "battle", "ending", "acting", "movers"]
+## Später dazugekommen. Ältere Spielstände haben sie nicht und bekommen die Vorgaben.
+const SAVED_LATER: Array[String] = ["powers", "effects", "event", "event_next", "events_seen"]
 
 const DETOUR := 240.0                 # so viel Umweg ist es wert, Gegnern auszuweichen
 
@@ -38,6 +40,11 @@ var battle := {}                     # wartende Schlacht des Spielers, hält all
 var ending := false                  # Runde ist beendet, die Reiche ziehen gerade
 var acting: Array = []               # Reiche, die in dieser Runde noch ziehen
 var movers: Array = []               # Flotten, die gerade ihren Weg abfliegen
+var powers := {}                     # kleinere Mächte, siehe Diplomacy
+var effects: Array = []              # befristete Folgen von Ereignissen: {owner, sys, what, value, until, label}
+var event := {}                      # Ereignis, auf das der Spieler antworten muss, siehe GalaxyEvents
+var event_next := 5                  # frühestens in dieser Runde kommt das nächste
+var events_seen: Array = []          # zuletzt gezeigte Ereignisse
 var last_report := {}                # Ergebnis der letzten Schlacht des Spielers, siehe _report()
 var ai_plays_player := false         # nur für automatische Tests
 
@@ -46,7 +53,7 @@ var ai_plays_player := false         # nur für automatische Tests
 
 func to_dict() -> Dictionary:
 	var d := {"version": SAVE_VERSION, "rng": rng.state}
-	for k in SAVED:
+	for k in SAVED + SAVED_LATER:
 		d[k] = get(k)
 	return d
 
@@ -60,6 +67,12 @@ static func from_dict(d: Dictionary) -> Galaxy:
 			return null
 		g.set(k, d[k])
 	g.rng.state = d.rng
+	for k in SAVED_LATER:
+		if d.has(k):
+			g.set(k, d[k])
+	if not d.has("powers"):
+		g.event_next = g.turn + 3
+		Diplomacy.found(g)
 	g._upgrade_captains()
 	return g
 
@@ -120,7 +133,7 @@ func at_war(a: String, b: String) -> bool:
 		return false
 	if a == GalaxyDB.PIRATES or b == GalaxyDB.PIRATES:
 		return true
-	return rel(a, b).status == "krieg"
+	return rel(a, b).get("status", "") == "krieg"
 
 
 func allied(a: String, b: String) -> bool:
@@ -138,7 +151,7 @@ func war_score(a: String, b: String) -> float:
 
 func may_enter(owner: String, sys: int) -> bool:
 	var o: String = systems[sys].owner
-	return o == "" or o == owner or at_war(owner, o) or allied(owner, o)
+	return o == "" or o == owner or powers.has(o) or at_war(owner, o) or allied(owner, o)
 
 
 func tech(id: String, line: String) -> float:
@@ -149,9 +162,9 @@ func bonus(id: String, what: String) -> float:
 	return float(GalaxyDB.EMPIRES[id].bonus.get(what, 0.0)) if GalaxyDB.EMPIRES.has(id) else 0.0
 
 
-## Summe eines Bonus aus allen einzigartigen Orten des Reichs.
+## Summe eines Bonus aus einzigartigen Orten, verbündeten Mächten und Ereignissen.
 func perk(id: String, what: String) -> float:
-	var v := 0.0
+	var v := Diplomacy.perk(self, id, what) + GalaxyEvents.perk(self, id, what)
 	for s: Dictionary in systems:
 		if s.special != "" and s.owner == id:
 			v += float(GalaxyDB.SPECIALS[s.special].perks.get(what, 0.0))
@@ -376,6 +389,7 @@ func seen_systems(id: String) -> Dictionary:
 func system_output(s: Dictionary) -> Dictionary:
 	var out := {}
 	var grown := 1.0 + GalaxyDB.LEVEL_OUT * (int(s.level) - 1)
+	var mood := GalaxyEvents.output(self, s.id)
 	for r in GalaxyDB.RESOURCES:
 		var v: float = float(GalaxyDB.PLANETS[s.planet].out[r]) * grown
 		if s.capital:
@@ -388,7 +402,7 @@ func system_output(s: Dictionary) -> Dictionary:
 			v += float(GalaxyDB.BUILDINGS[b].out.get(r, 0.0)) * int(s.buildings[b])
 		if not s.occ.is_empty():
 			v *= 0.3                  # belagerte Systeme liefern kaum noch
-		out[r] = v
+		out[r] = v * mood
 	return out
 
 
@@ -432,6 +446,9 @@ func income(id: String) -> Dictionary:
 		out[r] *= 1.0 + tech(id, line[r]) + bonus(id, r) + perk(id, r)
 		if id != player:
 			out[r] *= GalaxyDB.DIFFICULTY_INCOME[difficulty]
+	var trade := Diplomacy.trade_income(self, id)
+	for r in GalaxyDB.RESOURCES:
+		out[r] += trade[r]
 	for f: Dictionary in fleets_of(id):
 		for s: Dictionary in f.ships:
 			out.unterhalt += float(GalaxyDB.SHIPS[s["class"]].upkeep)
@@ -502,7 +519,7 @@ func ship_cost(s: Dictionary, cls: String) -> Dictionary:
 ## Bauaufwand, den die Werft je Runde schafft.
 func yard_work(s: Dictionary) -> float:
 	var k: float = GalaxyDB.SPECIALS[s.special].get("yard_speed", 1.0) if s.special != "" else 1.0
-	return GalaxyDB.YARD_WORK * k * (1.0 + tech(s.owner, "flottenbau") + bonus(s.owner, "werft")) * (0.75 + 0.25 * int(s.buildings.get("werft", 1)))
+	return GalaxyDB.YARD_WORK * k * (1.0 + tech(s.owner, "flottenbau") + bonus(s.owner, "werft") + perk(s.owner, "werft")) * (0.75 + 0.25 * int(s.buildings.get("werft", 1)))
 
 
 ## In wie vielen Runden der Auftrag mit dieser Nummer fertig ist. extra: weiterer Aufwand am Ende der Liste.
@@ -635,6 +652,9 @@ func new_ship(owner: String, cls: String) -> Dictionary:
 func _ship_name(owner: String) -> String:
 	if owner == GalaxyDB.PIRATES:
 		return GalaxyDB.PIRATE_NAMES[rng.randi() % GalaxyDB.PIRATE_NAMES.size()]
+	if PowersDB.POWERS.has(owner):
+		var own: Array = PowersDB.POWERS[owner].names
+		return own[rng.randi() % own.size()]
 	var used: Array = empires[owner].used_names
 	var names: Array = GalaxyDB.EMPIRES[owner].names
 	var n: int = used.size()
@@ -976,26 +996,28 @@ func _expel(f: Dictionary) -> void:
 # --- Diplomatie und Krieg -----------------------------------------------------
 
 const PEACE_AFTER := 4                # Runden
-const STATUS_LABEL := {"frieden": "Frieden", "krieg": "Krieg", "buendnis": "Bündnis", "pakt": "Nichtangriffspakt"}
+const STATUS_LABEL := {"frieden": "Frieden", "krieg": "Krieg", "buendnis": "Bündnis", "pakt": "Nichtangriffspakt",
+	"waffenruhe": "Waffenstillstand", "handel": "Handelsabkommen"}
 
 
 func declare_war(a: String, b: String) -> bool:
 	var r := rel(a, b)
-	if r.is_empty() or r.status in ["krieg", "buendnis"] or not empires[b].alive:
+	if r.is_empty() or r.status in ["krieg", "buendnis"] or not Diplomacy.alive(self, b):
 		return false
-	if r.status == "pakt":
-		# Vertragsbruch kostet Ansehen bei allen.
-		for o: String in empires:
-			if o != a:
-				rel(a, o).value = maxf(-100.0, float(rel(a, o).value) - 25.0)
+	# Vertragsbruch kostet Ansehen bei allen, ein Überfall auf eine kleinere Macht bei den übrigen.
+	var shame := 25.0 if r.status in ["pakt", "waffenruhe"] or r.get("trade", false) else 0.0
+	for o: String in empires.keys() + powers.keys():
+		if o != a and (shame > 0.0 or (powers.has(b) and o != b)):
+			Diplomacy.change(self, a, o, -maxf(shame, 12.0))
 	_start_war(a, b)
-	_tell("%s erklärt %s den Krieg!" % [GalaxyDB.empire_name(a), GalaxyDB.empire_name(b)], "krieg", empires[b].capital)
+	_tell("%s erklärt %s den Krieg!" % [GalaxyDB.empire_name(a), GalaxyDB.empire_name(b)], "krieg", Diplomacy.home(self, b))
 	for o: String in empires:
 		if o in [a, b] or not empires[o].alive:
 			continue
 		if allied(o, b) and not allied(o, a) and not at_war(o, a):
 			_start_war(o, a)
 			_tell("%s steht %s bei." % [GalaxyDB.empire_name(o), GalaxyDB.empire_name(b)], "krieg", empires[o].capital)
+	Diplomacy.sync(self)
 	return true
 
 
@@ -1004,15 +1026,23 @@ func _start_war(a: String, b: String) -> void:
 	r.status = "krieg"
 	r.since = turn
 	r.score = 0.0
+	r.trade = false
 	r.value = minf(float(r.value), -60.0)
 	offers = offers.filter(func(o: Dictionary) -> bool: return not (player in [a, b] and o.from in [a, b]))
 
 
 func _set_status(a: String, b: String, status: String) -> void:
 	var r := rel(a, b)
+	if status == "waffenruhe":
+		r.until = turn + PowersDB.TRUCE_TURNS
+		r.war_turns = turn - int(r.since)
+		r.truces = int(r.get("truces", 0)) + 1
+	elif status == "frieden":
+		r.truces = 0
+		r.war_turns = 0
 	r.status = status
 	r.since = turn
-	if status == "frieden":
+	if status in ["frieden", "waffenruhe"]:
 		r.value = maxf(float(r.value), -35.0)
 		# Wer kein Durchflugrecht mehr hat, verlässt das fremde Gebiet. Eroberungen bleiben.
 		for f: Dictionary in fleets.duplicate():
@@ -1020,21 +1050,49 @@ func _set_status(a: String, b: String, status: String) -> void:
 				_expel(f)
 	elif status == "buendnis":
 		r.value = maxf(float(r.value), 50.0)
+	Diplomacy.sync(self)
 	for s: Dictionary in systems:
-		if not s.occ.is_empty() and not at_war(s.occ.by, s.owner):
+		if not s.occ.is_empty() and s.owner != "" and not at_war(s.occ.by, s.owner):
 			s.occ = {}
+
+
+## Setzt eine Einigung um, auch ein Handelsabkommen.
+func _agree(a: String, b: String, type: String) -> void:
+	if type == "handel":
+		Diplomacy.open_trade(self, a, b)
+	else:
+		_set_status(a, b, type)
+
+
+## Passt der Vorschlag zum jetzigen Verhältnis?
+func _fits(a: String, b: String, type: String) -> bool:
+	var status: String = rel(a, b).status
+	match type:
+		"frieden": return status in ["krieg", "waffenruhe"]
+		"waffenruhe": return status == "krieg"
+		"pakt": return status == "frieden"
+		"buendnis": return status in ["frieden", "pakt"]
+		"handel": return status in ["frieden", "pakt", "buendnis"] and not Diplomacy.trades(self, a, b)
+	return false
 
 
 ## Wie gern das Reich zustimmt. Ab 0 sagt es ja.
 func willingness(from: String, to: String, type: String) -> float:
 	var r := rel(from, to)
 	match type:
-		"frieden":
-			var length := turn - int(r.since)
+		"frieden", "waffenruhe":
+			var length := turn - int(r.since) + int(r.get("war_turns", 0)) * int(r.status == "waffenruhe")
 			var score := war_score(to, from)
 			# Wer weit vorn liegt, hat seine Kriegsziele erreicht und lässt mit sich reden.
 			var mood := 18.0 if score > 55.0 else -score * 0.8
-			return length * 1.2 + mood - 14.0 + (6.0 if enemies_of(to).size() > 1 else 0.0)
+			# Eine Pause fällt leichter als ein Friede, aber nicht immer wieder.
+			var price := 14.0
+			if type == "waffenruhe":
+				price = 4.0 + 6.0 * int(r.get("truces", 0))
+				mood *= 0.5
+			return length * 1.2 + mood - price + (6.0 if enemies_of(to).size() > 1 else 0.0)
+		"handel":
+			return float(r.value) + 20.0
 		"pakt":
 			return float(r.value) - 10.0
 		"buendnis":
@@ -1045,6 +1103,8 @@ func willingness(from: String, to: String, type: String) -> float:
 
 ## Leer: Vorschlag möglich.
 func proposal_problem(from: String, to: String, type: String) -> String:
+	if powers.has(to):
+		return Diplomacy.problem(self, from, to, type)
 	var r := rel(from, to)
 	if not empires[to].alive:
 		return "Das Reich ist untergegangen"
@@ -1053,8 +1113,15 @@ func proposal_problem(from: String, to: String, type: String) -> String:
 			if r.status == "krieg": return "Ihr seid schon im Krieg"
 			if r.status == "buendnis": return "Erst das Bündnis auflösen"
 		"frieden":
+			if r.status not in ["krieg", "waffenruhe"]: return "Ihr seid nicht im Krieg"
+			if r.status == "krieg" and turn - int(r.since) < PEACE_AFTER: return "Frühestens %d Runden nach Kriegsbeginn" % PEACE_AFTER
+		"waffenruhe":
 			if r.status != "krieg": return "Ihr seid nicht im Krieg"
-			if turn - int(r.since) < PEACE_AFTER: return "Frühestens %d Runden nach Kriegsbeginn" % PEACE_AFTER
+		"handel":
+			if r.status in ["krieg", "waffenruhe"]: return "Nur im Frieden möglich"
+			if Diplomacy.trades(self, from, to): return "Ihr handelt schon miteinander"
+		"handel_ende":
+			if not Diplomacy.trades(self, from, to): return "Ihr handelt nicht miteinander"
 		"pakt":
 			if r.status != "frieden": return "Nur im Frieden möglich"
 		"buendnis":
@@ -1064,13 +1131,15 @@ func proposal_problem(from: String, to: String, type: String) -> String:
 		"geschenk":
 			if r.status == "krieg": return "Nicht im Krieg"
 			if float(empires[from].credits) < 100.0: return "Kostet 100 Credits"
-	if type in ["frieden", "pakt", "buendnis"] and turn - int(r.get("asked", -99)) < 2:
+	if type in ["frieden", "waffenruhe", "handel", "pakt", "buendnis"] and turn - int(r.get("asked", -99)) < 2:
 		return "Sie haben gerade erst abgelehnt"
 	return ""
 
 
 ## Handlung des Spielers gegenüber einem Reich. Rückgabe: Erfolg.
 func propose(to: String, type: String) -> bool:
+	if powers.has(to):
+		return Diplomacy.act(self, player, to, type)
 	if proposal_problem(player, to, type) != "":
 		return false
 	var r := rel(player, to)
@@ -1082,12 +1151,17 @@ func propose(to: String, type: String) -> bool:
 			r.value -= 20.0
 			_tell("Vertrag mit %s aufgelöst." % GalaxyDB.empire_name(to), "info", -1)
 			return true
+		"handel_ende":
+			r.trade = false
+			r.value -= 10.0
+			_tell("Handel mit %s beendet." % GalaxyDB.empire_name(to), "info", -1)
+			return true
 		"geschenk":
 			me().credits -= 100.0
 			r.value = minf(100.0, float(r.value) + 12.0)
 			return true
 	if willingness(player, to, type) >= 0.0:
-		_set_status(player, to, type)
+		_agree(player, to, type)
 		_tell("%s stimmt zu: %s." % [GalaxyDB.empire_name(to), STATUS_LABEL[type]], "gut", -1)
 		return true
 	r.asked = turn
@@ -1098,10 +1172,10 @@ func propose(to: String, type: String) -> bool:
 func answer_offer(offer: Dictionary, yes: bool) -> void:
 	offers.erase(offer)
 	var r := rel(player, offer.from)
-	if yes and (r.status == "krieg") == (offer.type == "frieden"):
-		_set_status(player, offer.from, offer.type)
+	if yes and _fits(player, offer.from, offer.type):
+		_agree(player, offer.from, offer.type)
 		_tell("%s mit %s geschlossen." % [STATUS_LABEL[offer.type], GalaxyDB.empire_name(offer.from)], "gut", -1)
-	elif not yes and offer.type != "frieden":
+	elif not yes and offer.type not in ["frieden", "waffenruhe"]:
 		r.value -= 5.0
 
 
@@ -1114,8 +1188,8 @@ func ai_propose(from: String, to: String, type: String) -> void:
 		var o := {"type": type, "from": from}
 		offers.append(o)
 		offer_received.emit(o)
-	elif willingness(from, to, type) >= 0.0:
-		_set_status(from, to, type)
+	elif _fits(from, to, type) and willingness(from, to, type) >= 0.0:
+		_agree(from, to, type)
 		_tell("%s und %s: %s." % [GalaxyDB.empire_name(from), GalaxyDB.empire_name(to), STATUS_LABEL[type]], "info", -1)
 
 
@@ -1196,7 +1270,9 @@ func _new_turn() -> void:
 	if not fleets_of(player).is_empty() and not fleets_of(player).any(func(f: Dictionary) -> bool: return f.ships.any(func(s: Dictionary) -> bool: return s.flag)):
 		_new_flagship()
 	GalaxyAI.drift(self)
+	Diplomacy.step(self)
 	_check_empires()
+	GalaxyEvents.step(self)
 	turn_started.emit()
 
 
@@ -1375,7 +1451,7 @@ func _check_empires() -> void:
 	if not me().alive:
 		over = true
 		ended.emit(false)
-	elif systems_of(player).size() >= ceili(systems.size() * GalaxyDB.VICTORY_SHARE) \
+	elif Diplomacy.realm_size(self, player) >= ceili(systems.size() * GalaxyDB.VICTORY_SHARE) \
 			or empires.values().filter(func(e: Dictionary) -> bool: return e.alive).size() == 1:
 		over = true
 		ended.emit(true)
@@ -1523,6 +1599,8 @@ func finish_battle(b: Dictionary, winner_id: int, hulls: Dictionary, stats := {}
 		fleets.erase(win)
 	win.moves = 0.0
 	battle = {}
+	if lose.owner == GalaxyDB.PIRATES:
+		Diplomacy.pirates_beaten(self, win.owner, b.sys)
 	_send_home(lose)
 	var text := "Schlacht um %s: %s besiegt %s. Verluste %d zu %d." % [systems[b.sys].name, GalaxyDB.empire_name(win.owner), GalaxyDB.empire_name(lose.owner),
 		res.lost[win.owner].size(), res.lost[lose.owner].size()]
