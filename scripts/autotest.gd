@@ -2,15 +2,17 @@ class_name AutoTest
 ## Entwicklungshilfen. Aufruf nach "--":
 ##   --autotest=10=1   spielt zehn Schlachten auf Stufe 1 (0 bis 2) ohne Bild und meldet die Ergebnisse
 ##   --autotest=2=1=25=1 dasselbe mit 25 Schiffen der Republik gegen 50, zuletzt die eigene Seite: 0 Republik, 1 Konföderation
+##   --autotest=2=1=12=0=0=3 dasselbe mit Verteidigungsanlagen, zuletzt die Stufe auf der eigenen und auf der feindlichen Seite
 ##   --shots=/ordner   nimmt feste Bilder auf
 
 
-static func simulate(main: Node, runs: int, difficulty: int, size := 0, side := 0) -> void:
+static func simulate(main: Node, runs: int, difficulty: int, size := 0, side := 0, forts := [0, 0]) -> void:
 	var wins := 0
 	for i in runs:
 		seed(1000 + i)
 		var b := Battle.new()
 		b.difficulty = difficulty
+		b.forts = forts
 		b.fleet_size = size if size > 0 else 6
 		if side == 1:
 			b.factions = ["konfoederation", "republik"]
@@ -56,6 +58,8 @@ static func simulate(main: Node, runs: int, difficulty: int, size := 0, side := 
 				if s.alive():
 					print("   ", s.ship_name, " ", s.side, " ", s.position.round(), " ", s.order.type, " v", s.speed, " ziel ", s.target.ship_name if s.target else "-", " frei ", s.clear_shot, " versteckt ", s.hidden)
 		var own := b.enemies_of(1).size()
+		if forts != [0, 0]:
+			print("   Anlagen übrig: %d eigene, %d feindliche" % [b.defenses_of(0).size(), b.defenses_of(1).size()])
 		print("Schlacht %d: %s nach %d s, eigene Schiffe %d, Feinde %d, Flaggschiff %d %%, Funk %d, Bitten %d, %s, %.2f ms" % [
 			i + 1, ("Sieg" if res.won else "Niederlage") if res.done else "KEIN ENDE", int(b.time), own, b.enemies_of(0).size(),
 			int(100.0 * b.flagship.hull / b.flagship.max_hull), stats.funk, stats.bitten,

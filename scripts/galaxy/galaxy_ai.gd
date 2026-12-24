@@ -129,7 +129,7 @@ static func _guard(g: Galaxy, id: String, sys: int) -> float:
 	var p := 0.0
 	for o: Dictionary in g.fleets_at(sys):
 		if g.at_war(id, o.owner):
-			p += g.power(o)
+			p += g.battle_power(o)
 	return p
 
 

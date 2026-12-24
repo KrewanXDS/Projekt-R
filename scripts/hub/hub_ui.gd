@@ -754,6 +754,10 @@ func _system_side(s: Dictionary) -> Control:
 		if not mine and level == 0:
 			continue
 		var info: Dictionary = GalaxyDB.BUILDINGS[b]
+		if b == "festung" and level > 0:
+			items.append(UiKit.wrap("Im Feld: " + DefenseDB.summary(s.owner, level), 420, 14, UiKit.DIM))
+			if g.forts_state(s.id) < 0.995:
+				items.append(UiKit.label("Anlagen beschädigt, %d von %d einsatzbereit" % [g.forts_ready(s.id).size(), g.forts(s.id).size()], 14, UiKit.WARN))
 		var line: Array = [UiKit.wide(UiKit.label(info.label, 16, UiKit.TEXT if level > 0 else UiKit.DIM), 150),
 			UiKit.wide(UiKit.label("Stufe %d" % level if level > 0 else "", 15, UiKit.DIM), 62)]
 		if mine and s.build.get("what", "") == b:
@@ -1063,7 +1067,11 @@ func _p_battle() -> Control:
 	var pair := g.battle_fleets()
 	var cols: Array = []
 	for f: Dictionary in pair:
-		var list: Array = [UiKit.label(GalaxyDB.empire_name(f.owner), 20, GalaxyDB.empire_color(f.owner), true), UiKit.label("%s, Stärke %d" % [f.name, roundi(g.power(f))], 16, UiKit.DIM)]
+		var list: Array = [UiKit.label(GalaxyDB.empire_name(f.owner), 20, GalaxyDB.empire_color(f.owner), true), UiKit.label("%s, Stärke %d" % [f.name, roundi(g.battle_power(f))], 16, UiKit.DIM)]
+		var forts := g.forts_for(f)
+		if not forts.is_empty():
+			var state := _average_hull(forts)
+			list.append(UiKit.row([UiKit.wide(UiKit.label("%d Verteidigungsanlagen" % forts.size() if forts.size() > 1 else "1 Verteidigungsanlage", 16, UiKit.WARN), 300), UiKit.bar(state, UiKit.level_color(state), 70)]))
 		if f.ships.size() > 8:
 			for cls: String in _classes(f):
 				var group: Array = f.ships.filter(func(s: Dictionary) -> bool: return s["class"] == cls)

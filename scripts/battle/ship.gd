@@ -220,7 +220,7 @@ func give_part_order(kind: String, sub := "") -> void:
 
 
 func give_order(type: String, tgt: Ship = null, pos := Vector3.ZERO, yaw := INF) -> void:
-	if state != St.ACTIVE:
+	if state != St.ACTIVE or fixed:
 		return
 	if type == "deckung":
 		var e := battle.nearest_enemy(self)
@@ -292,7 +292,7 @@ func jump_in(pos: Vector3, yaw: float) -> void:
 
 
 func start_retreat() -> void:
-	if state == St.ACTIVE:
+	if state == St.ACTIVE and not fixed:
 		state = St.JUMP_OUT
 		state_time = 0.0
 
@@ -323,6 +323,8 @@ func _ground(dt: float) -> void:
 		hidden = in_nebula and reveal <= 0.0 and (e == null or distance_to(e) > Terrain.NEBULA_SIGHT)
 		clear_shot = _valid(target) and not ground.blocked(position, target.position)
 		_choose_part()
+	if fixed:
+		return
 	var free: Vector3 = ground.clear_of(position, half_size.x + length * 0.12)
 	if free != position:
 		var push := (free - position).limit_length(60.0 * dt)
@@ -363,6 +365,8 @@ func _choose_part() -> void:
 
 
 func _steer(dt: float) -> void:
+	if fixed:
+		return
 	var want := forward()
 	var want_speed := 0.0
 	var top := float(spec.speed) * mod_speed()
@@ -942,7 +946,7 @@ func take_hit(dmg: float, at: Vector3, sub: String, kind: String, by: Ship) -> v
 	if rest <= 0.5:
 		return
 	battle.fx.hull_hit(at, rest)
-	var on_hull := rest * ShipDB.ARMOR[f]
+	var on_hull := rest * (1.0 if fixed else ShipDB.ARMOR[f])      # Anlagen haben kein schwaches Heck
 	# Ungezielte Treffer beschädigen manchmal, was gerade an der Stelle sitzt.
 	if sub == "" and not parts.is_empty() and randf() < 0.3:
 		sub = _part_near(at)

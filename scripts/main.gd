@@ -49,7 +49,8 @@ var menu_time := 0.0
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--autotest"):
-			AutoTest.simulate(self, int(a.get_slice("=", 1)), int(a.get_slice("=", 2)), int(a.get_slice("=", 3)), int(a.get_slice("=", 4)))
+			AutoTest.simulate(self, int(a.get_slice("=", 1)), int(a.get_slice("=", 2)), int(a.get_slice("=", 3)), int(a.get_slice("=", 4)),
+				[int(a.get_slice("=", 5)), int(a.get_slice("=", 6))])
 			return
 	randomize()
 	space = Space.new()
@@ -533,7 +534,7 @@ func ship_at(p: Vector2, tolerance := 34.0) -> Ship:
 	var best: Ship = null
 	var bd := INF
 	for s in battle.ships:
-		if not s.visible or not s.alive() or cam.is_position_behind(s.position) or (s.is_flagship and not bird_view) or (s.hidden and s.side == 1):
+		if not s.visible or not s.alive() or cam.is_position_behind(s.position) or (s.is_flagship and not bird_view) or (s.hidden and s.side == 1) or (s.fixed and s.side == 0):
 			continue
 		var d := cam.unproject_position(s.position).distance_to(p)
 		var px := s.length * 0.5 * h / (cam.global_position.distance_to(s.position) * 2.0 * tan(deg_to_rad(cam.fov) * 0.5))
@@ -649,7 +650,7 @@ func _select_box(r: Rect2, add: bool) -> void:
 			selection.append(s)
 		return
 	for s in battle.ships:
-		if s.side == 0 and s.alive() and not bird.is_position_behind(s.position) and r.has_point(bird.unproject_position(s.position)):
+		if s.side == 0 and not s.fixed and s.alive() and not bird.is_position_behind(s.position) and r.has_point(bird.unproject_position(s.position)):
 			var h := _head(s)
 			if h.is_flagship:
 				flag_selected = true
@@ -716,7 +717,7 @@ func _drag(p: Vector2) -> void:
 
 func _push_apart(s: Ship) -> void:
 	for o in battle.ships:
-		if o == s or o.side != 0 or o.group != "" or o.lead or not o.visible:
+		if o == s or o.side != 0 or o.fixed or o.group != "" or o.lead or not o.visible:
 			continue
 		var d := s.position - o.position
 		d.y = 0

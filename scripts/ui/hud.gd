@@ -399,12 +399,12 @@ func _ship_marker(s: Ship, selected: bool) -> void:
 	var top := p + Vector2(0, -r - 12)
 	if s.hidden:
 		label += " (verborgen)"
-	if s.lead == null or is_target or b.ships.size() < 14:
+	if s.lead == null and not s.fixed or is_target or b.ships.size() < 14:
 		text(top + Vector2(-120, -10), label, 16, c, bold, HORIZONTAL_ALIGNMENT_CENTER, 240)
 	if main.mode == Main.Mode.BATTLE:
 		bar(Rect2(top + Vector2(-32, -5), Vector2(64, 3)), s.shield_ratio(), SHIELD)
 		bar(Rect2(top + Vector2(-32, 0), Vector2(64, 3)), s.hull / s.max_hull, hull_color(s.hull / s.max_hull))
-	elif s.lead == null or b.ships.size() < 14:
+	elif s.lead == null and not s.fixed or b.ships.size() < 14:
 		text(top + Vector2(-120, 6), s.spec.label, 13, DIM, font, HORIZONTAL_ALIGNMENT_CENTER, 240)
 
 
@@ -792,7 +792,7 @@ func _end() -> void:
 	var saved := 0
 	var shown := 0
 	for s in b.ships:
-		if s.side != 0:
+		if s.side != 0 or s.fixed:
 			continue
 		if s.info.get("captain", "") == "" and shown > 0 or shown >= 7:
 			others += 1
