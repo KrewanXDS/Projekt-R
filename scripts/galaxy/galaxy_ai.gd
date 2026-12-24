@@ -149,7 +149,7 @@ static func _goal(g: Galaxy, id: String, f: Dictionary, taken: Dictionary) -> in
 				continue
 			worth = 4.0
 		elif s.owner == "" or g.at_war(id, s.owner):
-			var border: bool = s.lanes.any(func(n: int) -> bool: return g.systems[n].owner == id)
+			var border: bool = s.lanes.any(func(n: int) -> bool: return _near(g, id, n))
 			if not border:
 				continue
 			worth = 1.6 if s.owner == "" else (3.0 if s.capital else 2.2)
@@ -169,6 +169,12 @@ static func _goal(g: Galaxy, id: String, f: Dictionary, taken: Dictionary) -> in
 	# Nichts zu tun: heim zur Hauptstadt und dort sammeln.
 	var cap: int = g.empires[id].capital
 	return cap if f.at != cap and f.ships.size() < stack_size(g, id) / 2 else -1
+
+
+## Eigenes System oder das einer kleineren Macht direkt daneben. Hinter ihr geht es weiter, sie lässt alle durch.
+static func _near(g: Galaxy, id: String, n: int) -> bool:
+	return g.systems[n].owner == id or (g.powers.has(g.systems[n].owner)
+		and g.systems[n].lanes.any(func(m: int) -> bool: return g.systems[m].owner == id))
 
 
 static func _diplomacy(g: Galaxy, id: String) -> void:

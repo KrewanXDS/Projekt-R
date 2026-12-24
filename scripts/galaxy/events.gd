@@ -38,7 +38,6 @@ static func start(g: Galaxy, context: Dictionary) -> void:
 	if g.events_seen.size() > EventsDB.MEMORY:
 		g.events_seen.pop_front()
 	g.event_next = g.turn + g.rng.randi_range(EventsDB.EVERY[0], EventsDB.EVERY[1])
-	g.event_started.emit()
 
 
 static func _any(g: Galaxy, list: Array) -> Variant:
