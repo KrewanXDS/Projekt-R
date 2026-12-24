@@ -2,8 +2,9 @@ class_name Fx
 extends Node3D
 ## Effekte mit einem MultiMesh. Jeder Eintrag ist ein zur Kamera gedrehtes Quadrat.
 
-const MAX := 600
-enum T { FLASH, FIRE, RING, HYPER }
+const MAX := 1100
+const SMOKE_MAX := 750         # darüber hinaus kein weiterer Rauch, Einschläge gehen vor
+enum T { FLASH, FIRE, RING, HYPER, SMOKE }
 
 class P:
 	var pos: Vector3
@@ -72,6 +73,12 @@ func hull_hit(pos: Vector3, dmg: float) -> void:
 	_add(T.FIRE, pos, clampf(sqrt(dmg) * 3.2, 7.0, 45.0), randf_range(0.5, 0.9), Color.WHITE, _rnd() * 9.0)
 
 
+## Rauchwolke, die an ihrem Ort bleibt. Aus vielen wird die Fahne hinter einem fahrenden Schiff.
+func smoke(pos: Vector3, size: float, life: float) -> void:
+	if parts.size() < SMOKE_MAX:
+		_add(T.SMOKE, pos, size, life, Color.WHITE, _rnd() * size * 0.05 + Vector3(0, size * 0.22, 0))
+
+
 func explosion(pos: Vector3, size: float, ring := true) -> void:
 	_add(T.FIRE, pos, size, randf_range(0.9, 1.5), Color.WHITE, _rnd() * size * 0.1)
 	_add(T.FLASH, pos, size * 1.8, 0.25, Color(1.0, 0.7, 0.4))
@@ -107,6 +114,8 @@ func ship_death(s: Ship) -> void:
 			explosion(s.global_transform * q, s.length * randf_range(0.10, 0.2), false))
 	battle.after(2.3, func() -> void:
 		explosion(s.position, s.length * 0.75)
+		for i in 9:
+			smoke(s.global_transform * (_rnd() * s.half_size * 0.8), s.length * randf_range(0.16, 0.3), randf_range(5.0, 9.0))
 		_add(T.RING, s.position, s.length * 3.2, 2.2, Color(1.0, 0.6, 0.35))
 		light.position = s.position + Vector3(0, s.length * 0.4, 0)
 		light.omni_range = s.length * 6.0

@@ -17,6 +17,8 @@ var engine_mat: ShaderMaterial
 var hits: Array[Vector4] = []
 var hit_i := 0
 var burn_t := 0.0
+var smoke_t := 0.0
+var wounds: Array[Vector3] = []          # hier brennt das Schiff, sobald der Rumpf schwer beschädigt ist
 var wreck_t := 1.0
 
 
@@ -83,14 +85,14 @@ func _add_engines(list: Array, f: Dictionary) -> void:
 		var fm := CylinderMesh.new()
 		fm.top_radius = r * 0.95
 		fm.bottom_radius = r * 0.10
-		fm.height = r * 7.0
+		fm.height = r * 2.6
 		fm.cap_top = false
 		fm.cap_bottom = false
 		fm.radial_segments = 24
 		flame.mesh = fm
 		flame.material_override = engine_mat
 		flame.rotation.x = -PI * 0.5
-		flame.position = e[0] + Vector3(0, 0, r * 4.2)
+		flame.position = e[0] + Vector3(0, 0, r * 2.0)
 		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(flame)
 		_nozzles.append([disc, flame])
@@ -329,6 +331,17 @@ func step(dt: float) -> void:
 			burn_t = randf_range(0.25, 1.1) * (0.5 + h)
 			var q := Vector3(randf_range(-0.6, 0.6), randf_range(-0.2, 0.6), randf_range(-0.7, 0.8)) * half_size
 			ship.battle.fx.explosion(ship.global_transform * q, ship.length * randf_range(0.03, 0.08), false)
+	smoke_t -= dt
+	if h < 0.6 and smoke_t <= 0.0:
+		smoke_t = randf_range(0.22, 0.34)
+		if wounds.is_empty():
+			for i in 3:
+				wounds.append(Vector3(randf_range(-0.45, 0.45), 0.7, [-0.1, 0.45, -0.55][i] + randf_range(-0.12, 0.12)) * half_size)
+		for i in (1 if h > 0.4 else (2 if h > 0.2 else 3)):
+			var at := ship.global_transform * wounds[i]
+			ship.battle.fx.smoke(at, clampf(ship.length * 0.13, 20.0, 120.0) * randf_range(0.8, 1.2), randf_range(3.5, 5.5))
+			if randf() < 0.4:
+				ship.battle.fx.hull_hit(at, clampf(ship.length * 0.3, 30.0, 200.0))
 	wreck_t -= dt
 	if wreck_t <= 0.0 and not ship.parts.is_empty():
 		wreck_t = randf_range(0.5, 1.0)

@@ -10,6 +10,6 @@ void fragment() {
 	float flick = 0.92 + 0.08 * sin(TIME * 41.0 + UV.x * 12.0);
 	float rim = pow(abs(dot(normalize(NORMAL), VIEW)), 1.6);
 	float a = pow(1.0 - t, 2.2) * rim * power * flick;
-	ALBEDO = mix(tint * 2.5, vec3(4.0), pow(1.0 - t, 6.0) * 0.8);
+	ALBEDO = mix(tint * 2.2, vec3(3.0), pow(1.0 - t, 6.0) * 0.6);
 	ALPHA = clamp(a, 0.0, 1.0);
 }

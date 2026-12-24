@@ -330,6 +330,9 @@ func _ground(dt: float) -> void:
 				battle.fx.hull_hit(position - push.normalized() * half_size.x, 90.0)
 		position += push
 		speed = move_toward(speed, 12.0, dt * 20.0)
+	var apart := battle.squeeze(self)
+	apart.y = 0.0
+	position += apart.limit_length(55.0) * minf(1.0, dt * 1.5)
 	position += ground.pull(position) * dt
 	if not ground.hole.is_empty() and position.distance_to(ground.hole.pos) < float(ground.hole.r) + 130.0:
 		take_hit(max_hull * 0.06 * dt, position + forward() * 10.0, "", "sog", null)
