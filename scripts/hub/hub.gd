@@ -187,24 +187,32 @@ func _update_ships() -> void:
 	var others := []
 	for s: Dictionary in flag_fleet().get("ships", []):
 		if not s.flag and others.size() < ESCORT.size():
-			others.append(s["class"])
-	var key := "%s %s %s" % [galaxy.player, cls, others]
+			others.append({"name": "Begleiter", "class": s["class"], "outfit": s.get("outfit", {})})
+	var outfit: Dictionary = own.get("outfit", {})
+	if flagship:
+		flagship.visual.repaint(livery())
+	var key := "%s %s %s %s" % [galaxy.player, cls, outfit, others]
 	if key == _fleet_look:
 		return
 	_fleet_look = key
 	for e in escorts:
 		e.queue_free()
 	escorts.clear()
-	if flagship == null or flagship.cls != cls or flagship.faction != galaxy.player:
-		_build_bridge(cls, own.get("name", "Morgenstern"))
+	if flagship == null or flagship.cls != cls or flagship.faction != galaxy.player or flagship.info.outfit != outfit:
+		_build_bridge(cls, own.get("name", "Morgenstern"), outfit)
 	for i in others.size():
 		var e := Ship.new()
 		add_child(e)
-		e.setup(null, {"name": "Begleiter", "class": others[i], "pos": ESCORT[i]}, 0, galaxy.player)
+		e.setup(null, others[i].merged({"pos": ESCORT[i]}), 0, galaxy.player)
 		escorts.append(e)
 
 
-func _build_bridge(cls: String, ship_name: String) -> void:
+## Eigene Farben des Mutterschiffs, leer sind die der Fraktion.
+func livery() -> Dictionary:
+	return galaxy.me().get("livery", {})
+
+
+func _build_bridge(cls: String, ship_name: String, outfit: Dictionary) -> void:
 	var yaw := 0.0
 	var pitch := -0.12
 	var walker := Vector3(0, 0, 3.4)
@@ -220,7 +228,7 @@ func _build_bridge(cls: String, ship_name: String) -> void:
 	labels.clear()
 	flagship = Ship.new()
 	add_child(flagship)
-	flagship.setup(null, {"name": ship_name, "class": cls, "pos": Vector3.ZERO}, 0, galaxy.player)
+	flagship.setup(null, {"name": ship_name, "class": cls, "pos": Vector3.ZERO, "outfit": outfit, "paint": livery()}, 0, galaxy.player)
 	bridge = Bridge.new()
 	flagship.add_child(bridge)
 	bridge.seated = seated
@@ -416,6 +424,8 @@ func _table_view() -> Transform3D:
 
 
 func _pan_keys(dt: float) -> void:
+	if get_viewport().gui_get_focus_owner() is LineEdit:
+		return                       # hier wird gerade getippt
 	var v := Vector2.ZERO
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): v.y -= 1.0
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.y += 1.0
@@ -532,6 +542,7 @@ func battle_setup() -> Dictionary:
 			mods.shield *= site.shield
 			var captain: Dictionary = ship.captain
 			ships.append({"id": ship.id, "name": ship.name, "class": ship["class"], "hull": ship.hull, "mods": mods,
+				"outfit": ship.get("outfit", {}), "paint": livery() if ship.flag else {},
 				"captain": captain.get("persona", "") if i == 0 and k > 0 else "",
 				"captain_name": captain.get("name", "Erster Offizier"), "trust": captain.get("trust", 0.7)})
 		out["player" if i == 0 else "enemy"] = {"faction": f.owner, "mods": galaxy.combat_mods(f.owner), "ships": ships}
@@ -746,7 +757,7 @@ func action(a: String) -> void:
 				toggle_view()
 			else:
 				use_station()
-		"forschung", "schiffbau", "flotten", "diplomatie", "reich", "logbuch":
+		"forschung", "schiffbau", "ausruestung", "flotten", "diplomatie", "reich", "logbuch":
 			ui.toggle_panel(a)
 			sound.ui("order")
 		"optionen": ui.show_popup("optionen")

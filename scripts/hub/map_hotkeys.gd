@@ -14,6 +14,7 @@ const LIST := [
 	["Stationen", [
 		["forschung", [KEY_F], "F", "Forschung"],
 		["schiffbau", [KEY_P], "P", "Schiffbau"],
+		["ausruestung", [KEY_I], "I", "Ausrüstung, Farben und Name"],
 		["flotten", [KEY_G], "G", "Flotten"],
 		["diplomatie", [KEY_K], "K", "Diplomatie und Kriege"],
 		["reich", [KEY_R], "R", "Reich und Planeten"],
