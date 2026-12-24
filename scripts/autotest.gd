@@ -160,6 +160,8 @@ static func shots(m: Main, dir: String) -> void:
 		m.start_deploy()
 		if i == 3:
 			await _shot(m, dir + "/12_gross_aufstellung.png", 0.0)
+			await _try_deploy(m)
+			await _shot(m, dir + "/12b_gross_geaendert.png", 0.0)
 		m.start_battle()
 		m.battle.autopilot = true
 		_run(m, 45.0)
@@ -169,6 +171,46 @@ static func shots(m: Main, dir: String) -> void:
 		m.bird.snap()
 		await _shot(m, dir + "/12_gelaende%d.png" % i, 0.1)
 	m.get_tree().quit()
+
+
+## Zieht im Aufmarsch Karten mit der Maus und prüft, ob die Verbände danach stimmen.
+static func _try_deploy(m: Main) -> void:
+	var b := m.battle
+	var d := m.hud.deploy
+	var drag := func(from: Vector2, to: Vector2) -> void:
+		for down in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = down
+			e.position = from if down else to
+			m._unhandled_input(e)
+		m.hud.queue_redraw()
+	var card := func(wing: int, wait: bool) -> Vector2:
+		return d.cards.filter(func(c: Dictionary) -> bool: return c.wing == wing and c.wait == wait)[0].rect.get_center()
+	var zone := func(wing: int, wait: bool, seat: bool) -> Vector2:
+		return d.zones.filter(func(z: Dictionary) -> bool: return z.wing == wing and z.wait == wait and z.seat == seat)[0].rect.get_center()
+	var n0 := b.members(0).size()
+	drag.call(card.call(0, true), zone.call(1, true, false))
+	await _frame(m, "")
+	_expect(b.members(0).size() == n0 - 1, "Karte wechselt in die Reserve eines Kommandanten")
+	drag.call(card.call(0, true), zone.call(0, false, false))
+	await _frame(m, "")
+	_expect(b.field_count() == b.field_max(0) and d.note != "", "Ein volles Feld nimmt nichts mehr auf")
+	drag.call(card.call(0, false), zone.call(0, true, false))
+	await _frame(m, "")
+	drag.call(card.call(2, true), Vector2(900, 600))
+	await _frame(m, "")
+	_expect(b.field_count() == b.field_max(0), "Reserve lässt sich aufs Feld ziehen")
+	var old := b.head(1)
+	drag.call(card.call(1, false), zone.call(1, false, true))
+	await _frame(m, "")
+	_expect(b.head(1) != old and old.captain == null and old.lead == b.head(1), "Kommandant wechselt das Flaggschiff")
+	b.set_far(2, true)
+	b.captains[0].plan = "flanke"
+
+
+static func _expect(ok: bool, what: String) -> void:
+	print(("Bild 11 geprüft: " if ok else "SCRIPT ERROR Bild 11 FEHLER: ") + what)
 
 
 static func b_over(m: Main) -> bool:

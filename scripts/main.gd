@@ -121,10 +121,10 @@ func start_deploy() -> void:
 	mode = Mode.DEPLOY
 	bird_view = true
 	bird.current = true
-	bird.focus = Vector3(500, 0, 350)
+	bird.focus = Vector3(0, 0, 1500)
 	bird.turn = 0.0
 	bird.tilt = deg_to_rad(66)
-	bird.zoom = 8300.0
+	bird.zoom = 8000.0
 	bird.snap()
 	deploy_ship = null
 	deploy_group = ""
