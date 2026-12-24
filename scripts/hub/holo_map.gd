@@ -15,6 +15,15 @@ var trips := {}                      # Flotten-ID -> Array[[von, nach]], noch ni
 var pace := 0.45                     # Sekunden je Sprung
 var _trip_t := {}
 var _content: Node3D
+var _lane_mesh: MeshInstance3D
+var _area: SubViewport               # zeichnet die Gebiete in eine Textur
+var _area_mat: ShaderMaterial
+var _fill: Array[PackedInt32Array] = []   # Dreiecke zwischen benachbarten Systemen
+var name_spots := {}                 # Reich -> Ort seines Namens auf dem Tisch
+var _drawn := ""                     # Besitz, für den die Textur gilt
+
+const AREA_SIZE := 1024
+const FILL_REACH := 1.7              # größter Umkreis eines gefüllten Dreiecks in GalaxyGen.SPACING
 
 
 func _ready() -> void:
@@ -28,6 +37,21 @@ func _ready() -> void:
 	disc.material_override = disc_mat
 	_plain(disc)
 	add_child(disc)
+	_area = SubViewport.new()
+	_area.size = Vector2i(AREA_SIZE, AREA_SIZE)
+	_area.disable_3d = true
+	_area.use_hdr_2d = true          # Abstände brauchen mehr als 8 Bit
+	_area.transparent_bg = true
+	_area.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var rect := ColorRect.new()
+	rect.size = Vector2(AREA_SIZE, AREA_SIZE)
+	_area_mat = ShaderMaterial.new()
+	_area_mat.shader = preload("res://shaders/territory.gdshader")
+	_area_mat.set_shader_parameter("radius", RADIUS)
+	rect.material = _area_mat
+	_area.add_child(rect)
+	add_child(_area)
+	disc_mat.set_shader_parameter("territory", _area.get_texture())
 
 
 func _plain(m: GeometryInstance3D) -> void:
@@ -49,8 +73,20 @@ func show_galaxy(g: Galaxy) -> void:
 	for s: Dictionary in g.systems:
 		far = maxf(far, (s.pos as Vector2).length())
 	scale_k = RADIUS * 0.90 / far
-	disc_mat.set_shader_parameter("reach", GalaxyGen.SPACING * scale_k * 0.95)
-	_lanes()
+	for m: ShaderMaterial in [disc_mat, _area_mat]:
+		m.set_shader_parameter("reach", GalaxyGen.SPACING * scale_k * 1.05)
+	_find_fill()
+	_drawn = ""
+	_lane_mesh = MeshInstance3D.new()
+	var lane_mat := StandardMaterial3D.new()
+	lane_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lane_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	lane_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	lane_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	lane_mat.vertex_color_use_as_albedo = true
+	_lane_mesh.material_override = lane_mat
+	_plain(_lane_mesh)
+	_content.add_child(_lane_mesh)
 	var sphere := SphereMesh.new()
 	sphere.radius = 1.0
 	sphere.height = 2.0
@@ -99,34 +135,114 @@ func show_galaxy(g: Galaxy) -> void:
 	refresh([], -1)
 
 
-func _lanes() -> void:
+## Nachbarschaft der Systeme. Dreiecke am Rand der Galaxie mit weit entfernten Ecken fallen weg.
+func _find_fill() -> void:
+	_fill.clear()
+	var points := PackedVector2Array(galaxy.systems.map(func(s: Dictionary) -> Vector2: return s.pos))
+	var tri := Geometry2D.triangulate_delaunay(points)
+	for i in range(0, tri.size(), 3):
+		var a := points[tri[i]]
+		var b := points[tri[i + 1]]
+		var c := points[tri[i + 2]]
+		var area := absf((b - a).cross(c - a)) * 0.5
+		if area > 0.0 and a.distance_to(b) * b.distance_to(c) * c.distance_to(a) / (4.0 * area) < GalaxyGen.SPACING * FILL_REACH:
+			_fill.append(PackedInt32Array([tri[i], tri[i + 1], tri[i + 2]]))
+
+
+## Routen in der Farbe des Reichs, dem beide Enden gehören.
+func _draw_lanes() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for s: Dictionary in galaxy.systems:
 		for n: int in s.lanes:
 			if n < s.id:
 				continue
+			var o: Dictionary = galaxy.systems[n]
 			var a := to_table(s.pos)
-			var b := to_table(galaxy.systems[n].pos)
+			var b := to_table(o.pos)
 			var d := (b - a).normalized()
 			# Routen an Knotenpunkten sind breiter, dort reist man schneller.
-			var fast: bool = s.hub or galaxy.systems[n].hub
-			var w := d.cross(Vector3.UP) * (0.0032 if fast else 0.0013)
+			var fast: bool = s.hub or o.hub
+			var w := d.cross(Vector3.UP) * (0.0030 if fast else 0.0014)
+			var c := Color(0.42, 0.56, 0.72, 0.30)
+			if s.owner != "" and s.owner == o.owner:
+				c = Color(GalaxyDB.empire_color(s.owner).lerp(Color.WHITE, 0.25), 0.55)
+			st.set_color(c.srgb_to_linear())
 			a += d * 0.032 + Vector3(0, 0.003, 0)
 			b += -d * 0.032 + Vector3(0, 0.003, 0)
 			for p: Vector3 in [a - w, a + w, b + w, a - w, b + w, b - w]:
 				st.add_vertex(p)
-	var m := MeshInstance3D.new()
-	m.mesh = st.commit()
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(0.45, 0.72, 1.0, 0.42)
-	m.material_override = mat
-	_plain(m)
-	_content.add_child(m)
+	_lane_mesh.mesh = st.commit()
+
+
+## Möglichst mittig im Reich, aber mit Abstand zu den Systemen und ihren Namen.
+func _name_spot(id: String) -> Vector3:
+	var middle := Vector2.ZERO
+	var own := galaxy.systems_of(id)
+	for s: Dictionary in own:
+		middle += s.pos / own.size()
+	var best := middle
+	var top := -INF
+	for t in _fill:
+		if galaxy.systems[t[0]].owner != id or galaxy.systems[t[1]].owner != id or galaxy.systems[t[2]].owner != id:
+			continue
+		var p: Vector2 = (galaxy.systems[t[0]].pos + galaxy.systems[t[1]].pos + galaxy.systems[t[2]].pos) / 3.0
+		var free := INF
+		for s: Dictionary in galaxy.systems:
+			for below in [0.0, 22.0]:          # auch der Schriftzug unter dem System zählt
+				free = minf(free, ((s.pos as Vector2 + Vector2(0, below) - p) * Vector2(0.45, 1.0)).length())
+		if free - p.distance_to(middle) * 0.15 > top:
+			top = free - p.distance_to(middle) * 0.15
+			best = p
+	return to_table(best)
+
+
+## Rechnet die Gebiete neu, wenn sich Besitz oder Belagerungen geändert haben.
+func _draw_area() -> void:
+	var order := galaxy.empires.keys()
+	var key := ""
+	for s: Dictionary in galaxy.systems:
+		key += "%d%s," % [order.find(s.owner), "" if s.occ.is_empty() else "!"]
+	if key == _drawn:
+		return
+	_drawn = key
+	_draw_lanes()
+	var data := PackedVector4Array()
+	data.resize(48)
+	var bands := PackedVector4Array()
+	var band_owner := PackedFloat32Array()
+	for s: Dictionary in galaxy.systems:
+		var p := to_table(s.pos)
+		data[s.id] = Vector4(p.x, p.z, order.find(s.owner), 0.0 if s.occ.is_empty() else 1.0)
+		for n: int in s.lanes:
+			if n > s.id and s.owner != "" and galaxy.systems[n].owner == s.owner:
+				var q := to_table(galaxy.systems[n].pos)
+				bands.append(Vector4(p.x, p.z, q.x, q.z))
+				band_owner.append(order.find(s.owner))
+	var tri_ab := PackedVector4Array()
+	var tri_c := PackedVector4Array()
+	for t in _fill:
+		var owner: String = galaxy.systems[t[0]].owner
+		if owner != "" and galaxy.systems[t[1]].owner == owner and galaxy.systems[t[2]].owner == owner:
+			tri_ab.append(Vector4(data[t[0]].x, data[t[0]].y, data[t[1]].x, data[t[1]].y))
+			tri_c.append(Vector4(data[t[2]].x, data[t[2]].y, order.find(owner), 0.0))
+	_area_mat.set_shader_parameter("count", galaxy.systems.size())
+	_area_mat.set_shader_parameter("band_count", bands.size())
+	_area_mat.set_shader_parameter("tri_count", tri_ab.size())
+	bands.resize(144)
+	band_owner.resize(144)
+	tri_ab.resize(96)
+	tri_c.resize(96)
+	_area_mat.set_shader_parameter("systems", data)
+	_area_mat.set_shader_parameter("bands", bands)
+	_area_mat.set_shader_parameter("band_owner", band_owner)
+	_area_mat.set_shader_parameter("tri_ab", tri_ab)
+	_area_mat.set_shader_parameter("tri_c", tri_c)
+	_area.render_target_update_mode = SubViewport.UPDATE_ONCE
+	name_spots.clear()
+	for id: String in order:
+		if galaxy.systems_of(id).size() >= 3:
+			name_spots[id] = _name_spot(id)
 
 
 ## Shader rechnen linear, ohne Umrechnung wirken die Farben blass.
@@ -143,16 +259,12 @@ func to_table(p: Vector2) -> Vector3:
 func refresh(selected_fleets: Array, selected_system: int) -> void:
 	seen = galaxy.seen_systems(galaxy.player)
 	var order := galaxy.empires.keys()
-	var data := PackedVector4Array()
-	data.resize(48)
 	var colors := PackedVector3Array()
 	colors.resize(8)
 	for i in order.size():
 		var c := GalaxyDB.empire_color(order[i])
 		colors[i] = _tint(c)
 	for s: Dictionary in galaxy.systems:
-		var p := to_table(s.pos)
-		data[s.id] = Vector4(p.x, p.z, order.find(s.owner), s.occ.get("progress", 0.0))
 		var rm: ShaderMaterial = nodes[s.id].ring
 		var c := GalaxyDB.empire_color(s.owner)
 		rm.set_shader_parameter("tint", _tint(c))
@@ -162,9 +274,9 @@ func refresh(selected_fleets: Array, selected_system: int) -> void:
 		if not s.occ.is_empty():
 			var o := GalaxyDB.empire_color(s.occ.by)
 			rm.set_shader_parameter("occ_tint", _tint(o))
-	disc_mat.set_shader_parameter("systems", data)
 	disc_mat.set_shader_parameter("colors", colors)
-	disc_mat.set_shader_parameter("count", galaxy.systems.size())
+	disc_mat.set_shader_parameter("front", 1.0 if order.size() > 1 and galaxy.at_war(order[0], order[1]) else 0.0)
+	_draw_area()
 	for id: int in ships:
 		(ships[id].material_override as ShaderMaterial).set_shader_parameter("strength", 1.7 if id in selected_fleets else 0.9)
 
