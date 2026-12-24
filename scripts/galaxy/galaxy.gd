@@ -210,12 +210,17 @@ const SWARM := 1.13
 
 
 func ship_power(owner: String, s: Dictionary, m := {}) -> float:
-	var c: Dictionary = ShipDB.CLASSES[s["class"]]
+	var c := OutfitDB.spec(s["class"], s.get("outfit", {}))
 	if m.is_empty():
 		m = ship_mods(owner, s["class"])
-	var guns := float(c.laser) * 8.5 + float(c.kanone) * 12.4 + float(c.torpedo) * 8.0 + float(GalaxyDB.SHIPS.get(s["class"], {}).get("support", 0.0))
+	var guns := (float(c.laser) * 8.5 + float(c.kanone) * 12.4) * OutfitDB.gun_factor(c.fit) + float(c.torpedo) * 8.0 + float(GalaxyDB.SHIPS.get(s["class"], {}).get("support", 0.0))
 	var body := float(c.hull) * float(m.hull) * float(s.hull) + 4.0 * float(c.shield) * float(m.shield) * 0.6
-	return sqrt(guns * float(m.dmg) * body) / 10.0 * (1.0 if c.faction == "republik" else SWARM)
+	# Tempo, Wendigkeit und Flugabwehr zählen nur etwas gegenüber der Serie.
+	var base: Dictionary = ShipDB.CLASSES[s["class"]]
+	var agile := 0.2 * (float(c.speed) / maxf(1.0, base.speed) - 1.0) + 0.08 * (float(c.turn) / maxf(1.0, base.turn) - 1.0) + 0.05 * (float(c.pd) / float(base.pd) - 1.0)
+	if base.role == DefenseDB.ROLE:
+		agile = 0.0
+	return sqrt(guns * float(m.dmg) * body) / 10.0 * (1.0 + agile) * float(c.fit.worth) * (1.0 if c.faction == "republik" else SWARM)
 
 
 func power(f: Dictionary) -> float:
@@ -308,7 +313,7 @@ func empire_power(id: String) -> float:
 func fleet_range(f: Dictionary) -> float:
 	var v := INF
 	for s: Dictionary in f.ships:
-		v = minf(v, GalaxyDB.SHIPS[s["class"]].range)
+		v = minf(v, float(GalaxyDB.SHIPS[s["class"]].range) * float(OutfitDB.spec(s["class"], s.get("outfit", {})).fit.jump))
 	return v * (1.0 + tech(f.owner, "antrieb") + perk(f.owner, "tempo"))
 
 
@@ -574,6 +579,9 @@ func ship_cost(s: Dictionary, cls: String) -> Dictionary:
 	var out := {}
 	for r: String in GalaxyDB.SHIPS[cls].cost:
 		out[r] = roundi(float(GalaxyDB.SHIPS[cls].cost[r]) * k)
+	var extra := OutfitDB.change_cost(cls, {}, design(s.owner, cls))
+	for r: String in extra:
+		out[r] += extra[r]
 	return out
 
 
@@ -612,7 +620,7 @@ func order_ship(sys: int, cls: String) -> bool:
 	var cost := ship_cost(s, cls)
 	_pay(s.owner, cost)
 	var work: float = GalaxyDB.SHIPS[cls].work
-	s.yard.append({"class": cls, "left": work, "total": work, "cost": cost})
+	s.yard.append({"class": cls, "left": work, "total": work, "cost": cost, "outfit": design(s.owner, cls).duplicate()})
 	return true
 
 
@@ -621,6 +629,87 @@ func cancel_ship(sys: int, index: int) -> void:
 	if index < s.yard.size():
 		_pay(s.owner, s.yard[index].cost, -1.0)
 		s.yard.remove_at(index)
+
+
+# --- Ausrüstung -----------------------------------------------------------------
+# Der Spieler legt je Klasse einen Bauplan fest, neue Schiffe entstehen danach. Vorhandene rüstet eine eigene Werft um.
+# Die Schlüssel "outfit", "designs" und "livery" fehlen in älteren Spielständen, deshalb immer mit get() lesen.
+
+func design(id: String, cls: String) -> Dictionary:
+	return empires[id].get("designs", {}).get(cls, {}) if empires.has(id) else {}
+
+
+## Leer: Bauteil ist erforscht und passt zur Klasse.
+func item_problem(id: String, cls: String, slot: String, item: String) -> String:
+	if not OutfitDB.fits(cls, slot, item):
+		return "Passt nicht auf diese Klasse"
+	var needs: Array = OutfitDB.item(slot, item).get("needs", [])
+	if not needs.is_empty() and int(empires[id].tech[needs[0]]) < int(needs[1]):
+		return "Braucht Forschung %s Stufe %d" % [GalaxyDB.TECHS[needs[0]].label, needs[1]]
+	return ""
+
+
+func set_design(cls: String, slot: String, item: String) -> bool:
+	if item_problem(player, cls, slot, item) != "":
+		return false
+	var plan := design(player, cls).duplicate()
+	plan[slot] = item
+	var all: Dictionary = me().get_or_add("designs", {})
+	all[cls] = OutfitDB.clean(plan)
+	return true
+
+
+func at_yard(f: Dictionary) -> bool:
+	var s: Dictionary = systems[f.at]
+	return s.owner == f.owner and int(s.buildings.get("werft", 0)) > 0 and s.occ.is_empty()
+
+
+## Eigene Schiffe einer Klasse mit anderer Ausrüstung als im Bauplan, ohne das Flaggschiff. here: an einer Werft, away: unterwegs.
+func outdated(cls: String) -> Dictionary:
+	var out := {"here": [], "away": []}
+	for f: Dictionary in fleets_of(player):
+		for s: Dictionary in f.ships:
+			if s["class"] == cls and not s.flag and OutfitDB.clean(s.get("outfit", {})) != design(player, cls):
+				out["here" if at_yard(f) else "away"].append(s)
+	return out
+
+
+func refit_cost(ships: Array, outfit: Dictionary) -> Dictionary:
+	var out := {"credits": 0, "metall": 0}
+	for s: Dictionary in ships:
+		var c := OutfitDB.change_cost(s["class"], s.get("outfit", {}), outfit)
+		for r: String in c:
+			out[r] += c[r]
+	return out
+
+
+func refit_problem(ships: Array, outfit: Dictionary) -> String:
+	if ending or not battle.is_empty():
+		return "Erst wieder in deinem Zug"
+	if ships.is_empty():
+		return "Kein Schiff an einer deiner Werften"
+	for s: Dictionary in ships:
+		for slot: String in outfit:
+			if outfit[slot] != s.get("outfit", {}).get(slot, OutfitDB.SERIES):
+				var why := item_problem(player, s["class"], slot, outfit[slot])
+				if why != "":
+					return why
+		if not fleets_of(player).any(func(f: Dictionary) -> bool: return s in f.ships and at_yard(f)):
+			return "Muss an einer deiner Werften liegen"
+	return "" if can_pay(player, refit_cost(ships, outfit)) else "Zu wenig Rohstoffe"
+
+
+## Rüstet sofort um. Die Flotten der Schiffe liegen dafür den Rest der Runde in der Werft.
+func refit(ships: Array, outfit: Dictionary) -> bool:
+	if refit_problem(ships, outfit) != "":
+		return false
+	_pay(player, refit_cost(ships, outfit))
+	for s: Dictionary in ships:
+		s["outfit"] = OutfitDB.clean(outfit)
+	for f: Dictionary in fleets_of(player):
+		if f.ships.any(func(s: Dictionary) -> bool: return s in ships):
+			f.moves = 0.0
+	return true
 
 
 func new_ship(owner: String, cls: String) -> Dictionary:
@@ -1295,7 +1384,9 @@ func _work(s: Dictionary) -> void:
 		work -= used
 		if s.yard[0].left > 0.01:
 			break
-		var ship := new_ship(s.owner, s.yard.pop_front()["class"])
+		var order: Dictionary = s.yard.pop_front()
+		var ship := new_ship(s.owner, order["class"])
+		ship["outfit"] = order.get("outfit", {})
 		_garrison(s, ship)
 		done.append("%s %s" % [ShipDB.CLASSES[ship["class"]].label, ship.name])
 	if s.owner == player and not done.is_empty():

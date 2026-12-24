@@ -3,6 +3,7 @@ class_name AutoTest
 ##   --autotest=10=1   spielt zehn Schlachten auf Stufe 1 (0 bis 2) ohne Bild und meldet die Ergebnisse
 ##   --autotest=2=1=25=1 dasselbe mit 25 Schiffen der Republik gegen 50, zuletzt die eigene Seite: 0 Republik, 1 Konföderation
 ##   --autotest=2=1=12=0=0=3 dasselbe mit Verteidigungsanlagen, zuletzt die Stufe auf der eigenen und auf der feindlichen Seite
+##   AUSRUESTUNG=waffen:ionen,schilde:stark davor rüstet die eigene Seite aus, soweit es passt
 ##   --shots=/ordner   nimmt feste Bilder auf
 
 
@@ -18,6 +19,10 @@ static func simulate(main: Node, runs: int, difficulty: int, size := 0, side := 
 			b.factions = ["konfoederation", "republik"]
 		b.terrain_kind = Terrain.LABEL.keys()[i % 5]
 		main.add_child(b)
+		var outfit := {}
+		for part in OS.get_environment("AUSRUESTUNG").split(",", false):
+			outfit[part.get_slice(":", 0)] = part.get_slice(":", 1)
+		b.outfit = outfit
 		b.create_fleets()
 		var res := {"done": false, "won": false}
 		b.finished.connect(func(v: bool, _r: String) -> void:

@@ -3,6 +3,7 @@ shader_type spatial;
 
 uniform vec3 base_color : source_color = vec3(0.5);
 uniform vec3 stripe_color : source_color = vec3(0.1, 0.2, 0.4);
+uniform int pattern = 0;         // siehe OutfitDB.PATTERNS
 uniform vec3 window_color : source_color = vec3(1.0, 0.8, 0.5);
 uniform float ship_length = 600.0;
 uniform float detail = 0.7;       // Größe der Platten und Fenster
@@ -75,9 +76,27 @@ void fragment() {
 	col *= mix(0.62, 1.12, smoothstep(0.25, 0.75, g1));
 	col *= mix(1.0, 0.72, smoothstep(0.52, 0.8, g2) * 0.8);
 
-	// Farbstreifen der Fraktion, an den Rändern abgeplatzt
-	float z = op.z / ship_length;
-	float band = step(abs(z + 0.30), 0.022) + step(abs(z + 0.245), 0.008) + step(abs(z - 0.31), 0.03);
+	// Bemalung, an den Rändern abgeplatzt
+	vec3 rel = op / ship_length;
+	float z = rel.z;
+	float band = 0.0;
+	if (pattern == 0) {
+		band = step(abs(z + 0.30), 0.022) + step(abs(z + 0.245), 0.008) + step(abs(z - 0.31), 0.03);
+	} else if (pattern == 1) {
+		float x = abs(rel.x);
+		band = step(x, 0.011) + step(abs(x - 0.022), 0.004) + step(abs(x - 0.075), 0.006);
+	} else if (pattern == 2) {
+		float edge = z + abs(rel.x) * 0.9;
+		band = step(edge, -0.24) + step(abs(edge + 0.215), 0.008) + step(0.42, z);
+	} else if (pattern == 3) {
+		vec2 q = vec2(rel.z + rel.x * 0.6 + rel.y * 1.7, rel.z * 0.7 - rel.x + rel.y) * 15.0;
+		q.x += hash2(vec2(floor(q.y), 5.0)) * 0.9;
+		vec2 id = floor(q);
+		id.x += 0.5 * step(fract(q.x), fract(q.y));      // schräg geteilt, das ergibt Splitter
+		band = step(0.52, hash2(id * 2.0 + 13.0));
+	} else if (pattern == 4) {
+		band = step(rel.y, -0.004 + 0.02 * step(0.12, z)) + step(abs(z - 0.38), 0.012);
+	}
 	float chip = smoothstep(0.38, 0.46, g3 * 0.6 + g2 * 0.4);
 	col = mix(col, stripe_color * (0.8 + 0.4 * mid.y), clamp(band, 0.0, 1.0) * chip);
 	col *= 1.0 - seam * 0.5;

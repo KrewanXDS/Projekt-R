@@ -14,6 +14,7 @@ var _nozzles: Array[Array] = []
 var hull_mat: ShaderMaterial
 var shield_mat: ShaderMaterial
 var engine_mat: ShaderMaterial
+var _core_mat: StandardMaterial3D
 var hits: Array[Vector4] = []
 var hit_i := 0
 var burn_t := 0.0
@@ -36,8 +37,6 @@ func setup(s: Ship) -> void:
 		grime = _make_grime()
 	hull_mat = ShaderMaterial.new()
 	hull_mat.shader = preload("res://shaders/hull.gdshader")
-	hull_mat.set_shader_parameter("base_color", f.hull)
-	hull_mat.set_shader_parameter("stripe_color", f.stripe)
 	hull_mat.set_shader_parameter("window_color", f.window)
 	hull_mat.set_shader_parameter("ship_length", L)
 	hull_mat.set_shader_parameter("grime", grime)
@@ -45,7 +44,8 @@ func setup(s: Ship) -> void:
 	hull.mesh = model.mesh
 	hull.material_override = hull_mat
 	add_child(hull)
-	_add_engines(model.engines, f)
+	_add_engines(model.engines)
+	repaint(s.info.get("paint", {}))
 	_add_shield(f)
 	if fixed:
 		_add_station(model)
@@ -65,14 +65,23 @@ static func _make_grime() -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
-func _add_engines(list: Array, f: Dictionary) -> void:
+## livery: eigene Farben, siehe OutfitDB.default_paint(). Was fehlt, kommt von der Fraktion.
+func repaint(livery: Dictionary) -> void:
+	var p := OutfitDB.paint(ship.faction, livery)
+	hull_mat.set_shader_parameter("base_color", p.hull)
+	hull_mat.set_shader_parameter("stripe_color", p.stripe)
+	hull_mat.set_shader_parameter("pattern", p.pattern)
+	var c: Color = p.engine
+	engine_mat.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
+	_core_mat.albedo_color = Color(c.r * 2.5 + 1.0, c.g * 2.5 + 1.0, c.b * 2.5 + 1.0)
+
+
+func _add_engines(list: Array) -> void:
 	engine_mat = ShaderMaterial.new()
 	engine_mat.shader = preload("res://shaders/engine.gdshader")
-	var c: Color = f.engine
-	engine_mat.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
 	var core := StandardMaterial3D.new()
 	core.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	core.albedo_color = Color(c.r * 2.5 + 1.0, c.g * 2.5 + 1.0, c.b * 2.5 + 1.0)
+	_core_mat = core
 	for e: Array in list:
 		var r: float = e[1]
 		var disc := MeshInstance3D.new()

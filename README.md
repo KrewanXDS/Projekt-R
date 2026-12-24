@@ -61,6 +61,7 @@ Du gewinnst mit 75 Prozent aller Systeme oder wenn der Gegner untergeht.
 - **Diplomatie:** Mit dem anderen Reich kannst du Waffenstillstand (6 Runden), Frieden, Handel und Nichtangriffspakte schließen.
 - **Ereignisse:** Alle paar Runden kommt etwas dazwischen, etwa ein Aufstand oder ein verlassenes Wrack. Mit 1 bis 3 entscheidest du, die Folgen siehst du sofort, befristete stehen unter Reich.
 - **Schiffe** schaltest du unter Forschung erst frei und verbesserst sie danach.
+- **Ausrüstung:** Je Schiffsklasse legst du Waffen, Schilde und Antrieb in einem Bauplan fest, bessere Teile brauchen Forschung. Neue Schiffe entstehen danach, vorhandene rüstest du an einer eigenen Werft um. Dein Mutterschiff bekommt eigene Teile, Farben, ein Muster und einen Namen.
 
 | Taste | Wirkung |
 | --- | --- |
@@ -69,7 +70,7 @@ Du gewinnst mit 75 Prozent aller Systeme oder wenn der Gegner untergeht.
 | Q | in den Kommandosessel setzen oder aufstehen |
 | Leertaste, Eingabe | Runde beenden |
 | 1 bis 9 | Flotte wählen |
-| F, P, G, K, R, L | Forschung, Schiffbau, Flotten, Diplomatie, Reich, Logbuch |
+| F, P, I, G, K, R, L | Forschung, Schiffbau, Ausrüstung, Flotten, Diplomatie, Reich, Logbuch |
 | Rechtsklick | gewählte Flotte schicken, mit Umschalt Ziele anhängen |
 | Tab, U | nächste Flotte, nächste untätige Flotte |
 | M, T, X, Z | Flotten vereinen, teilen, anhalten, zur Werft |
@@ -116,6 +117,7 @@ Im Hauptmenü wählst du für die freie Schlacht deine Seite:
 Godot 4.8, reines GDScript. Projektordner in Godot öffnen und F5 drücken.
 
 - `scripts/data/`: Werte der Galaxie (`galaxy_db.gd`), der Schiffe und Kapitäne, hier wird ausbalanciert
+- `scripts/data/outfit_db.gd`: Ausrüstung und Farben der Schiffe
 - `scripts/galaxy/`: Regeln, Erzeugung und KI des Galaxiemodus, laufen auch ohne Bild
 - `scripts/data/powers_db.gd`, `events_db.gd`: kleinere Mächte und Ereignisse, ihre Regeln stehen in `scripts/galaxy/diplomacy.gd` und `events.gd`
 - `scripts/hub/`: Brücke, Holotisch und Oberfläche des Galaxiemodus, `map_hotkeys.gd` enthält ihre Tasten
