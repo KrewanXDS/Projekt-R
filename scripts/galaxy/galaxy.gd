@@ -7,6 +7,7 @@ extends RefCounted
 
 signal note(text: String, kind: String, system: int)     # kind: info, gut, warnung, krieg
 signal battle_ready(battle: Dictionary)                  # Schlacht mit Beteiligung des Spielers
+signal battle_reported(report: Dictionary)              # Aufbau siehe _begin_report()
 signal offer_received(offer: Dictionary)
 signal ended(victory: bool)
 signal borders_changed
@@ -37,6 +38,7 @@ var battle := {}                     # wartende Schlacht des Spielers, hält all
 var ending := false                  # Runde ist beendet, die Reiche ziehen gerade
 var acting: Array = []               # Reiche, die in dieser Runde noch ziehen
 var movers: Array = []               # Flotten, die gerade ihren Weg abfliegen
+var last_report := {}                # Ergebnis der letzten Schlacht des Spielers, siehe _report()
 var ai_plays_player := false         # nur für automatische Tests
 
 
@@ -58,7 +60,30 @@ static func from_dict(d: Dictionary) -> Galaxy:
 			return null
 		g.set(k, d[k])
 	g.rng.state = d.rng
+	g._upgrade_captains()
 	return g
+
+
+## Bis 0.8.3 hatte jedes Schiff einen Kapitän. Die beiden auf den stärksten Schiffen werden Kommandanten.
+func _upgrade_captains() -> void:
+	for id: String in empires:
+		if not empires[id].has("commanders"):
+			empires[id].commanders = []
+	var old := []
+	for f: Dictionary in fleets:
+		for s: Dictionary in f.ships:
+			if f.owner == player and not s.get("captain", {}).is_empty():
+				old.append(s)
+	old.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return ship_power(player, a) > ship_power(player, b))
+	for s: Dictionary in old:
+		if me().commanders.size() < CommanderDB.ACTIVE:
+			var c := CommanderDB.create(s.captain.persona, s.captain.name)
+			c.trust = s.captain.trust
+			c.ship = s.id
+			me().commanders.append(c)
+	for f: Dictionary in fleets:
+		for s: Dictionary in f.ships:
+			s.erase("captain")
 
 
 # --- Abfragen -----------------------------------------------------------------
@@ -186,7 +211,9 @@ func power(f: Dictionary) -> float:
 	for s: Dictionary in f.ships:
 		if not mods.has(s["class"]):
 			mods[s["class"]] = ship_mods(f.owner, s["class"])
-		p += ship_power(f.owner, s, mods[s["class"]])
+		var lead := commander(s.get("cmd", "")) if f.owner == player else {}
+		var m: Dictionary = {} if lead.is_empty() else CommanderDB.mods(lead)
+		p += ship_power(f.owner, s, mods[s["class"]]) * (1.0 if m.is_empty() else sqrt(float(m.dmg) * float(m.hull)))
 	return p
 
 
@@ -513,10 +540,8 @@ func cancel_ship(sys: int, index: int) -> void:
 
 
 func new_ship(owner: String, cls: String) -> Dictionary:
-	var s := {"id": next_id, "name": _ship_name(owner), "class": cls, "hull": 1.0, "kills": 0, "flag": false, "captain": {}}
+	var s := {"id": next_id, "name": _ship_name(owner), "class": cls, "hull": 1.0, "kills": 0, "flag": false}
 	next_id += 1
-	if owner == player:
-		s.captain = _new_captain(empires[owner])
 	return s
 
 
@@ -531,17 +556,121 @@ func _ship_name(owner: String) -> String:
 	return base if n < names.size() else "%s %s" % [base, ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][mini(n / names.size() - 1, 8)]]
 
 
-## Erst die benannten Kapitäne der Fraktion, danach neue Namen mit denselben Persönlichkeiten.
-func _new_captain(e: Dictionary) -> Dictionary:
-	var personas := CaptainDB.CAPTAINS.keys().filter(func(c: String) -> bool: return CaptainDB.CAPTAINS[c].get("faction", e.id) == e.id)
-	var n: int = e.used_captains.size()
-	var persona: String = personas[n % personas.size()]
-	var full: String = CaptainDB.CAPTAINS[persona].name
-	if n >= personas.size():
-		persona = personas[rng.randi() % personas.size()]
-		full = GalaxyDB.captain_name(e.id, rng)
-	e.used_captains.append(full)
-	return {"persona": persona, "name": full, "trust": float(CaptainDB.CAPTAINS[persona].loyal)}
+# --- Kommandanten -------------------------------------------------------------
+# Sie stehen in empires[..].commanders, Aufbau siehe CommanderDB. Ein Schiff merkt sich in "cmd", wem es zugeteilt ist:
+# die ID eines Kommandanten, "" für das Mutterschiff. Fehlt der Eintrag, verteilt wings_of() es von selbst.
+
+func commander(id: String) -> Dictionary:
+	if id != "":
+		for c: Dictionary in me().commanders:
+			if c.id == id:
+				return c
+	return {}
+
+
+## Kommandant, dessen Flaggschiff dieses Schiff ist.
+func commander_on(ship_id: int) -> Dictionary:
+	for c: Dictionary in me().commanders:
+		if c.ship == ship_id:
+			return c
+	return {}
+
+
+## Schiff mit dieser ID aus einer Flotte des Spielers.
+func own_ship(id: int) -> Dictionary:
+	for f: Dictionary in fleets_of(player):
+		for s: Dictionary in f.ships:
+			if s.id == id:
+				return s
+	return {}
+
+
+## Kommandanten mit Flaggschiff, höchstens CommanderDB.ACTIVE.
+func active_commanders() -> Array:
+	return me().commanders.filter(func(c: Dictionary) -> bool: return c.ship >= 0)
+
+
+func commanders_in(f: Dictionary) -> Array:
+	return [] if f.owner != player else me().commanders.filter(
+		func(c: Dictionary) -> bool: return f.ships.any(func(s: Dictionary) -> bool: return s.id == c.ship))
+
+
+## Wer führt welches Schiff der Flotte? Schiffs-ID -> 0 Mutterschiff, 1 oder 2 für commanders_in(f).
+func wings_of(f: Dictionary) -> Dictionary:
+	var list := commanders_in(f)
+	var entries := []
+	for s: Dictionary in f.ships:
+		var wing := -1
+		if s.has("cmd"):
+			wing = 0 if s.cmd == "" else -1
+			for i in list.size():
+				if list[i].id == s.cmd:
+					wing = i + 1
+		for i in list.size():
+			if list[i].ship == s.id:
+				wing = i + 1
+		entries.append({"id": s.id, "class": s["class"], "wing": 0 if s.flag else wing})
+	CommanderDB.distribute(entries, list.size(), f.ships.any(func(s: Dictionary) -> bool: return s.flag))
+	var out := {}
+	for e: Dictionary in entries:
+		out[e.id] = e.wing
+	return out
+
+
+func assign_ship(ship_id: int, commander_id: String) -> void:
+	var s := own_ship(ship_id)
+	if not s.is_empty():
+		s.cmd = commander_id
+
+
+## Grund, warum dieses Schiff kein Flaggschiff eines Kommandanten werden kann, sonst "".
+func promote_problem(ship_id: int) -> String:
+	var s := own_ship(ship_id)
+	if s.is_empty():
+		return "Dieses Schiff gibt es nicht mehr"
+	if s.flag:
+		return "Das ist dein eigenes Flaggschiff"
+	if not commander_on(ship_id).is_empty():
+		return "Hier führt schon ein Kommandant"
+	return ""
+
+
+## Befördert den Offizier dieses Schiffs zum Kommandanten. Gibt ihn zurück, {} wenn es nicht geht.
+func promote(ship_id: int) -> Dictionary:
+	if promote_problem(ship_id) != "" or active_commanders().size() >= CommanderDB.ACTIVE:
+		return {}
+	var c := CommanderDB.recruit(player, me().used_captains, rng)
+	c.ship = ship_id
+	me().used_captains.append(c.name)
+	me().commanders.append(c)
+	own_ship(ship_id).erase("cmd")
+	return c
+
+
+## Gibt einem Kommandanten ein anderes Flaggschiff. ship_id -1 schickt ihn in die Reserve.
+func move_commander(id: String, ship_id: int) -> bool:
+	var c := commander(id)
+	if c.is_empty():
+		return false
+	if ship_id >= 0:
+		if promote_problem(ship_id) != "" or (c.ship < 0 and active_commanders().size() >= CommanderDB.ACTIVE):
+			return false
+		own_ship(ship_id).erase("cmd")
+	c.ship = ship_id
+	return true
+
+
+## Wessen Flaggschiff es nicht mehr gibt, der ist mit ihm gefallen. Gibt die Gefallenen zurück.
+func _bury_commanders() -> Array:
+	var lost: Array = active_commanders().filter(func(c: Dictionary) -> bool: return own_ship(c.ship).is_empty())
+	for c: Dictionary in lost:
+		me().commanders.erase(c)
+		for f: Dictionary in fleets_of(player):
+			for s: Dictionary in f.ships:
+				if s.get("cmd", "") == c.id:
+					s.erase("cmd")
+		_tell("%s ist mit dem eigenen Flaggschiff gefallen. Befördere ein anderes Schiff." % c.name, "krieg", -1)
+	return lost
 
 
 # --- Forschung ----------------------------------------------------------------
@@ -675,7 +804,7 @@ func split(f: Dictionary, ids: Array) -> Dictionary:
 	return n
 
 
-## Der Kapitän des neuen Flaggschiffs übernimmt das alte.
+## Ein Kommandant auf dem neuen Flaggschiff übernimmt das alte. Gibt es das nicht mehr, wartet er in der Reserve.
 func set_flagship(ship_id: int) -> void:
 	var ship := {}
 	var old := {}
@@ -687,11 +816,14 @@ func set_flagship(ship_id: int) -> void:
 				old = s
 	if ship.is_empty() or ship == old:
 		return
+	var c := commander_on(ship_id)
+	if not c.is_empty():
+		c.ship = -1 if old.is_empty() else old.id
 	if not old.is_empty():
 		old.flag = false
-		old.captain = ship.captain if not ship.captain.is_empty() else _new_captain(me())
+		old.erase("cmd")
 	ship.flag = true
-	ship.captain = {}
+	ship.erase("cmd")
 
 
 func scrap(f: Dictionary, ship_id: int) -> void:
@@ -699,6 +831,8 @@ func scrap(f: Dictionary, ship_id: int) -> void:
 		if s.id == ship_id and f.ships.size() > 1:
 			_pay(f.owner, GalaxyDB.SHIPS[s["class"]].cost, -0.4 * float(s.hull))
 			f.ships.erase(s)
+			if f.owner == player and not commander_on(ship_id).is_empty():
+				commander_on(ship_id).ship = -1        # er geht vorher von Bord
 
 
 func nearest_system(f: Dictionary, wanted: Callable) -> int:
@@ -971,6 +1105,7 @@ func _new_turn() -> void:
 		f.retreat = false
 		if not f.path.is_empty() and not may_enter(f.owner, f.path[0]):
 			f.path = []
+	_bury_commanders()
 	if not fleets_of(player).is_empty() and not fleets_of(player).any(func(f: Dictionary) -> bool: return f.ships.any(func(s: Dictionary) -> bool: return s.flag)):
 		_new_flagship()
 	GalaxyAI.drift(self)
@@ -1169,11 +1304,17 @@ func check_battles() -> void:
 			if pair[0].arrived < pair[1].arrived:
 				pair.reverse()
 			var b := {"sys": s.id, "attacker": pair[0].id, "defender": pair[1].id}
-			if player in [pair[0].owner, pair[1].owner] and not ai_plays_player:
+			if _led_by_player(pair):
 				battle = b
 				battle_ready.emit(b)
 				return
 			auto_resolve(b)
+
+
+## Nur mit dem Mutterschiff führt der Spieler selbst. Seine anderen Verbände tragen ihre Schlachten allein aus.
+func _led_by_player(pair: Array) -> bool:
+	return not ai_plays_player and pair.any(func(f: Dictionary) -> bool:
+		return f.owner == player and f.ships.any(func(s: Dictionary) -> bool: return s.flag))
 
 
 func _hostile_pair(list: Array) -> Array:
@@ -1183,6 +1324,8 @@ func _hostile_pair(list: Array) -> Array:
 		for b: Dictionary in list:
 			if a.id < b.id and at_war(a.owner, b.owner):
 				var p := power(a) + power(b)
+				if _led_by_player([a, b]):
+					p += 1e9                    # Steht das Mutterschiff dabei, führt es die Schlacht
 				if p > bp:
 					bp = p
 					best = [a, b]
@@ -1229,11 +1372,49 @@ func auto_resolve(b: Dictionary) -> Dictionary:
 		hulls[win.ships[0].id] = 0.1
 	for s: Dictionary in lose.ships:
 		hulls[s.id] = float(s.hull) * rng.randf_range(0.2, 0.6) if rng.randf() < 0.55 else 0.0
-	return finish_battle(b, win.id, hulls)
+	return finish_battle(b, win.id, hulls, _guess_stats(x, y, hulls) if player in [x.owner, y.owner] else {})
+
+
+## Verteilt Schaden und Abschüsse einer automatischen Schlacht nach Stärke auf die Schiffe. Aufbau wie im Ergebnis von Main.
+func _guess_stats(x: Dictionary, y: Dictionary, hulls: Dictionary) -> Dictionary:
+	var ships := {}
+	var won := {}                       # Kommandant -> Erfahrung
+	for pair: Array in [[x, y], [y, x]]:
+		var wings := wings_of(pair[0])
+		var list := commanders_in(pair[0])
+		var weights := {}
+		var sum := 0.0
+		for s: Dictionary in pair[0].ships:
+			weights[s.id] = ship_power(pair[0].owner, s) * rng.randf_range(0.6, 1.4) + 0.01
+			sum += weights[s.id]
+			ships[s.id] = {"kills": 0, "damage": 0.0, "wing": wings[s.id] if pair[0].owner == player else 0}
+		var dealt := 0.0
+		for t: Dictionary in pair[1].ships:
+			dealt += (float(t.hull) - maxf(0.0, hulls[t.id])) * float(ShipDB.CLASSES[t["class"]].hull)
+			if hulls[t.id] > 0.0:
+				continue
+			var roll := rng.randf() * sum
+			var by: int = pair[0].ships[0].id
+			for id: int in weights:
+				roll -= weights[id]
+				if roll <= 0.0:
+					by = id
+					break
+			ships[by].kills += 1
+			if pair[0].owner == player and wings[by] > 0:
+				var c: String = list[wings[by] - 1].id
+				won[c] = int(won.get(c, 0)) + CommanderDB.kill_xp(t["class"])
+		for id: int in weights:
+			ships[id].damage = dealt * weights[id] / sum
+	return {"auto": true, "ships": ships, "xp": won}
 
 
 ## Trägt das Ergebnis ein. hulls: Schiffs-ID -> Rumpf von 0 bis 1, 0 heißt zerstört.
-func finish_battle(b: Dictionary, winner_id: int, hulls: Dictionary) -> Dictionary:
+## stats: {auto, time, reason, ships: {id: {kills, damage, wing}}, xp: {Kommandant: Erfahrung durch Abschüsse},
+## trust: {Kommandant: Vertrauen}, moved: {Kommandant: Schiffs-ID}, recruits: [neue Kommandanten]}, alles darf fehlen.
+## Bei Schlachten des Spielers steht das Ergebnis danach in last_report.
+func finish_battle(b: Dictionary, winner_id: int, hulls: Dictionary, stats := {}) -> Dictionary:
+	var report := _begin_report(b, winner_id, hulls, stats)
 	var x := fleet(b.attacker)
 	var y := fleet(b.defender)
 	var win := x if winner_id == x.id else y
@@ -1260,17 +1441,97 @@ func finish_battle(b: Dictionary, winner_id: int, hulls: Dictionary) -> Dictiona
 		_tell(text, "gut" if win.owner == player else "krieg", b.sys)
 		if had_flag:
 			_new_flagship()
+		report.notes = _aftermath(win, lose, had_flag)
+		_end_report(report, stats)
 	elif GalaxyDB.PIRATES not in [win.owner, lose.owner]:
 		_tell(text, "info", b.sys)
 	return res
 
 
+## Was nach der Schlacht noch wichtig ist, als fertige Sätze.
+func _aftermath(win: Dictionary, lose: Dictionary, had_flag: bool) -> Array[String]:
+	var out: Array[String] = []
+	var who := "Deine Flotte" if lose.owner == player else "Die gegnerische Flotte"
+	out.append("%s zieht sich nach %s zurück." % [who, systems[lose.at].name] if not fleet(lose.id).is_empty() else "%s ist vollständig vernichtet." % who)
+	if win.owner == player and systems[win.at].owner != player:
+		out.append("%s ist frei. Bleibt deine Flotte dort, nimmt sie das System ein." % systems[win.at].name)
+	if had_flag:
+		for f: Dictionary in fleets_of(player):
+			for s: Dictionary in f.ships:
+				if s.flag:
+					out.append("Dein Mutterschiff ist verloren. Du führst jetzt von der %s." % s.name)
+	return out
+
+
+## Hält vor dem Eintragen fest, wer in welchem Zustand dabei war.
+## {sys, title, won, auto, time, reason, sides: [eigene, feindliche], commanders, notes}
+## Seite: {owner, fleet, damage, lost, ships: [{id, name, class, flag, wing, before, hull, kills, damage, lost}]}
+## Kommandant: {id, name, persona, wing, ship_name, xp, level_before, level, dead, new}
+func _begin_report(b: Dictionary, winner_id: int, hulls: Dictionary, stats: Dictionary) -> Dictionary:
+	var pair := [fleet(b.attacker), fleet(b.defender)]
+	if player not in [pair[0].owner, pair[1].owner]:
+		return {}
+	if pair[1].owner == player:
+		pair.reverse()
+	var out := {"sys": b.sys, "title": "Schlacht um %s" % systems[b.sys].name, "won": pair[0].id == winner_id, "auto": stats.get("auto", false),
+		"time": stats.get("time", 0.0), "reason": stats.get("reason", ""), "sides": [], "commanders": []}
+	for id: String in stats.get("moved", {}):
+		if not commander(id).is_empty():
+			commander(id).ship = stats.moved[id]
+	for c: Dictionary in stats.get("recruits", []):
+		me().commanders.append(c)
+		me().used_captains.append(c.name)
+	var wings := wings_of(pair[0])
+	for f: Dictionary in pair:
+		var side := {"owner": f.owner, "fleet": f.name, "damage": 0.0, "lost": 0, "ships": []}
+		for s: Dictionary in f.ships:
+			var x: Dictionary = stats.get("ships", {}).get(s.id, {})
+			var left := clampf(float(hulls.get(s.id, s.hull)), 0.0, 1.0)
+			s.kills += int(x.get("kills", 0))
+			side.damage += float(x.get("damage", 0.0))
+			side.lost += int(left <= 0.0)
+			side.ships.append({"id": s.id, "name": s.name, "class": s["class"], "flag": s.flag, "wing": x.get("wing", wings.get(s.id, 0)), "before": s.hull,
+				"hull": left, "kills": int(x.get("kills", 0)), "damage": float(x.get("damage", 0.0)), "lost": left <= 0.0})
+		out.sides.append(side)
+	var list := commanders_in(pair[0])
+	for i in list.size():
+		var c: Dictionary = list[i]
+		out.commanders.append({"id": c.id, "name": c.name, "persona": c.persona, "wing": i + 1, "ship_name": own_ship(c.ship).name, "xp": 0,
+			"level_before": c.level, "level": c.level, "dead": false, "new": stats.get("recruits", []).any(func(n: Dictionary) -> bool: return n.id == c.id)})
+	return out
+
+
+## Verluste und Erfahrung der Kommandanten, nachdem die zerstörten Schiffe ausgetragen sind.
+func _end_report(report: Dictionary, stats: Dictionary) -> void:
+	var dead := _bury_commanders()
+	for id: String in stats.get("trust", {}):
+		if not commander(id).is_empty():
+			commander(id).trust = stats.trust[id]
+	for x: Dictionary in report.commanders:
+		x.dead = dead.any(func(c: Dictionary) -> bool: return c.id == x.id)
+		if x.dead:
+			continue
+		if stats.has("evaded"):
+			continue
+		x.xp = int(stats.get("xp", {}).get(x.id, 0)) + CommanderDB.XP_BATTLE + (CommanderDB.XP_WIN if report.won else 0)
+		var c := commander(x.id)
+		if CommanderDB.gain(c, x.xp) > 0:
+			_tell("%s erreicht Stufe %d und hat neue Fertigkeitspunkte." % [c.name, c.level], "gut", -1)
+		x.level = c.level
+	last_report = report
+	if not stats.has("evaded"):
+		battle_reported.emit(report)
+
+
 ## Nach Verlust des Flaggschiffs steigt der Spieler auf das stärkste Schiff um.
 func _new_flagship() -> void:
 	var best := {}
+	var bp := -1.0
 	for f: Dictionary in fleets_of(player):
 		for s: Dictionary in f.ships:
-			if best.is_empty() or ship_power(player, s) > ship_power(player, best):
+			var p := ship_power(player, s) * (0.2 if not commander_on(s.id).is_empty() else 1.0)      # möglichst keinen Kommandanten verdrängen
+			if p > bp:
+				bp = p
 				best = s
 	if not best.is_empty():
 		set_flagship(best.id)
@@ -1284,4 +1545,5 @@ func evade() -> void:
 	var hulls := {}
 	for s: Dictionary in own.ships:
 		hulls[s.id] = maxf(0.08, float(s.hull) - rng.randf_range(0.05, 0.25))
-	finish_battle(battle, foe.id, hulls)
+	finish_battle(battle, foe.id, hulls, {"evaded": true})
+	last_report = {}
