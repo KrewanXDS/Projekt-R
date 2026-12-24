@@ -28,9 +28,10 @@ func _draw() -> void:
 		return
 	var g := hub.galaxy
 	var cam := hub.bridge.cam
+	var near := clampf(inverse_lerp(2.6, 1.0, hub._zoom), 0.0, 1.0)
+	_empire_names(cam, near)
 	_reach(cam)
 	_routes(cam)
-	var near := clampf(inverse_lerp(2.6, 1.0, hub._zoom), 0.0, 1.0)
 	for s: Dictionary in g.systems:
 		var p := cam.unproject_position(hub.map.system_point(s.id))
 		if not Rect2(Vector2.ZERO, size).grow(80).has_point(p):
@@ -58,6 +59,18 @@ func _draw() -> void:
 		if r.size.length() > 10.0:
 			draw_rect(r, Color(0.4, 0.8, 1.0, 0.10))
 			draw_rect(r, Color(0.4, 0.75, 1.0), false, 1.0)
+
+
+## Große Namen über den Reichen, aus der Nähe blenden sie aus.
+func _empire_names(cam: Camera3D, near: float) -> void:
+	var fade := 1.0 - smoothstep(0.35, 0.65, near)
+	if fade <= 0.0:
+		return
+	for id: String in hub.map.name_spots:
+		var p := cam.unproject_position(hub.map.global_transform * (hub.map.name_spots[id] as Vector3))
+		var title := " ".join(GalaxyDB.empire_name(id).to_upper().split(""))
+		var c := GalaxyDB.empire_color(id).lerp(Color.WHITE, 0.25)
+		draw_string(font, p + Vector2(-400, 10), title, HORIZONTAL_ALIGNMENT_CENTER, 800, 30, Color(c, 0.5 * fade))
 
 
 func _fleet(cam: Camera3D, f: Dictionary) -> void:
