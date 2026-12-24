@@ -43,6 +43,7 @@ static func run(app: App, dir: String, only: String) -> void:
 	h.focus = Vector2.ZERO
 	await _shot(h, "4_karte", 2.0)
 	var g := h.galaxy
+	_borders(g, h.map)
 	h.show_system(g.me().capital)
 	await _shot(h, "5_system", 1.5)
 	for i in 3:
@@ -357,6 +358,22 @@ static func _run_turn(h: Hub) -> void:
 static func _wait(app: App) -> void:
 	for i in 3:
 		await app.get_tree().process_frame
+
+
+## Jede Route zwischen zwei Systemen eines Reichs muss in dessen Gebiet liegen, auch wenn das Reich weit verstreut ist.
+static func _borders(g: Galaxy, map: HoloMap) -> void:
+	var before := g.systems.map(func(s: Dictionary) -> String: return s.owner)
+	for s: Dictionary in g.systems:
+		s.owner = "republik" if (s.pos as Vector2).x < 0.0 else "konfoederation"
+	map.refresh([], -1)
+	var want := 0
+	for s: Dictionary in g.systems:
+		want += s.lanes.filter(func(n: int) -> bool: return n > s.id and g.systems[n].owner == s.owner).size()
+	_expect(want > 0 and map._area_mat.get_shader_parameter("band_count") == want, "Alle eigenen Routen gehören zum Gebiet")
+	_expect(map._area_mat.get_shader_parameter("tri_count") > 0 and map.name_spots.size() == 2, "Flächen zwischen Nachbarn sind gefüllt")
+	for s: Dictionary in g.systems:
+		s.owner = before[s.id]
+	map.refresh([], -1)
 
 
 static func _shot(h: Hub, title: String, seconds := 0.2) -> void:

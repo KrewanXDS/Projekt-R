@@ -49,6 +49,7 @@ Der Holotisch auf der Brücke ist die Galaxiekarte, die Konsolen öffnen Forschu
 Vor dem Fenster liegt der Planet des Systems, in dem dein Flaggschiff steht, oder unterwegs der Hyperraum.
 Du gewinnst mit 75 Prozent aller Systeme oder wenn der Gegner untergeht.
 
+- **Karte:** Das Gebiet eines Reichs ist eine geschlossene Fläche aus seinen Systemen, Routen und dem Raum dazwischen. Zwischen Reichen im Krieg pulsiert die Grenze.
 - **Runden:** Eine Runde ist ein Monat. Flotten ziehen sofort, so weit ihre Reichweite geht. Weite Wege gehen am Ende der nächsten Runden weiter. Beendest du die Runde, ziehen die anderen, danach wird gebaut, geforscht und erobert.
 - **Republik:** Menschen und Aliens mit großen, robusten Schiffen, bis zu 25 je Flotte. **Konföderation:** Roboter, geführt von den Menschen, die sie gebaut haben (den Erbauern). Schwärme leichter Schiffe mit viel Feuerkraft und wenig Schutz, bis zu 50 je Flotte. Dazu kommen neutrale Piraten.
 - **Orte:** Planeten, Asteroidenfelder, Nebel, Trümmerfelder und Schwarze Löcher. Jeder Ort entwickelt sich, seine Stufe begrenzt die Gebäude.

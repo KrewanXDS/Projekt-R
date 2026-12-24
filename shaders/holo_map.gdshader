@@ -2,11 +2,10 @@ shader_type spatial;
 render_mode unshaded, cull_back, shadows_disabled;
 // Tischplatte der Galaxiekarte: dunkles Glas, Raster, Spiralarme und die Gebiete der Reiche.
 
-const int MAX_SYSTEMS = 48;
-uniform vec4 systems[MAX_SYSTEMS];      // x, y in Tischmetern, z Reich (-1 frei), w Eroberung 0 bis 1
+uniform sampler2D territory : filter_linear, repeat_disable, hint_default_black;   // aus territory.gdshader
 uniform vec3 colors[8];
-uniform int count = 0;
-uniform float reach = 0.2;              // so weit reicht das Gebiet eines Systems
+uniform float reach = 0.2;              // Maßstab der Abstände in territory
+uniform float front = 1.0;               // Reiche im Krieg
 uniform float radius = 1.55;
 varying vec2 pos;
 
@@ -45,28 +44,25 @@ void fragment() {
 	vec2 g = abs(fract(pos * 4.0) - 0.5);
 	float line = smoothstep(0.5 - px * 5.0, 0.5, max(g.x, g.y));
 	float ring = smoothstep(px * 1.5, 0.0, abs(fract(r * 2.0 + 0.5) - 0.5) * 0.5);
-	col += vec3(0.05, 0.16, 0.30) * (line * 0.35 + ring * 0.5);
+	col += vec3(0.05, 0.16, 0.30) * (line * 0.16 + ring * 0.30);
 	// Gebiete
-	float d1 = 99.0;
-	int near = 0;
-	for (int i = 0; i < count; i++) {
-		float d = distance(pos, systems[i].xy);
-		if (d < d1) { d1 = d; near = i; }
-	}
-	float owner = systems[near].z;
-	float d2 = 99.0;
-	for (int i = 0; i < count; i++) {
-		if (systems[i].z != owner) { d2 = min(d2, distance(pos, systems[i].xy)); }
-	}
-	if (owner >= 0.0) {
-		vec3 c = colors[int(owner)];
-		float edge = min(reach - d1, (d2 - d1) * 0.5);
-		float inside = smoothstep(0.0, px, edge);
-		float glow = exp(-edge * 34.0);
-		float hatch = systems[near].w > 0.0 ? 0.6 + 0.6 * step(0.5, fract((pos.x + pos.y) * 26.0 - TIME * 0.6)) : 1.0;
-		col += c * inside * (0.085 + 0.30 * glow) * hatch;
-		col += c * smoothstep(px * 2.2, 0.0, abs(edge - px * 1.5)) * 0.75;
-	}
+	vec4 t = texture(territory, pos / radius * 0.5 + 0.5);
+	vec3 c = colors[int(t.r * 8.0 + 0.5)];
+	float edge = t.g * reach;
+	float inside = smoothstep(-px, px, edge);
+	float grain = 0.75 + 0.5 * haze;
+	float hatch = t.a > 0.5 ? 0.45 + 0.9 * step(0.5, fract((pos.x + pos.y) * 26.0 - TIME * 0.6)) : 1.0;
+	col = mix(col, col * 0.55, inside);
+	col += c * inside * (0.075 * grain + 0.24 * exp(-max(edge, 0.0) * 24.0)) * hatch;
+	col += c * (1.0 - inside) * 0.16 * exp(min(edge, 0.0) * 45.0) * step(-0.99, t.g);
+	// Grenzlinie, zwischen verfeindeten Reichen pulsiert sie
+	float w = max(px * 1.4, 0.0022);
+	float border = smoothstep(w + px, w, abs(edge - w));
+	col = mix(col, c * 1.25 + 0.05, border * 0.95);
+	float inner = smoothstep(px * 1.2, 0.0, abs(edge - 0.014)) * step(0.0, edge);
+	col += c * inner * 0.25;
+	float wave = 0.55 + 0.45 * sin(TIME * 2.4 + (pos.x - pos.y) * 16.0);
+	col += (c * 0.55 + vec3(0.16, 0.09, 0.05)) * t.b * exp(-abs(edge) * 70.0) * wave * front;
 	col *= smoothstep(radius, radius - 0.02, r);
 	ALBEDO = col;
 }
