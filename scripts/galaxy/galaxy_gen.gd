@@ -16,6 +16,7 @@ static func create(player: String, size: int, difficulty: int, seed_value: int) 
 	_make_hubs(g)
 	_found_empires(g)
 	_place_specials(g, GalaxyDB.SPECIAL_COUNT[size])
+	Diplomacy.found(g)
 	_spawn_pirates(g)
 	return g
 

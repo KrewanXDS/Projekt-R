@@ -199,7 +199,7 @@ func _name_spot(id: String) -> Vector3:
 
 ## Rechnet die Gebiete neu, wenn sich Besitz oder Belagerungen geändert haben.
 func _draw_area() -> void:
-	var order := galaxy.empires.keys()
+	var order := galaxy.empires.keys() + galaxy.powers.keys()
 	var key := ""
 	for s: Dictionary in galaxy.systems:
 		key += "%d%s," % [order.find(s.owner), "" if s.occ.is_empty() else "!"]
@@ -258,7 +258,7 @@ func to_table(p: Vector2) -> Vector3:
 ## Besitz, Eroberungen, Auswahl und Aufklärung neu einfärben.
 func refresh(selected_fleets: Array, selected_system: int) -> void:
 	seen = galaxy.seen_systems(galaxy.player)
-	var order := galaxy.empires.keys()
+	var order := galaxy.empires.keys() + galaxy.powers.keys()
 	var colors := PackedVector3Array()
 	colors.resize(8)
 	for i in order.size():
