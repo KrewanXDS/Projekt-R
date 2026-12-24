@@ -152,20 +152,21 @@ func _menu() -> void:
 	draw_rect(Rect2(0, 0, 700, size.y), Color(0.0, 0.01, 0.03, 0.62))
 	text(Vector2(90, 250), "PROJEKT R", 86, TEXT, bold)
 	text(Vector2(94, 300), "Einzelne Schlacht", 24, DIM)
-	var y := 400.0
+	var y := 360.0
 	button(Rect2(90, y, 420, 62), "Schlacht beginnen", main.start_deploy, false, 26)
 	var lines := [
 		["Du führst: %s" % ShipDB.FACTIONS[main.battle.factions[0]].label, main.cycle_side],
 		["Flotten: %s" % ShipDB.FLEET_SIZE[main.fleet][0], main.cycle_fleet],
 		["Schlachtfeld: %s" % ("Zufällig" if main.ground == 0 else Terrain.LABEL.values()[main.ground - 1]), main.cycle_ground],
+		["Verteidigung: %s" % DefenseDB.CHOICES[main.forts][0], main.cycle_forts],
 		["Gegner: %s" % ShipDB.DIFFICULTY[main.difficulty], main.cycle_difficulty],
 		["Optionen", main.open_options],
 		["Tastenübersicht (H)", main.toggle_help],
 		["Hauptmenü", main.quit],
 	]
 	for i in lines.size():
-		button(Rect2(90, y + 82 + 66 * i, 420, 54), lines[i][0], lines[i][1])
-	text(Vector2(94, y + 580), ShipDB.FACTIONS[main.battle.factions[0]].info, 18, DIM)
+		button(Rect2(90, y + 80 + 60 * i, 420, 50), lines[i][0], lines[i][1])
+	text(Vector2(94, y + 590), ShipDB.FACTIONS[main.battle.factions[0]].info, 18, DIM)
 	text(Vector2(90, size.y - 60), RenderingServer.get_video_adapter_name(), 16, DIM)
 
 

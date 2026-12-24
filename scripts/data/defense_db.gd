@@ -21,6 +21,8 @@ const SETS := {
 		{"k_festung": 1, "k_plattform": 6, "k_torpedoplattform": 4},
 	],
 }
+## Freie Schlacht: [Name, [eigene Stufe, feindliche Stufe]]
+const CHOICES := [["keine", [0, 0]], ["deine Raumstation", [3, 0]], ["feindliche Raumstation", [0, 3]], ["Festungen auf beiden Seiten", [5, 5]]]
 const POWER := 0.9                    # Kampfwert gegenüber einem gleich starken Schiff, denn Anlagen können nicht folgen
 const REPAIR := 0.2                   # Anteil des Rumpfs je Runde, zerstörte Anlagen werden so auch neu gebaut
 const READY := 0.35                   # ab diesem Rumpf ist eine zerstörte Anlage wieder einsatzbereit

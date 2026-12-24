@@ -25,7 +25,7 @@ var hud: Hud
 var difficulty := 1
 var own_side := 0                     # freie Schlacht: 0 Republik, 1 Konföderation
 var fleet := 0                        # Index in ShipDB.FLEET_SIZE
-var forts := 0                         # freie Schlacht: Stufe der Verteidigungsanlagen beider Seiten
+var forts := 0                        # freie Schlacht: Index in DefenseDB.CHOICES
 var ground := 0                       # 0 zufällig, sonst Gelände aus Terrain.LABEL
 var show_help := false
 var menu_open := false
@@ -109,7 +109,7 @@ func _new_battle() -> void:
 	battle.fleet_size = ShipDB.FLEET_SIZE[fleet][1]
 	battle.factions.assign(["republik", "konfoederation"] if own_side == 0 else ["konfoederation", "republik"])
 	battle.terrain_kind = "" if ground == 0 else Terrain.LABEL.keys()[ground - 1]
-	battle.forts = [forts, forts]
+	battle.forts = DefenseDB.CHOICES[forts][1]
 	add_child(battle)
 	battle.create_fleets()
 	battle.radio.connect(hud.add_log)
@@ -274,6 +274,11 @@ func cycle_fleet() -> void:
 
 func cycle_ground() -> void:
 	ground = (ground + 1) % (Terrain.LABEL.size() + 1)
+	_new_battle()
+
+
+func cycle_forts() -> void:
+	forts = (forts + 1) % DefenseDB.CHOICES.size()
 	_new_battle()
 
 
@@ -717,7 +722,7 @@ func _drag(p: Vector2) -> void:
 
 func _push_apart(s: Ship) -> void:
 	for o in battle.ships:
-		if o == s or o.side != 0 or o.fixed or o.group != "" or o.lead or not o.visible:
+		if o == s or o.side != 0 or o.group != "" or o.lead or not o.visible:
 			continue
 		var d := s.position - o.position
 		d.y = 0

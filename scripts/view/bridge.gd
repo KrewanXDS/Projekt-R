@@ -357,7 +357,7 @@ func _holotable() -> void:
 ## Schiff als Hologramm auf dem Tisch, auch für später eintreffende.
 func add_holo(s: Ship) -> void:
 	var m := MeshInstance3D.new()
-	m.mesh = ShipBuilder.get_model(s.cls, s.faction).mesh
+	m.mesh = (StationBuilder.get_station(s.cls, s.faction) if s.fixed else ShipBuilder.get_model(s.cls, s.faction)).mesh
 	var hm := ShaderMaterial.new()
 	hm.shader = preload("res://shaders/holo.gdshader")
 	var c: Color = ShipDB.FACTIONS[s.faction].ui
