@@ -220,6 +220,7 @@ func _add_parts(model: Dictionary) -> void:
 	deck.position = (model.bridge as Vector3) - Vector3(0, 0.4, 0)
 	add_child(deck)
 	bridge_node = deck
+	_tower(model, clampf(L * 0.03, 3.6, 26.0))
 	if L >= 300.0:
 		part_spots.append({"kind": "bruecke", "pos": model.bridge, "dir": Vector3.ZERO, "node": deck})
 	if ship.spec.torpedo > 0:
@@ -376,6 +377,19 @@ func _box_part(w: float, form: Vector3, holes: int, c: Color) -> Node3D:
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			lit.add_child(m)
 	return root
+
+
+## Turm zwischen Rumpf und Brücke, bleibt auch stehen, wenn die Brücke zerstört ist.
+func _tower(model: Dictionary, w: float) -> void:
+	var top: Vector3 = model.bridge - Vector3(0, 0.75, 0)
+	var foot := ShipBuilder.crest(model.spine, top.z / ship.length) * ship.length
+	var h := maxf(top.y - foot, 1.0) + w * 0.2
+	for d: Array in [[0.60, 1.0, 0.72], [0.92, 0.45, 1.15]]:
+		var m := MeshInstance3D.new()
+		m.mesh = Bridge.chamfer_box(Vector3(w * d[0], h * d[1], w * d[2]), w * 0.08)
+		m.position = Vector3(0, top.y - h + h * d[1] * 0.5, top.z + w * 0.05)
+		m.material_override = hull_mat
+		add_child(m)
 
 
 ## Kommandobrücke: flacher Aufbau mit Fensterband.

@@ -120,7 +120,7 @@ static func shots(m: Main, dir: String) -> void:
 	await _shot(m, dir + "/5b_teile.png", 0.1)
 	m.set_bird(false)
 	m.toggle_seat()
-	m.bridge.walker = Vector3(2.6, 0.44, 5.6)
+	m.bridge.walker = Vector3(2.6, Bridge.PODIUM, 5.6)
 	m.bridge.yaw = 0.5
 	for i in 40:
 		m.bridge.step(0.034)

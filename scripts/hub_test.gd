@@ -43,7 +43,7 @@ static func run(app: App, dir: String, only: String) -> void:
 	h.toggle_seat()
 	for i in 40:
 		h.bridge.step(0.034)
-	_expect(h.bridge.seated and h.bridge.cam.position.distance_to(Vector3(0, 1.86, 4.62)) < 0.05, "Hinsetzen auf der Brücke")
+	_expect(h.bridge.seated and h.bridge.cam.position.distance_to(Bridge.SEAT) < 0.05, "Hinsetzen auf der Brücke")
 	await _shot(h, "20_sessel", 0.4)
 	h.toggle_seat()
 	_expect(not h.bridge.seated and h.bridge._free(h.bridge.walker), "Aufstehen neben dem Sessel")

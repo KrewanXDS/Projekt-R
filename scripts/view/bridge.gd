@@ -4,13 +4,26 @@ extends Node3D
 
 const EYE := 1.72
 const HOLO_R := 1.55
+const PODIUM := 0.9                # das Kommandopodest überblickt die Konsolen
+const SEAT := Vector3(0, PODIUM + 1.42, 4.62)      # Augen im Kommandosessel
+const LAMP := 3.0                  # Helligkeit der Deckenleuchten
+const FOV := 64.0
+const FOV_MIN := 12.0
+const PROJECTOR := Vector3(-1.95, 0.0, 0.75)       # hier erscheinen Gesprächspartner, neben der Sicht nach vorn
+## Innenraum je Fraktion: Wand, Rahmen, Boden, Zierteile, Lichtstreifen, Deckenlicht, Anzeigen.
+const STYLES := {
+	"republik": {"wall": Color(0.37, 0.41, 0.47), "frame": Color(0.13, 0.15, 0.19), "floor": Color(0.15, 0.165, 0.19), "trim": Color(0.55, 0.57, 0.60),
+		"accent": Color(0.20, 0.58, 1.0), "lamp": Color(0.92, 0.96, 1.0), "screen": Vector3(0.28, 0.72, 1.0), "screen2": Vector3(0.95, 0.60, 0.24), "robots": false},
+	"konfoederation": {"wall": Color(0.32, 0.29, 0.27), "frame": Color(0.09, 0.08, 0.078), "floor": Color(0.15, 0.138, 0.132), "trim": Color(0.46, 0.36, 0.27),
+		"accent": Color(1.0, 0.42, 0.10), "lamp": Color(1.0, 0.80, 0.62), "screen": Vector3(1.0, 0.56, 0.18), "screen2": Vector3(0.85, 0.30, 0.10), "robots": true},
+}
 
 var battle: Battle
 var ship: Ship
 var cam: Camera3D
 var yaw := 0.0
 var pitch := -0.03
-var walker := Vector3(0, 0, 3.4)
+var walker := Vector3(0, PODIUM, 3.4)
 var seated := true              # im Kommandosessel, sonst frei begehbar
 var _glide := 0.0                # Übergang beim Hinsetzen und Aufstehen
 var _from := Vector3.ZERO
@@ -23,6 +36,12 @@ var room_lights: Array[OmniLight3D] = []
 var strips: StandardMaterial3D
 var holo_root: Node3D
 var holo := {}
+var style: Dictionary = STYLES.republik
+var accent: StandardMaterial3D     # farbige Lichtstreifen, bei Alarm rot
+var crew: Array[Dictionary] = []
+var dim := 1.0                     # Deckenlicht, am Kartentisch dunkler
+var _fov := FOV                    # Ziel der Vergrößerung
+var _turn := Vector2.ZERO          # restliche Drehung zur Stelle unter der Maus
 var ground: Array[Array] = []     # Gelände: [Netz, Ort, Radius]
 var mats := {}
 
@@ -34,12 +53,13 @@ func setup(b: Battle, own: Ship = null) -> void:
 	position = ShipBuilder.get_model(ship.cls, ship.faction).bridge
 	ship.visual.bridge_node.visible = false
 	_materials()
+	_dress()
 	_room()
 	_consoles()
 	_holotable()
 	_lights()
 	cam = Camera3D.new()
-	cam.fov = 64.0
+	cam.fov = FOV
 	cam.near = 0.06
 	cam.far = 150000.0
 	add_child(cam)
@@ -96,6 +116,23 @@ func _materials() -> void:
 	glass.roughness = 0.03
 	glass.metallic = 0.2
 	mats["glass"] = glass
+
+
+## Farben und Platten der Fraktion. Geschützkabine und Cockpit behalten die schlichten Materialien.
+func _dress() -> void:
+	style = STYLES.get(ship.faction, STYLES.republik)
+	for d: Array in [["wall", 0.1, 0.55, Vector2(1.55, 1.1), 1.0], ["frame", 0.35, 0.45, Vector2(1.2, 1.2), 0.0], ["floor", 0.25, 0.36, Vector2(0.98, 0.98), 0.7], ["trim", 0.6, 0.32, Vector2.ONE, 0.0]]:
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/panel.gdshader")
+		m.set_shader_parameter("base", style[d[0]])
+		m.set_shader_parameter("metal", d[1])
+		m.set_shader_parameter("rough", d[2])
+		m.set_shader_parameter("cell", d[3])
+		m.set_shader_parameter("seam", d[4])
+		mats[d[0]] = m
+	accent = StandardMaterial3D.new()
+	accent.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	accent.albedo_color = style.accent * 1.5
 
 
 ## Quader mit gebrochenen Kanten.
@@ -168,12 +205,12 @@ func _beam(mat: String, a: Vector3, b: Vector3, w: float, d: float) -> void:
 	m.basis = Basis.looking_at((b - a).normalized(), up)
 
 
-func _strip(pos: Vector3, size: Vector3) -> void:
+func _strip(pos: Vector3, size: Vector3, mat: Material = strips) -> void:
 	var m := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = size
 	m.mesh = bm
-	m.material_override = strips
+	m.material_override = mat
 	m.position = pos
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(m)
@@ -185,63 +222,87 @@ func _room() -> void:
 		for z in range(-3, 4):
 			_box("floor", Vector3(x * 2.0, -0.1, z * 2.0), Vector3(1.97, 0.2, 1.97), Vector3.ZERO, 0.02)
 	_box("frame", Vector3(0, -0.4, 0), Vector3(18.6, 0.4, 14.6))
-	# Kommandopodest
-	_box("floor", Vector3(0, 0.22, 4.4), Vector3(7.0, 0.44, 4.4), Vector3.ZERO, 0.05)
-	_strip(Vector3(0, 0.33, 2.19), Vector3(6.6, 0.03, 0.03))
-	# Decke
-	_box("wall", Vector3(0, 4.75, 0.6), Vector3(18.6, 0.3, 13.4))
-	for z: float in [-5.0, -2.6, -0.2, 2.2, 4.6]:
-		_box("frame", Vector3(0, 4.45, z), Vector3(18.0, 0.36, 0.34), Vector3.ZERO, 0.08)
+	# Kommandopodest mit Stufen und Lichtkante
+	_box("floor", Vector3(0, PODIUM * 0.5, 4.6), Vector3(7.0, PODIUM, 4.8), Vector3.ZERO, 0.05)
+	for k in 2:
+		var h := PODIUM * (k + 1) / 3.0
+		_box("floor", Vector3(0, h * 0.5, 1.75 + k * 0.3), Vector3(2.6, h, 0.62), Vector3.ZERO, 0.03)
+		_strip(Vector3(0, h - 0.05, 1.435 + k * 0.3), Vector3(2.4, 0.025, 0.02), accent)
+	_strip(Vector3(0, PODIUM - 0.09, 2.19), Vector3(6.8, 0.03, 0.03), accent)
+	for s: float in [-1.0, 1.0]:                 # Leitlinien zum Kartentisch und an den Seiten
+		_strip(Vector3(s * 3.75, 0.003, 0.2), Vector3(0.05, 0.012, 8.6), accent)
+	# Decke bis an die geneigte Fensterfront
+	var lo: Array[Vector3] = [Vector3(-9.1, 0.4, 2.0), Vector3(-9.1, 0.4, -3.4), Vector3(-4.6, 0.4, -7.0), Vector3(4.6, 0.4, -7.0), Vector3(9.1, 0.4, -3.4), Vector3(9.1, 0.4, 2.0)]
+	var hi: Array[Vector3] = [Vector3(-9.1, 5.4, 2.0), Vector3(-9.1, 5.4, -1.4), Vector3(-4.2, 5.4, -3.8), Vector3(4.2, 5.4, -3.8), Vector3(9.1, 5.4, -1.4), Vector3(9.1, 5.4, 2.0)]
+	# Vorn ein Glasdach, über dem Podest geschlossen
+	_ceiling([Vector2(-9.1, 1.7), Vector2(-9.1, -1.4), Vector2(-4.2, -3.8), Vector2(4.2, -3.8), Vector2(9.1, -1.4), Vector2(9.1, 1.7)], 5.5, "glass")
+	_ceiling([Vector2(-9.4, 7.2), Vector2(-9.4, 1.7), Vector2(9.4, 1.7), Vector2(9.4, 7.2)], 5.55, "wall")
+	for z: float in [-0.9, 1.7, 4.4]:
+		_box("frame", Vector3(0, 5.42, z), Vector3(18.0, 0.34, 0.34), Vector3.ZERO, 0.08)
 	for x: float in [-5.4, 5.4]:
-		_box("frame", Vector3(x, 4.42, 0.4), Vector3(0.8, 0.3, 12.0), Vector3.ZERO, 0.08)
-		_strip(Vector3(x, 4.26, 0.4), Vector3(0.14, 0.02, 11.4))
+		_box("frame", Vector3(x, 5.38, 2.2), Vector3(0.8, 0.3, 9.0), Vector3.ZERO, 0.08)
+		_strip(Vector3(x, 5.22, 2.2), Vector3(0.14, 0.02, 8.6))
 	for x: float in [-2.2, 2.2]:
 		for k in 3:
-			_box("trim", Vector3(x + k * 0.16 - 0.16, 4.5, 0.8), Vector3(0.09, 0.09, 12.0), Vector3.ZERO, 0.04)
+			_box("trim", Vector3(x + k * 0.16 - 0.16, 5.44, 1.8), Vector3(0.09, 0.09, 10.4), Vector3.ZERO, 0.04)
 	# Rückwand mit Tür und Anzeigen
-	_box("wall", Vector3(0, 2.3, 7.1), Vector3(18.6, 5.0, 0.3))
-	_box("frame", Vector3(0, 1.5, 6.9), Vector3(2.6, 3.0, 0.3), Vector3.ZERO, 0.12)
-	_box("trim", Vector3(-0.52, 1.4, 6.76), Vector3(0.98, 2.7, 0.12), Vector3.ZERO, 0.05)
-	_box("trim", Vector3(0.52, 1.4, 6.76), Vector3(0.98, 2.7, 0.12), Vector3.ZERO, 0.05)
+	_box("wall", Vector3(0, 2.75, 7.1), Vector3(18.6, 5.8, 0.3))
+	_box("frame", Vector3(0, PODIUM + 1.5, 6.9), Vector3(2.6, 3.0, 0.3), Vector3.ZERO, 0.12)
+	_box("trim", Vector3(-0.52, PODIUM + 1.4, 6.76), Vector3(0.98, 2.7, 0.12), Vector3.ZERO, 0.05)
+	_box("trim", Vector3(0.52, PODIUM + 1.4, 6.76), Vector3(0.98, 2.7, 0.12), Vector3.ZERO, 0.05)
 	for s: float in [-1.0, 1.0]:
-		_strip(Vector3(s * 1.5, 1.5, 6.9), Vector3(0.05, 2.7, 0.05))
-		_screen(Vector3(s * 3.4, 2.4, 6.9), Vector2(2.8, 1.6), Vector3(0, PI, 0), 0 if s < 0.0 else 3)
-		_screen(Vector3(s * 6.6, 2.4, 6.9), Vector2(2.6, 1.6), Vector3(0, PI, 0), 1 if s < 0.0 else 2)
+		_strip(Vector3(s * 1.5, PODIUM + 1.5, 6.9), Vector3(0.05, 2.7, 0.05), accent)
+		_screen(Vector3(s * 3.4, 2.9, 6.9), Vector2(2.8, 1.6), Vector3(0, PI, 0), 0 if s < 0.0 else 3)
+		_screen(Vector3(s * 6.6, 2.9, 6.9), Vector2(2.6, 1.6), Vector3(0, PI, 0), 1 if s < 0.0 else 2)
+		for x: float in [3.4, 6.6]:
+			_box("frame", Vector3(s * x, 2.9, 6.95), Vector3(3.0, 1.8, 0.06), Vector3.ZERO, 0.03)
 		# Seitenwände hinten, davor Fensterbrüstung
-		_box("wall", Vector3(s * 9.2, 2.3, 4.6), Vector3(0.3, 5.0, 5.2))
-		_box("wall", Vector3(s * 9.2, 0.2, -0.7), Vector3(0.3, 0.6, 5.6))
-		_box("wall", Vector3(s * 9.2, 4.3, -0.7), Vector3(0.3, 0.7, 5.6))
+		_box("wall", Vector3(s * 9.2, 2.75, 4.6), Vector3(0.3, 5.8, 5.2))
+		_box("wall", Vector3(s * 9.2, 0.12, -0.7), Vector3(0.3, 0.6, 5.6))
+		_strip(Vector3(s * 9.0, 0.32, -0.7), Vector3(0.03, 0.03, 5.2), accent)
 		for z: float in [2.4, 5.0]:
-			_box("frame", Vector3(s * 8.95, 2.3, z), Vector3(0.4, 4.6, 0.36), Vector3.ZERO, 0.1)
-	# Fensterfront: Mitte, zwei schräge Flügel, zwei Seitenfenster
-	var lo: Array[Vector3] = [Vector3(-9.1, 0.5, 2.0), Vector3(-9.1, 0.5, -3.4), Vector3(-4.6, 0.5, -7.0), Vector3(4.6, 0.5, -7.0), Vector3(9.1, 0.5, -3.4), Vector3(9.1, 0.5, 2.0)]
-	var hi: Array[Vector3] = [Vector3(-9.1, 4.0, 2.0), Vector3(-9.1, 4.0, -2.7), Vector3(-4.3, 4.35, -6.0), Vector3(4.3, 4.35, -6.0), Vector3(9.1, 4.0, -2.7), Vector3(9.1, 4.0, 2.0)]
+			_box("frame", Vector3(s * 8.95, 2.75, z), Vector3(0.4, 5.6, 0.36), Vector3.ZERO, 0.1)
+	# Fensterfront: breite Mitte ohne Streben, zwei schräge Flügel, zwei Seitenfenster
 	for i in 5:
-		_beam("frame", lo[i], lo[i + 1], 0.42, 0.26)
-		_beam("frame", hi[i], hi[i + 1], 0.42, 0.30)
+		_beam("frame", lo[i], lo[i + 1], 0.34, 0.22)
+		_beam("frame", hi[i], hi[i + 1], 0.40, 0.30)
 		_glass(lo[i], lo[i + 1], hi[i + 1], hi[i])
 		if i in [1, 2, 3]:
 			var c := (lo[i] + lo[i + 1]) * 0.5
 			var half := lo[i].distance_to(lo[i + 1])
 			var dir := (lo[i + 1] - lo[i]).normalized()
-			var w := _box("wall", c + Vector3(0, -0.35, 0), Vector3(half + 0.2, 0.6, 0.25))
+			var w := _box("wall", c + Vector3(0, -0.32, 0), Vector3(half + 0.2, 0.6, 0.25))
 			w.rotation.y = atan2(-dir.z, dir.x)
 	for i in range(1, 5):
-		_beam("frame", lo[i], hi[i], 0.24, 0.34)
-	for k: float in [1.0 / 3.0, 2.0 / 3.0]:
-		_beam("frame", lo[2].lerp(lo[3], k), hi[2].lerp(hi[3], k), 0.12, 0.2)
+		_beam("frame", lo[i], hi[i], 0.17, 0.30)
 	# Haltestange und Kommandosessel
 	for s: float in [-1.0, 1.0]:
-		_beam("trim", Vector3(s * 3.4, 1.4, 2.5), Vector3(s * 3.4, 1.4, 5.6), 0.06, 0.06)
-		for z: float in [2.55, 4.0, 5.55]:
-			_beam("trim", Vector3(s * 3.4, 0.44, z), Vector3(s * 3.4, 1.4, z), 0.05, 0.05)
-	_box("frame", Vector3(0, 0.61, 4.9), Vector3(0.5, 0.4, 0.5), Vector3.ZERO, 0.1)
-	_box("seat", Vector3(0, 0.94, 4.85), Vector3(0.84, 0.2, 0.8), Vector3.ZERO, 0.09)
-	_box("seat", Vector3(0, 1.54, 5.28), Vector3(0.8, 1.15, 0.2), Vector3(0.16, 0, 0), 0.09)
-	_box("seat", Vector3(0, 2.18, 5.40), Vector3(0.44, 0.26, 0.18), Vector3(0.16, 0, 0), 0.08)
+		_beam("trim", Vector3(s * 3.4, PODIUM + 0.96, 2.4), Vector3(s * 3.4, PODIUM + 0.96, 6.8), 0.06, 0.06)
+		_beam("trim", Vector3(s * 3.4, PODIUM + 0.96, 2.4), Vector3(s * 1.5, PODIUM + 0.96, 2.4), 0.06, 0.06)
+		for p: Vector2 in [Vector2(3.4, 2.4), Vector2(1.5, 2.4), Vector2(3.4, 4.5), Vector2(3.4, 6.7)]:
+			_beam("trim", Vector3(s * p.x, PODIUM, p.y), Vector3(s * p.x, PODIUM + 0.96, p.y), 0.05, 0.05)
+	_box("frame", Vector3(0, PODIUM + 0.17, 4.9), Vector3(0.5, 0.4, 0.5), Vector3.ZERO, 0.1)
+	_box("seat", Vector3(0, PODIUM + 0.50, 4.85), Vector3(0.84, 0.2, 0.8), Vector3.ZERO, 0.09)
+	_box("seat", Vector3(0, PODIUM + 1.10, 5.28), Vector3(0.8, 1.15, 0.2), Vector3(0.16, 0, 0), 0.09)
+	_box("seat", Vector3(0, PODIUM + 1.74, 5.40), Vector3(0.44, 0.26, 0.18), Vector3(0.16, 0, 0), 0.08)
 	for s: float in [-1.0, 1.0]:
-		_box("frame", Vector3(s * 0.54, 1.22, 4.86), Vector3(0.2, 0.12, 0.74), Vector3.ZERO, 0.05)
-		_screen(Vector3(s * 0.54, 1.295, 4.68), Vector2(0.15, 0.24), Vector3(-PI * 0.5, 0, 0), 1)
+		_box("frame", Vector3(s * 0.54, PODIUM + 0.78, 4.86), Vector3(0.2, 0.12, 0.74), Vector3.ZERO, 0.05)
+		_screen(Vector3(s * 0.54, PODIUM + 0.855, 4.68), Vector2(0.15, 0.24), Vector3(-PI * 0.5, 0, 0), 1)
+
+
+## Decke als Vieleck, damit sie nirgends über die Fenster hinausragt.
+func _ceiling(points: Array, y: float, mat: String) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(1, points.size() - 1):
+		for p: Vector2 in [points[0], points[i + 1], points[i]]:
+			st.set_normal(Vector3.DOWN)
+			st.add_vertex(Vector3(p.x, y, p.y))
+	var m := MeshInstance3D.new()
+	m.mesh = st.commit()
+	m.material_override = mats[mat]
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if mat == "glass" else GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+	add_child(m)
 
 
 func _glass(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
@@ -269,7 +330,7 @@ func _screen(pos: Vector3, size: Vector2, rot: Vector3, kind: int, parent: Node3
 	mat.shader = preload("res://shaders/screen.gdshader")
 	mat.set_shader_parameter("kind", kind)
 	mat.set_shader_parameter("seed", randf() * 10.0)
-	mat.set_shader_parameter("tint", Vector3(0.28, 0.72, 1.0) if kind != 1 else Vector3(1.0, 0.62, 0.22))
+	mat.set_shader_parameter("tint", style.screen if kind != 1 else style.screen2)
 	m.material_override = mat
 	m.position = pos
 	m.rotation = rot
@@ -287,12 +348,24 @@ func _console(pos: Vector3, yaw_deg: float, w: float) -> void:
 		["wall", Vector3(0, 0.84, 0.12), Vector3(w + 0.06, 0.10, 0.95), Vector3(0.18, 0, 0)],
 		["frame", Vector3(0, 1.10, -0.32), Vector3(w, 0.50, 0.12), Vector3(-0.35, 0, 0)],
 		["seat", Vector3(0, 0.55, 1.15), Vector3(0.55, 0.12, 0.55), Vector3.ZERO],
-		["seat", Vector3(0, 0.98, 1.42), Vector3(0.52, 0.75, 0.12), Vector3(0.12, 0, 0)],
+		["seat", Vector3(0, 0.88, 1.44), Vector3(0.50, 0.56, 0.10), Vector3(0.12, 0, 0)],
 		["trim", Vector3(0, 0.25, 1.15), Vector3(0.12, 0.5, 0.12), Vector3.ZERO]]
 	for p: Array in parts:
 		var m := _box(p[0], p[1], p[2], p[3], 0.05)
 		remove_child(m)
 		root.add_child(m)
+	var line := MeshInstance3D.new()             # Lichtkante unter der Tischplatte
+	var bm := BoxMesh.new()
+	bm.size = Vector3(w - 0.1, 0.025, 0.02)
+	line.mesh = bm
+	line.material_override = accent
+	line.position = Vector3(0, 0.70, 0.36)
+	line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(line)
+	var c := CrewLook.seated(style.robots, style.accent, crew.size())
+	root.add_child(c.root)
+	c.phase = crew.size() * 2.7
+	crew.append(c)
 	var n := maxi(1, int(w / 0.95))
 	for i in n:
 		var x := (i - (n - 1) * 0.5) * (w / n)
@@ -318,7 +391,7 @@ func _holotable() -> void:
 	cm.height = 0.8
 	cm.radial_segments = 64
 	base.mesh = cm
-	base.material_override = mats.frame
+	base.material_override = mats.seat
 	base.position = Vector3(0, 0.4, -1.3)
 	add_child(base)
 	var ring := MeshInstance3D.new()
@@ -330,6 +403,20 @@ func _holotable() -> void:
 	ring.material_override = mats.trim
 	ring.position = Vector3(0, 0.82, -1.3)
 	add_child(ring)
+	_glow_ring(Vector3(0, 0.05, -1.3), HOLO_R - 0.28)
+	# Projektor für Gesprächspartner
+	if battle:
+		var pm2 := CylinderMesh.new()
+		pm2.top_radius = 0.34
+		pm2.bottom_radius = 0.26
+		pm2.height = 0.7
+		pm2.radial_segments = 48
+		var foot := MeshInstance3D.new()
+		foot.mesh = pm2
+		foot.material_override = mats.frame
+		foot.position = PROJECTOR + Vector3(0, 0.35, 0)
+		add_child(foot)
+		_glow_ring(PROJECTOR + Vector3(0, 0.71, 0), 0.27)
 	holo_root = Node3D.new()
 	holo_root.position = Vector3(0, 0.88, -1.3)
 	add_child(holo_root)
@@ -352,6 +439,20 @@ func _holotable() -> void:
 		_holo_ball(battle.terrain.hole.pos, battle.terrain.hole.r, Color(1.0, 0.5, 0.2), 0.5)
 	for s in battle.ships:
 		add_holo(s)
+
+
+func _glow_ring(pos: Vector3, r: float) -> void:
+	var m := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = r
+	t.outer_radius = r + 0.05
+	t.rings = 64
+	t.ring_segments = 8
+	m.mesh = t
+	m.material_override = accent
+	m.position = pos
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
 
 
 ## Schiff als Hologramm auf dem Tisch, auch für später eintreffende.
@@ -388,23 +489,25 @@ func _holo_ball(pos: Vector3, r: float, c: Color, strength: float) -> void:
 	ground.append([m, pos, r])
 
 
-## Zeigt den Sprecher als Hologramm über dem Tisch. id "" blendet aus.
+## Zeigt den Sprecher als Hologramm über dem Projektor. id "" blendet aus.
 func show_speaker(id: String, color: Color, talking: float) -> void:
 	if speaker_holo == null:
 		speaker_holo = MeshInstance3D.new()
 		var q := QuadMesh.new()
-		q.size = Vector2.ONE * 1.25
+		q.size = Vector2.ONE * 1.0
 		speaker_holo.mesh = q
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://shaders/portrait_3d.gdshader")
 		speaker_holo.material_override = m
-		speaker_holo.position = Vector3(0, 1.72, -1.3)
+		speaker_holo.position = PROJECTOR + Vector3(0, 1.34, 0)
 		speaker_holo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		speaker_holo.layers = 2
 		add_child(speaker_holo)
 	speaker_holo.visible = id != ""
 	if id == "":
 		return
+	var to := cam.position - speaker_holo.position
+	speaker_holo.rotation.y = atan2(to.x, to.z)
 	if id != _speaker:
 		_speaker = id
 		Portrait.apply(speaker_holo.material_override, id, color)
@@ -412,19 +515,19 @@ func show_speaker(id: String, color: Color, talking: float) -> void:
 
 
 func _lights() -> void:
-	for d: Array in [[Vector3(-5.4, 3.4, -1.8), 3.6, 13.0], [Vector3(5.4, 3.4, -1.8), 3.6, 13.0], [Vector3(-4.6, 3.4, 4.2), 3.6, 14.0], [Vector3(4.6, 3.4, 4.2), 3.6, 14.0]]:
+	for d: Array in [[Vector3(-5.4, 4.3, -0.4), LAMP, 13.0], [Vector3(5.4, 4.3, -0.4), LAMP, 13.0], [Vector3(-4.6, 4.3, 4.4), LAMP, 14.0], [Vector3(4.6, 4.3, 4.4), LAMP, 14.0]]:
 		var l := OmniLight3D.new()
 		l.position = d[0]
 		l.light_energy = d[1]
 		l.omni_range = d[2]
-		l.light_color = Color(1.0, 0.93, 0.84)
+		l.light_color = style.lamp
 		l.omni_attenuation = 0.8
 		l.light_specular = 0.6
 		add_child(l)
 		room_lights.append(l)
 	var h := OmniLight3D.new()
 	h.position = Vector3(0, 1.5, -1.3)
-	h.light_color = Color(0.25, 0.6, 1.0)
+	h.light_color = style.accent.lerp(Color(0.25, 0.6, 1.0), 0.5)
 	h.light_specular = 0.0
 	h.light_energy = 1.6
 	h.omni_range = 4.0
@@ -440,12 +543,41 @@ func _lights() -> void:
 
 
 func look(rel: Vector2) -> void:
-	var k := 0.0022 * float(Settings.value("spiel/maus"))
+	var k := 0.0022 * float(Settings.value("spiel/maus")) * tan(deg_to_rad(cam.fov * 0.5)) / tan(deg_to_rad(FOV * 0.5)) if cam.fov < FOV else 0.0022 * float(Settings.value("spiel/maus"))
 	yaw -= rel.x * k
 	pitch = clampf(pitch - rel.y * k, -1.35, 1.35)
 	if seated:
 		yaw = clampf(yaw, -2.1, 2.1)
 		pitch = clampf(pitch, -0.7, 0.8)
+
+
+## Vergrößert die Sicht wie ein Fernglas. Die Stelle unter der Maus bleibt, wo sie ist.
+func wheel(dir: float, at: Vector2) -> void:
+	var old := tan(deg_to_rad(_fov * 0.5))
+	_fov = clampf(_fov * (1.22 if dir > 0.0 else 1.0 / 1.22), FOV_MIN, FOV)
+	var now := tan(deg_to_rad(_fov * 0.5))
+	var size := cam.get_viewport().get_visible_rect().size
+	var p := (at - size * 0.5) / (size.y * 0.5)
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		p = Vector2.ZERO
+	_turn += Vector2(atan(p.x * now) - atan(p.x * old), atan(p.y * now) - atan(p.y * old))
+
+
+## Gleitet zur gewünschten Vergrößerung, auch in der Pause.
+func _step_zoom(dt: float) -> void:
+	var k := minf(1.0, maxf(dt, 0.016) * 12.0)
+	cam.fov = lerpf(cam.fov, _fov, k)
+	yaw += _turn.x * k
+	pitch += _turn.y * k
+	_turn -= _turn * k
+	if seated:
+		yaw = clampf(yaw, -2.1, 2.1)
+		pitch = clampf(pitch, -0.7, 0.8)
+
+
+## Von außen gesehen steht statt des Innenraums der normale Aufbau auf dem Rumpf.
+func outside(on: bool) -> void:
+	visible = not on
 
 
 ## Setzt sich von jeder Stelle der Brücke aus in den Kommandosessel.
@@ -463,7 +595,7 @@ func stand() -> void:
 		_from = cam.position
 		_glide = 1.0
 		seated = false
-		walker = Vector3(1.15, 0.44, 4.3)
+		walker = Vector3(1.15, PODIUM, 4.3)
 
 
 func near_chair() -> bool:
@@ -486,15 +618,27 @@ func walk(dt: float) -> void:
 
 
 func _free(p: Vector3) -> bool:
-	if absf(p.x) > 6.6 or p.z > 6.3 or p.z < -4.0:
+	if absf(p.x) > 6.4 or p.z > 6.3 or p.z < -3.2:
 		return false
 	if Vector2(p.x, p.z + 1.3).length() < HOLO_R + 0.4:
 		return false
-	if absf(p.x) > 4.6 and p.z < -1.9:
+	if battle and Vector2(p.x - PROJECTOR.x, p.z - PROJECTOR.z).length() < 0.6:
+		return false
+	if absf(p.x) > 4.6 and p.z < -1.1 or absf(p.x) > 2.0 and p.z < -2.6:
 		return false
 	if absf(p.x) < 0.8 and p.z > 4.2 and p.z < 5.8:
 		return false
-	return absf(absf(p.x) - 3.4) > 0.25 or p.z < 2.3 or p.z > 5.8
+	# Aufs Podest geht es nur über die Stufen, an den Seiten ist ein Geländer.
+	if absf(p.x) < 3.75 and p.z > 1.95:
+		return absf(p.x) < (1.2 if p.z < 2.75 else 3.1)
+	return true
+
+
+## Höhe des Bodens: Podest, Stufen davor, sonst 0.
+func _ground(p: Vector3) -> float:
+	if absf(p.x) > 3.5:
+		return 0.0
+	return PODIUM * clampf((p.z - 1.3) / 0.9, 0.0, 1.0) if absf(p.x) < 1.3 or p.z > 2.2 else 0.0
 
 
 func _place() -> void:
@@ -506,11 +650,10 @@ func _place() -> void:
 func _place_cam() -> void:
 	if seated:
 		var q := shake * shake * 0.10
-		cam.position = Vector3(randf_range(-q, q), 1.86 + randf_range(-q, q), 4.62)
+		cam.position = SEAT + Vector3(randf_range(-q, q), randf_range(-q, q), 0)
 		cam.rotation = Vector3(pitch, yaw, randf_range(-q, q) * 0.3)
 		return
-	var on_podium := absf(walker.x) < 3.5 and walker.z > 2.2 and walker.z < 6.6
-	walker.y = lerpf(walker.y, 0.44 if on_podium else 0.0, 0.2)
+	walker.y = lerpf(walker.y, _ground(walker), 0.2)
 	var s := shake * shake * 0.12
 	cam.position = walker + Vector3(randf_range(-s, s), EYE + randf_range(-s, s), randf_range(-s, s))
 	cam.rotation = Vector3(pitch, yaw, randf_range(-s, s) * 0.3)
@@ -519,13 +662,27 @@ func _place_cam() -> void:
 func step(dt: float) -> void:
 	shake = maxf(0.0, shake - dt * 1.3)
 	_glide = maxf(0.0, _glide - dt * 1.8)
+	_step_zoom(dt)
 	_place()
+	ship.visual.bridge_node.visible = not visible and _bridge_intact()
+	if not visible:
+		return
 	var danger := ship.hull < ship.max_hull * 0.45 or ship.shield_down.has(true)
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.005)
 	for a in alert_lights:
 		a.light_energy = move_toward(a.light_energy, 1.9 * pulse if danger else 0.0, dt * 6.0)
+	var alarm: Color = Color(1.0, 0.10, 0.05) * (0.7 + 0.9 * pulse) if danger else style.accent * 1.5
+	accent.albedo_color = accent.albedo_color.lerp(alarm, minf(1.0, dt * 4.0))
+	# Bei schweren Treffern flackert das Deckenlicht.
+	var flick := dim * (1.0 - clampf(shake - 0.25, 0.0, 0.6) * randf()) * (0.6 if danger else 1.0)
+	for l in room_lights:
+		l.light_energy = LAMP * flick
+	strips.albedo_color = style.lamp * 1.35 * (0.4 + 0.6 * flick)
+	_step_crew()
 	for s in screens:
 		s.set_shader_parameter("alert", 1.0 if ship.hull < ship.max_hull * 0.35 else 0.0)
+	if holo.is_empty() and ground.is_empty():
+		return
 	var inv := ship.global_transform.affine_inverse()
 	for g in ground:
 		var p: Vector3 = inv * (g[1] as Vector3) / 4200.0 * HOLO_R
@@ -541,7 +698,25 @@ func step(dt: float) -> void:
 		var k := (0.17 + s.length / 900.0 * 0.30) / s.length
 		var hover := 0.30 + p.y * 1.5
 		m.transform = Transform3D((inv.basis * s.basis.orthonormalized()).scaled(Vector3.ONE * k), Vector3(p.x, hover, p.z))
-		var on := 1.0
+		var on := 0.35 if s == ship else 0.55
 		if s == ship.target:
-			on = 1.1 + 0.9 * pulse
+			on = 0.7 + 0.6 * pulse
 		(m.material_override as ShaderMaterial).set_shader_parameter("strength", on)
+
+
+func _bridge_intact() -> bool:
+	for id: String in ship.parts:
+		if ship.parts[id].kind == "bruecke":
+			return ship.parts[id].hp > 0.0
+	return true
+
+
+## Die Besatzung sieht sich um und tippt. Bei Treffern werden alle durchgeschüttelt.
+func _step_crew() -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	for c in crew:
+		var p: float = c.phase
+		var glance := smoothstep(0.55, 0.85, sin(t * 0.23 + p)) * sin(p * 3.0)        # ab und zu ein Blick zur Seite
+		c.head.rotation = Vector3(-0.10 + 0.04 * sin(t * 0.7 + p), glance * 0.8 + 0.08 * sin(t * 0.4 + p * 2.0), 0.03 * sin(t * 0.5 + p))
+		c.arms.rotation = Vector3(0.012 * sin(t * 7.0 + p) * maxf(0.0, sin(t * 0.8 + p)), 0.03 * sin(t * 0.6 + p), 0)
+		c.root.rotation = Vector3(0, 0, 0.05 * shake * sin(t * 21.0 + p))
