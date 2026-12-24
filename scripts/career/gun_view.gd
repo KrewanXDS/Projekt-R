@@ -80,6 +80,8 @@ func _take(i: int) -> void:
 		var m: Dictionary = ship.mounts[k]
 		if m.node:
 			(m.node as Node3D).visible = not m.has("dead")
+	for n in ship.visual.big_guns:
+		n.visible = false                      # die großen Geschütze stünden sonst im Bild
 	at = i
 	var m := mount()
 	if m.node:

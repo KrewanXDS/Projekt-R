@@ -182,7 +182,7 @@ static func trace(e: Ship, a: Vector3, b: Vector3, pierce := false) -> Dictionar
 
 
 static func part_size(e: Ship, kind: String) -> float:
-	return maxf(5.0, e.length * ({"triebwerk": 0.028, "bruecke": 0.028, "schild": 0.024, "hangar": 0.045, "torpedo": 0.03, "reaktor": 0.03}.get(kind, 0.014) as float))
+	return maxf(5.0, e.length * ({"triebwerk": 0.05, "hangar": 0.045, "torpedo": 0.045}.get(kind, 0.038) as float))
 
 
 ## Rumpfnetz für genaue Treffer, je Klasse einmal gebaut.

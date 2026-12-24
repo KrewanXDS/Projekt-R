@@ -313,21 +313,34 @@ func _part_marks() -> void:
 	if not main.bird_view and _behind_wall(t.position):
 		return
 	var px := t.length * size.y / (cam.global_position.distance_to(t.position) * 2.0 * tan(deg_to_rad(cam.fov) * 0.5))
-	if px < 110.0:
+	if px < 90.0:
 		return
-	var mouse := get_local_mouse_position()
+	var ids: Array[String] = []
+	var spots := []
 	for id: String in t.parts:
-		var part: Dictionary = t.parts[id]
-		if part.hp <= 0.0 or (part.kind == "laser" and px < 330.0):
+		var at: Vector3 = t.global_transform * (t.parts[id].pos as Vector3)
+		if cam.is_position_behind(at):
 			continue
-		var p := cam.unproject_position(t.global_transform * (part.pos as Vector3))
-		var on := f.target_sub == id
-		var c := WARN if on else (BAD if t.weak_known and t.weak_sub == id else hull_color(part.hp / part.max))
-		var near := p.distance_to(mouse) < 13.0 and main.mouse_free()
-		draw_arc(p, 8.0, -PI * 0.5, -PI * 0.5 + TAU * float(part.hp) / float(part.max), 24, c, 3.0 if on or near else 1.6, true)
+		var q := cam.unproject_position(at)
+		if t.parts[id].hp <= 0.0:
+			PartIcons.broken(self, q)
+			continue
+		ids.append(id)
+		spots.append(q)
+	var places := PartIcons.spread(spots)
+	var mouse := get_local_mouse_position()
+	for i in ids.size():
+		var part: Dictionary = t.parts[ids[i]]
+		var p: Vector2 = places[i]
+		var on := f.target_sub == ids[i]
+		var weak := t.weak_known and t.weak_sub == ids[i]
+		var ratio: float = part.hp / part.max
+		var c := WARN if on else (BAD if weak else hull_color(ratio))
+		var near := p.distance_to(mouse) < PartIcons.R + 3.0 and main.mouse_free()
+		PartIcons.badge(self, p, spots[i], part.kind, ratio, c, on or near)
 		if near or on:
-			text(p + Vector2(14, 5), part.label, 14, c, bold)
-		buttons.append({"rect": Rect2(p - Vector2(12, 12), Vector2(24, 24)), "call": main.aim_part.bind(part.kind, id)})
+			text(p + Vector2(28, 6), "%s %d %%%s" % [part.label, ceili(ratio * 100.0), ", Schwachstelle" if weak else ""], 16, c, bold)
+		buttons.append({"rect": Rect2(p, Vector2.ZERO).grow(PartIcons.R + 3.0), "call": main.aim_part.bind(part.kind, ids[i])})
 
 
 func _squad_marker(q: Squadron) -> void:
@@ -378,12 +391,6 @@ func _ship_marker(s: Ship, selected: bool) -> void:
 			var corner := p + q * r
 			draw_line(corner, corner - Vector2(q.x * k, 0), col, 2.0)
 			draw_line(corner, corner - Vector2(0, q.y * k), col, 2.0)
-	if is_target:
-		var sub := b.flagship.target_sub
-		if sub != "":
-			var sp := cam.unproject_position(s.global_transform * s.sub_pos(sub))
-			draw_line(sp - Vector2(14, 0), sp + Vector2(14, 0), WARN, 1.0)
-			draw_line(sp - Vector2(0, 14), sp + Vector2(0, 14), WARN, 1.0)
 	var label := s.ship_name
 	var top := p + Vector2(0, -r - 12)
 	if s.hidden:
@@ -559,9 +566,10 @@ func _target_panel() -> void:
 		if on or (r.has_point(get_local_mouse_position()) and main.mouse_free()):
 			draw_rect(r, Color(0.12, 0.28, 0.44, 0.8))
 		var down: bool = st[0] == 0
-		text(Vector2(x + 16, y + 16), ShipDB.PARTS[kind].many, 15, DIM if down else (WARN if on else TEXT), bold if on else font)
+		PartIcons.icon(self, Vector2(x + 20, y + 11), 9.0, kind, DIM if down else (WARN if on else TEXT))
+		text(Vector2(x + 36, y + 16), ShipDB.PARTS[kind].many, 15, DIM if down else (WARN if on else TEXT), bold if on else font)
 		if t.weak_known and t.parts[t.weak_sub].kind == kind and not down:
-			text(Vector2(x + 154, y + 16), "SCHWACH", 12, BAD, bold)
+			text(Vector2(x + 172, y + 16), "SCHWACH", 12, BAD, bold)
 		text(Vector2(x + 200, y + 16), "zerstört" if down else ("%d / %d" % [st[0], st[1]] if st[1] > 1 else ""), 14, BAD if down else DIM, font, HORIZONTAL_ALIGNMENT_RIGHT, 56)
 		bar(Rect2(x + 264, y + 9, 60, 5), st[2], hull_color(st[2]))
 		if not down:
@@ -611,7 +619,7 @@ func _own_panel() -> void:
 	bar(Rect2(x + 192, y + 69, 130, 8), f.shield_ratio(), SHIELD)
 	text(Vector2(x + 132, y + 100), "Rumpf", 14, DIM)
 	bar(Rect2(x + 192, y + 91, 130, 8), f.hull / f.max_hull, hull_color(f.hull / f.max_hull))
-	var rows := [["Geschütze", ["kanone", "laser"]], ["Schilde", ["schild"]], ["Triebwerke", ["triebwerk"]], ["Reaktor", ["reaktor"]]]
+	var rows := [["Geschütze", ["kanone"]], ["Schilde", ["schild"]], ["Triebwerke", ["triebwerk"]], ["Brücke", ["bruecke"]]]
 	for i in rows.size():
 		var st := part_state(f, rows[i][1])
 		text(Vector2(x + 346, y + 28 + i * 24), rows[i][0], 15, TEXT if st[1] == 0 or st[0] > 0 else BAD)

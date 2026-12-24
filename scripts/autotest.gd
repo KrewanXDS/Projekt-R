@@ -108,7 +108,8 @@ static func shots(m: Main, dir: String) -> void:
 	_run(m, 7.0)
 	await _shot(m, dir + "/5_vogel.png", 0.3)
 	# Teile des Ziels aus der Nähe
-	m.bird.zoom = 520.0
+	b.set_target(b.enemy_flagship, false)
+	m.bird.zoom = 760.0
 	m.bird.focus = b.flagship.target.position
 	m.bird.snap()
 	m.aim_part("schild")

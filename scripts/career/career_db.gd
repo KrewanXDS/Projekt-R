@@ -162,14 +162,12 @@ const MISSIONS := [
 ]
 ## Wohin die Befehle des Mutterschiffs zielen, für Piloten und Kanoniere.
 const PART_TEXT := {
-	"triebwerk": "Zerstören Sie ein Triebwerk der {ziel}. Ohne Antrieb entkommt sie uns nicht.",
-	"kanone": "Die Geschütztürme der {ziel} machen uns zu schaffen. Schalten Sie einen aus.",
-	"laser": "Nehmen Sie der {ziel} die Blastertürme.",
+	"triebwerk": "Zerstören Sie die Triebwerke der {ziel}. Ohne Antrieb entkommt sie uns nicht.",
+	"kanone": "Die Geschütze der {ziel} machen uns zu schaffen. Schalten Sie eine Batterie aus.",
 	"schild": "Schildgenerator der {ziel} ausschalten!",
 	"bruecke": "Treffen Sie die Brücke der {ziel}! Dann kämpft sie führungslos.",
 	"torpedo": "Die {ziel} lädt Torpedos. Zerstören Sie die Rohre!",
 	"hangar": "Der Hangar der {ziel} muss weg, bevor die nächste Staffel startet.",
-	"reaktor": "Der Reaktor der {ziel} liegt frei. Feuer!",
 }
 
 

@@ -187,17 +187,24 @@ func _focus() -> void:
 		if cam.is_position_behind(s.position):
 			return
 	var px := s.length * size.y / (cam.global_position.distance_to(s.position) * 2.0 * tan(deg_to_rad(cam.fov) * 0.5))
+	var ids: Array[String] = []
+	var spots := []
 	for id: String in s.parts:
-		var part: Dictionary = s.parts[id]
-		var on := id == b.focus_part
-		if part.hp <= 0.0 or (px < 130.0 and not on) or (part.kind == "laser" and px < 420.0 and not on):
-			continue
-		var p := _on_screen(s.global_transform * (part.pos as Vector3))
-		if p == Vector2.INF:
-			continue
-		draw_arc(p, 13.0 if on else 6.0, -PI * 0.5, -PI * 0.5 + TAU * float(part.hp) / float(part.max), 28, WARN if on else Color(1, 1, 1, 0.45), 2.5 if on else 1.3, true)
+		if s.parts[id].hp > 0.0 and (px >= 130.0 or id == b.focus_part):
+			var p := _on_screen(s.global_transform * (s.parts[id].pos as Vector3))
+			if p != Vector2.INF:
+				ids.append(id)
+				spots.append(p)
+	var places := PartIcons.spread(spots)
+	for i in ids.size():
+		var part: Dictionary = s.parts[ids[i]]
+		var on := ids[i] == b.focus_part
+		# Gezielt wird auf die Stelle selbst, dort bleibt der Ring. Das Symbol steht daneben.
+		var p: Vector2 = places[i] if not on else spots[i] + Vector2(0, -46)
 		if on:
-			text(p + Vector2(20, 6), part.label, 16, WARN, bold)
+			draw_arc(spots[i], 13.0, 0.0, TAU, 28, WARN, 2.0, true)
+			text(p + Vector2(26, 6), part.label, 16, WARN, bold)
+		PartIcons.badge(self, p, spots[i], part.kind, float(part.hp) / float(part.max), WARN if on else Color(0.8, 0.88, 1.0, 0.7), on)
 	# Tafel zum Ziel, rechts oben
 	var x := size.x - 334.0
 	panel(Rect2(x, 24, 310, 122), Color(c, 0.5))
