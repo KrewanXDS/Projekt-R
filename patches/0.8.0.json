@@ -1,0 +1,10 @@
+{
+	"titel": "Neues Hauptmenü, Optionen und Ton",
+	"datum": "2026-12-23",
+	"punkte": [
+		"Hauptmenü mit Erklärung zu jedem Modus und einem Knopf zum Fortsetzen",
+		"Eigene Lautstärken für Waffen, Explosionen, Funk, Alarm und mehr",
+		"Nachtmodus, Raumklang und Wahl des Ausgabegeräts",
+		"Optionen auch mitten in der Schlacht erreichbar"
+	]
+}

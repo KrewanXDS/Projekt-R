@@ -8,7 +8,7 @@ Die Galaxiekarte ist rundenbasiert, die Schlachten laufen in Echtzeit.
 1. [ProjektR.zip herunterladen](https://github.com/KrewanXDS/Projekt-R/releases/latest/download/ProjektR.zip) und entpacken.
 2. `ProjektR.exe` starten. Windows warnt beim ersten Start, weil die Datei nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.
 
-Das war der einzige Download: Beim Start holt sich das Spiel neue Versionen selbst von GitHub (etwa 1 MB) und startet damit neu.
+Das war der einzige Download: Beim Start holt sich das Spiel neue Versionen selbst von GitHub (etwa 2 MB) und startet damit neu.
 Ohne Netz startet es einfach so. Abschalten kannst du das in den Optionen unter „Spiel“. Der Ordner muss beschreibbar sein, also nicht unter „Programme“.
 Nur wenn sich die Godot-Version ändert, musst du die ZIP noch einmal laden. Das Hauptmenü sagt dir dann Bescheid.
 
@@ -123,6 +123,7 @@ Godot 4.8, reines GDScript. Projektordner in Godot öffnen und F5 drücken.
 - `scripts/battle/`: Regeln der Schlacht, laufen auch ohne Bild
 - `scripts/view/`, `shaders/`: Schiffe, Brücke, Weltraum, Planeten, Effekte
 - `scripts/hotkeys.gd`: Tasten in der Schlacht
+- `patches/`: Patch-Notizen und Bilder fürs Hauptmenü, jede neue Version braucht einen Eintrag (siehe `patches/README.md`)
 - `scripts/settings.gd`, `scripts/ui/options_view.gd`: Einstellungen und ihr Fenster, `default_bus_layout.tres` enthält die Tonkanäle
 - `tools/make_audio.py`: erzeugt die Töne neu
 
