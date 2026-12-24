@@ -83,3 +83,25 @@ static func mods(c: Dictionary) -> Dictionary:
 ## Erfahrung für den Abschuss eines Schiffs. Die Konföderation bringt doppelt so viele, dafür schwächere Schiffe.
 static func kill_xp(cls: String) -> int:
 	return roundi(XP_KILL[ShipDB.CLASSES[cls].role] * (1.0 if ShipDB.CLASSES[cls].faction == "republik" else 0.6))
+
+
+## Verteilt Schiffe ohne Verband (wing -1) nach Gewicht gleichmäßig. ships: [{class, wing}], wing 0 ist das Mutterschiff.
+## Der Verband des Mutterschiffs bekommt etwas mehr Begleiter, weil sein Flaggschiff nur halb zählt.
+static func distribute(ships: Array, commanders: int, mother := true) -> void:
+	var first := 0 if mother or commanders == 0 else 1
+	var load: Array[float] = [0.0, 0.0, 0.0]
+	var open := []
+	for i in ships.size():
+		if ships[i].wing >= 0:
+			load[ships[i].wing] += XP_KILL[ShipDB.CLASSES[ships[i]["class"]].role] * (0.5 if i == 0 else 1.0)
+		else:
+			open.append(ships[i])
+	open.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return XP_KILL[ShipDB.CLASSES[a["class"]].role] > XP_KILL[ShipDB.CLASSES[b["class"]].role])
+	for s: Dictionary in open:
+		var best := first
+		for w in range(first, commanders + 1):
+			if load[w] < load[best]:
+				best = w
+		s.wing = best
+		load[best] += XP_KILL[ShipDB.CLASSES[s["class"]].role]

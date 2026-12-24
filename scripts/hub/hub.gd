@@ -525,28 +525,27 @@ func battle_setup() -> Dictionary:
 			return galaxy.ship_power(f.owner, a) + (1e6 if a.flag else 0.0) > galaxy.ship_power(f.owner, b) + (1e6 if b.flag else 0.0))
 		var site := galaxy.site_mods(s.id, f.arrived < pair[1 - i].arrived)
 		var ships := []
+		var wings := galaxy.wings_of(f) if i == 0 else {}
 		for k in list.size():
 			var ship: Dictionary = list[k]
 			var mods := galaxy.ship_mods(f.owner, ship["class"])
 			mods.hull *= site.hull
 			mods.shield *= site.shield
-			var captain: Dictionary = ship.captain
-			ships.append({"id": ship.id, "name": ship.name, "class": ship["class"], "hull": ship.hull, "mods": mods,
-				"captain": captain.get("persona", "") if i == 0 and k > 0 else "",
-				"captain_name": captain.get("name", "Erster Offizier"), "trust": captain.get("trust", 0.7)})
+			ships.append({"id": ship.id, "name": ship.name, "class": ship["class"], "hull": ship.hull, "mods": mods, "wing": wings.get(ship.id, 0)})
 		out["player" if i == 0 else "enemy"] = {"faction": f.owner, "mods": galaxy.combat_mods(f.owner), "ships": ships}
+	# Kommandanten, die in anderen Flotten fliegen, belegen ihren Platz auch hier.
+	out.player.commanders = galaxy.commanders_in(pair[0]).duplicate(true)
+	out.player.slots = CommanderDB.ACTIVE - galaxy.active_commanders().size() + out.player.commanders.size()
+	out.player.used_names = galaxy.me().used_captains
 	return out
 
 
 func battle_done(result: Dictionary) -> void:
 	var pair := galaxy.battle_fleets()
-	for s: Dictionary in pair[0].ships:
-		var c: Dictionary = result.crew.get(s.id, {})
-		if not c.is_empty():
-			s.kills += int(c.kills)
-			if not s.captain.is_empty():
-				s.captain.trust = c.trust
-	galaxy.finish_battle(galaxy.battle, pair[0 if result.won else 1].id, result.hulls)
+	for id: int in result.ships:               # im Aufmarsch geänderte Zuteilung merken
+		if result.ships[id].has("cmd"):
+			galaxy.assign_ship(id, result.ships[id].cmd)
+	galaxy.finish_battle(galaxy.battle, pair[0 if result.won else 1].id, result.hulls, result)
 	bridge.cam.current = true
 	_after_battle()
 
