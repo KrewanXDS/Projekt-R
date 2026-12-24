@@ -25,6 +25,14 @@ window/stretch/aspect="expand"
 
 theme/custom_font="res://fonts/Exo2.ttf"
 
+[importer_defaults]
+
+texture={
+"compress/lossy_quality": 0.75,
+"compress/mode": 1,
+"process/size_limit": 1280
+}
+
 [rendering]
 
 anti_aliasing/quality/msaa_3d=1

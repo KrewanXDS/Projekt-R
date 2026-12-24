@@ -22,6 +22,15 @@ static func run(app: App, dir: String, only: String) -> void:
 	app.get_viewport().disable_3d = true                 # nur für Bilder einschalten, sonst dauert es ewig
 	await _shot(h, "1_hauptmenue", 0.6)
 	await _options(h)
+	var notes := PatchLog.all()
+	var version: String = ProjectSettings.get_setting("application/config/version")
+	_expect(notes[0].version == version, "patches/%s.json fehlt, Anleitung in patches/README.md" % version)
+	h.ui.show_popup("patches")
+	for i in notes.size():
+		_expect(notes[i].titel != "" and not notes[i].punkte.is_empty() and not notes[i].bilder.is_empty(), "Patch-Notizen %s mit Titel, Punkten und Bild" % notes[i].version)
+		h.ui._patch = i
+		await _shot(h, "9_patch_" + notes[i].version, 0.3)
+	h.ui.close_popup()
 	h.ui.show_popup("neu")
 	await _shot(h, "2_neue_kampagne")
 	h.playing = true
@@ -348,7 +357,9 @@ static func _outfits(h: Hub) -> void:
 	_expect(g.refit([flag], {"waffen": "lang", "antrieb": "sprint"}), "Mutterschiff umrüsten")
 	me["livery"] = OutfitDB.PRESETS[1][1].duplicate()
 	h._refresh = 0.0
-	await _shot(h, "8_ausruestung_mutterschiff", 0.6)
+	OutfitView._draft_for = -1
+	OutfitView._angle = 2.5
+	await _shot(h, "30_ausruestung_mutterschiff", 0.6)
 	_expect(h.flagship.info.outfit == flag.outfit and h.flagship.visual.hull_mat.get_shader_parameter("pattern") == 2, "Mutterschiff trägt Ausrüstung und Farben")
 	var edit: LineEdit = h.ui.find_children("*", "LineEdit", true, false)[0]
 	edit.text = "Donnerkeil"
