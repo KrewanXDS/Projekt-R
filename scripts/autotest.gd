@@ -28,8 +28,7 @@ static func simulate(main: Node, runs: int, difficulty: int, size := 0, side := 
 			stats.funk += 1
 			if OS.has_environment("FUNK"):
 				print("%4d %s: %s" % [b.time, who, text]))
-		for s: Ship in [b.captains[2].ship] + b.wing(b.captains[2].ship):
-			s.group = "alpha"
+		b.set_far(1, i % 2 == 1)
 		var total := 0
 		var steps := 0
 		var next_plan := 0.0
@@ -50,7 +49,7 @@ static func simulate(main: Node, runs: int, difficulty: int, size := 0, side := 
 				b.comms.choose(0)
 				b.comms.choose(0)
 				b.comms.close()
-			if b.time > 60.0 and b.groups.alpha.state == "bereit":
+			if b.time > 60.0 and b.groups.alpha.state == "bereit" and not b.group_ships("alpha").is_empty():
 				b.call_group("alpha")
 		wins += int(res.won)
 		if not res.done:
@@ -127,7 +126,7 @@ static func shots(m: Main, dir: String) -> void:
 	m.mode = Main.Mode.END
 	m.hud.visible = false
 	for i in 5:
-		var s: Ship = [b.flagship, b.captains[1].ship, b.captains[3].ship, b.captains[4].ship, b.ships[7]][i]
+		var s: Ship = b.ships[[0, 1, 2, 3, 7][i]]
 		m.bird.look_at_from_position(s.position + s.basis.orthonormalized() * Vector3(0.75, 0.32, -0.75) * s.length, s.position)
 		await _frame(m, dir + "/6_schiff%d.png" % i)
 	m.hud.visible = true

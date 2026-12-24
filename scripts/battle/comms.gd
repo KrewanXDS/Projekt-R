@@ -3,12 +3,15 @@ extends RefCounted
 ## Gespräche von der Brücke aus. Man ruft jemanden (Ziffer), bekommt eine Antwort und
 ## wählt, was man sagt. Alle Befehle der Brücke laufen hier durch.
 ##
-## Kontakte: Kapitäne sind 1 bis 5, danach folgen Steuer, Waffen, Sensorik und "alle Schiffe".
+## Kontakte: Die Kommandanten sind 1 und 2, 3 ist der eigene Verband, ab 6 folgen Steuer, Waffen, Sensorik und "alle Schiffe".
 ## Ab 10 folgen die eigenen Staffeln im Flug.
 
 const CREW_CONTACTS := {6: "steuer", 7: "waffen", 8: "sensorik", 9: "alle"}
 
+const OWN := 3
+
 var battle: Battle
+var one_ship: Ship              # einzelnes Schiff des eigenen Verbands, mit dem gerade gesprochen wird
 var contact := 0               # 0: kein Gespräch
 var who := ""                  # Name des Gegenübers
 var face := ""                 # Porträt
@@ -24,10 +27,14 @@ func _init(b: Battle) -> void:
 
 
 func open(n: int) -> void:
-	if n >= 1 and n <= 5:
+	if n >= 1 and n <= 2:
 		if n > battle.captains.size():
 			return
 		_captain(n)
+	elif n == OWN:
+		if battle.own_wing().is_empty():
+			return
+		_own()
 	elif CREW_CONTACTS.has(n):
 		_crew(n)
 	elif n >= 10 and n - 10 < battle.own_squadrons().size():
@@ -39,6 +46,7 @@ func open(n: int) -> void:
 
 func close() -> void:
 	contact = 0
+	one_ship = null
 	options.clear()
 
 
@@ -52,7 +60,9 @@ func choose(i: int) -> void:
 
 func step(dt: float) -> void:
 	talk = maxf(0.0, talk - dt)
-	if contact >= 1 and contact <= 5:
+	if contact == OWN and one_ship and one_ship.state != Ship.St.ACTIVE:
+		close()
+	elif contact >= 1 and contact <= 2:
 		var s := battle.captains[contact - 1].ship
 		if s.state in [Ship.St.DEAD, Ship.St.GONE, Ship.St.JUMP_OUT]:
 			close()
@@ -101,7 +111,7 @@ func _pick_enemy(question: String, then: Callable, back: Callable) -> void:
 	_add("Zurück", back)
 
 
-# --- Kapitäne -----------------------------------------------------------------
+# --- Kommandanten und eigener Verband -----------------------------------------------------------------
 
 func _captain(n: int) -> void:
 	contact = n
@@ -123,6 +133,8 @@ func _captain(n: int) -> void:
 		return
 	_say(c.line("hello"))
 	var one: Array[Ship] = [s]
+	if c.mandate != "":
+		_add("Freie Hand. Führen Sie selbst.", _order.bind(one, "frei"))
 	var t := battle.flagship.target
 	var has := t != null and t.alive()
 	if has:
@@ -137,6 +149,67 @@ func _captain(n: int) -> void:
 		_add("Ziel auf einzelne Teile der %s ..." % t.ship_name, _pick_part.bind(t, _order_part.bind(one, t), _captain.bind(n)))
 	_add("Position und Kurs ...", _positions.bind(one, _captain.bind(n)))
 	_add("Wie ist die Lage? Was schlägst du vor?", _captain_report.bind(n))
+
+
+## Der eigene Verband hört direkt auf den Admiral, im Ganzen oder einzeln.
+func _own() -> void:
+	contact = OWN
+	one_ship = null
+	who = Battle.CREW.funk[0]
+	face = "funk"
+	color = Battle.CREW.funk[1]
+	options.clear()
+	var list := battle.own_wing()
+	_say("Ihr Verband hört, %s." % ("ein Schiff" if list.size() == 1 else "%d Schiffe" % list.size()))
+	var t := battle.flagship.target
+	if t and t.alive():
+		_add("Greift mit mir die %s an." % t.ship_name, _order.bind(list, "angriff", t))
+		_add("Flankiert die %s." % t.ship_name, _order.bind(list, "flanke", t))
+		if not t.parts.is_empty():
+			_add("Zielt auf einzelne Teile der %s ..." % t.ship_name, _pick_part.bind(t, _order_part.bind(list, t), _own))
+	_add("Freie Zielwahl, Angriff!", _order.bind(list, "frei"))
+	_add("Position und Kurs ...", _positions.bind(list, _own))
+	_add("Ein einzelnes Schiff rufen ...", _pick_own.bind(0))
+
+
+func _pick_own(from: int) -> void:
+	var list := battle.own_wing()
+	list.sort_custom(func(a: Ship, b: Ship) -> bool: return a.weight() > b.weight())
+	_say("Welches Schiff?")
+	options.clear()
+	for s: Ship in list.slice(from, from + 7):
+		_add("%s, Rumpf %d %%" % [_enemy_name(s), int(100.0 * s.hull / s.max_hull)], call_ship.bind(s))
+	if list.size() > from + 7:
+		_add("Weitere ...", _pick_own.bind(from + 7))
+	_add("Zurück", _own)
+
+
+func call_ship(s: Ship) -> void:
+	if s.state != Ship.St.ACTIVE:
+		return
+	contact = OWN
+	one_ship = s
+	who = "%s · %s" % [s.ship_name, s.spec.label]
+	face = "funk"
+	color = Battle.CREW.funk[1]
+	options.clear()
+	_say("Hier %s. Rumpf %d %%, Schilde %d %%. Ihr Befehl?" % [s.ship_name, int(100.0 * s.hull / s.max_hull), int(100.0 * s.shield_ratio())])
+	var one: Array[Ship] = [s]
+	var t := battle.flagship.target
+	if t and t.alive():
+		_add("Greif mit mir die %s an." % t.ship_name, _order.bind(one, "angriff", t))
+		_add("Flankiere die %s." % t.ship_name, _order.bind(one, "flanke", t))
+	_add("Übernimm ein anderes Ziel ...", _pick_enemy.bind("Welches Schiff?", func(e: Ship) -> void: _order(one, "angriff", e), call_ship.bind(s)))
+	for i in s.abilities.size():
+		if s.abilities[i].cd <= 0.0:
+			_add(("%s zurückrufen!" if battle.squadron_of(s, s.abilities[i].id) else "%s einsetzen!") % ShipDB.ABILITIES[s.abilities[i].id].label, _ability.bind(s, i))
+	_add("Position und Kurs ...", _positions.bind(one, call_ship.bind(s)))
+	var c := battle.open_slot()
+	if c:
+		_add("Du wirst befördert und übernimmst den Verband.", func() -> void:
+			close()
+			battle.succeed(c, s))
+	_add("Zurück", _own)
 
 
 func _positions(list: Array[Ship], back: Callable) -> void:
@@ -312,18 +385,16 @@ func _plan() -> void:
 		return
 	var flankers: Array[Ship] = []
 	var line: Array[Ship] = []
-	for c in battle.captains:
-		if c.ship.state != Ship.St.ACTIVE:
-			continue
-		if c.ship.role == "fregatte":
-			flankers.append(c.ship)
+	for s in battle.subordinates():
+		if s.role == "fregatte":
+			flankers.append(s)
 		else:
-			line.append(c.ship)
+			line.append(s)
 	var why := "ist schon angeschlagen" if t.hull < t.max_hull * 0.7 else ("versorgt die anderen" if t.role == "hilfe" else
 		("schickt uns Jäger auf den Hals" if t.role == "traeger" else "steht am günstigsten"))
 	var s := "Die %s %s. Alle bündeln das Feuer auf sie" % [t.ship_name, why]
 	if not flankers.is_empty():
-		s += ", %s flankiert" % " und ".join(PackedStringArray(flankers.map(func(x: Ship) -> String: return x.ship_name)))
+		s += ", %s" % ("%s flankiert" % flankers[0].ship_name if flankers.size() == 1 else "%d Fregatten flankieren" % flankers.size())
 	_say(s + ". Ausführen?")
 	options.clear()
 	_add("Guter Plan. Ausführen!", func() -> void:
@@ -341,17 +412,14 @@ func _all() -> void:
 	who = Battle.CREW.funk[0]
 	color = Battle.CREW.funk[1]
 	_say("Kanal an alle Schiffe ist offen.")
-	var all: Array[Ship] = []
-	for c in battle.captains:
-		if c.ship.state == Ship.St.ACTIVE:
-			all.append(c.ship)
+	var all := battle.subordinates()
 	var t := battle.flagship.target
 	if not all.is_empty():
 		if t and t.alive():
 			_add("Alle Schiffe: Greift die %s an!" % t.ship_name, _order.bind(all, "angriff", t))
 			if not t.parts.is_empty():
 				_add("Alle Schiffe: Zielt auf einzelne Teile ...", _pick_part.bind(t, _all_part.bind(all, t), _crew.bind(9)))
-		_add("Alle Schiffe: Freie Zielwahl, Angriff!", _free_attack.bind(all))
+		_add("Alle Schiffe: Freie Hand, Angriff!", _order.bind(all, "frei"))
 		_add("Alle Schiffe: In Formation zu mir.", _order.bind(all, "folgen"))
 		_add("Alle Schiffe: Position und Kurs ...", _positions.bind(all, _crew.bind(9)))
 	for id: String in battle.groups:
@@ -393,10 +461,3 @@ func _wing(n: int) -> void:
 func _wing_order(mode: String, t: Ship) -> void:
 	close()
 	battle.order_squadron(squad, mode, t)
-
-
-func _free_attack(all: Array[Ship]) -> void:
-	close()
-	for s in all:
-		var one: Array[Ship] = [s]
-		battle.order_ships(one, "angriff", battle.pick_target(s), Vector3.ZERO, s == all[0])
