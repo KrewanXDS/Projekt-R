@@ -4,7 +4,7 @@ extends Control
 ## Fenster werden neu gebaut, wenn sich ihr Inhalt ändert (siehe _signature), sonst laufen nur
 ## die mit live() angemeldeten Werte weiter.
 
-const PANELS := [["forschung", "Forschung"], ["schiffbau", "Schiffbau"], ["flotten", "Flotten"], ["kommandanten", "Kommandanten"], ["diplomatie", "Diplomatie"],
+const PANELS := [["forschung", "Forschung"], ["schiffbau", "Schiffbau"], ["ausruestung", "Ausrüstung"], ["flotten", "Flotten"], ["kommandanten", "Kommandanten"], ["diplomatie", "Diplomatie"],
 	["reich", "Reich"], ["logbuch", "Logbuch"]]
 
 const MENU_WIDTH := 520.0
@@ -279,7 +279,7 @@ func _layout() -> void:
 	_top.visible = hub.playing
 	_nav.visible = hub.playing and hub.view == Hub.View.TABLE and popup == ""
 	_main.visible = panel != "" and hub.playing
-	_side.visible = _side.get_child_count() > 0 and hub.view == Hub.View.TABLE and hub.playing
+	_side.visible = _side.get_child_count() > 0 and panel != "ausruestung" and hub.view == Hub.View.TABLE and hub.playing
 	if hub.view == Hub.View.BRIDGE:
 		_main.position.x = (size.x - _main.size.x) * 0.5
 	else:
@@ -320,6 +320,7 @@ func _signature(area: String) -> String:
 				"forschung": return str(["f", me.tech, me.research.get("line"), me.queue])
 				"schiffbau": return str(["s", g.systems_of(g.player).map(func(s: Dictionary) -> Array:
 					return [s.id, s.buildings.get("werft"), s.yard.size(), s.occ.is_empty()]), _afford()])
+				"ausruestung": return OutfitView.signature(g)
 				"flotten": return str(["l", g.fleets_of(g.player).map(func(f: Dictionary) -> Array:
 					return [f.id, f.ships.size(), f.at, f.path, f.retreat, f.moves]), hub.selected])
 				"diplomatie": return str(["d", g.relations.values().map(func(r: Dictionary) -> Array: return [r.status, int(r.value), r.get("trade", false)]),
@@ -359,11 +360,19 @@ func _afford() -> String:
 	var g := hub.galaxy
 	var out := ""
 	for c: String in ShipDB.FACTIONS[g.player].classes:
-		out += "1" if g.can_pay(g.player, GalaxyDB.SHIPS[c].cost) else "0"
+		out += "1" if g.can_pay(g.player, _design_cost(c)) else "0"
 	for b: String in GalaxyDB.BUILDINGS:
 		for l in range(1, GalaxyDB.MAX_LEVEL + 1):
 			out += "1" if g.can_pay(g.player, GalaxyDB.building_cost(b, l)) else "0"
 	return out + str(g.me().tech)
+
+
+func _design_cost(cls: String) -> Dictionary:
+	var out: Dictionary = GalaxyDB.SHIPS[cls].cost.duplicate()
+	var extra := OutfitDB.change_cost(cls, {}, hub.galaxy.design(hub.galaxy.player, cls))
+	for r: String in extra:
+		out[r] += extra[r]
+	return out
 
 
 func _fill(p: Container, content: Control) -> void:
@@ -450,7 +459,7 @@ func _build_main() -> void:
 	if panel == "" or not hub.playing:
 		_fill(_main, null)
 		return
-	var content: Control = {"forschung": _research, "schiffbau": _yards, "flotten": _fleets, "kommandanten": CommanderView.build.bind(hub), "diplomatie": DiplomacyUi.panel.bind(self), "reich": _empire, "logbuch": _log}[panel].call()
+	var content: Control = {"forschung": _research, "schiffbau": _yards, "ausruestung": _outfit, "flotten": _fleets, "kommandanten": CommanderView.build.bind(hub), "diplomatie": DiplomacyUi.panel.bind(self), "reich": _empire, "logbuch": _log}[panel].call()
 	var title := ""
 	for p: Array in PANELS:
 		if p[0] == panel:
@@ -520,7 +529,7 @@ func _research() -> Control:
 func _ship_tip(cls: String, s: Dictionary) -> String:
 	var i: Dictionary = GalaxyDB.SHIPS[cls]
 	var g := hub.galaxy
-	return "%s\n%s\n%s\nFertig in %s, Unterhalt %d Credits je Runde\nReichweite %d je Runde\nUmschalt + Klick bestellt fünf" % [ShipDB.CLASSES[cls].label, ShipDB.CLASSES[cls].get("info", ""),
+	return "%s\n%s\n%s\n%s\nFertig in %s, Unterhalt %d Credits je Runde\nReichweite %d je Runde\nUmschalt + Klick bestellt fünf" % [ShipDB.CLASSES[cls].label, ShipDB.CLASSES[cls].get("info", ""), OutfitDB.text(g.design(g.player, cls)),
 		GalaxyDB.cost_text(g.ship_cost(s, cls)), GalaxyDB.turns_text(g.yard_turns(s, s.yard.size(), i.work)), int(i.upkeep), int(i.range)]
 
 
@@ -545,6 +554,10 @@ func _yard_rows(area: String, s: Dictionary) -> Array:
 	if s.yard.size() > 5:
 		out.append(UiKit.label("und %d weitere Schiffe" % (s.yard.size() - 5), 14, UiKit.DIM))
 	return out
+
+
+func _outfit() -> Control:
+	return OutfitView.new(hub)
 
 
 func _yards() -> Control:
@@ -859,6 +872,7 @@ func _ship_card(s: Dictionary, own: bool, alone: bool) -> Control:
 	var who: String = "Du" if s.flag else hub.galaxy.commander_on(s.id).get("name", "")
 	var left := UiKit.column([UiKit.label(name_text, 16, UiKit.TEXT, true), UiKit.label(ShipDB.CLASSES[s["class"]].label + (", " + who if who != "" else ""), 14, UiKit.DIM)], 0)
 	UiKit.wide(left)
+	left.tooltip_text = OutfitDB.text(s.get("outfit", {}))
 	var line: Array = [left, live_bar("side", func() -> float: return s.hull, UiKit.level_color(s.hull), 70)]
 	if own and alone:
 		var wing := _wing_button(s)

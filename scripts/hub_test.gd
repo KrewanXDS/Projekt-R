@@ -97,6 +97,7 @@ static func run(app: App, dir: String, only: String) -> void:
 		h.ui.toggle_panel(p[0])
 		await _shot(h, "8_" + p[0], 0.4)
 	h.ui.close_panel()
+	await _outfits(h)
 	g.offers.append({"type": "frieden", "from": "konfoederation"})
 	h.ui.show_popup("angebot")
 	await _shot(h, "8_angebot", 0.2)
@@ -184,6 +185,8 @@ static func _battle(app: App, foe: String) -> void:
 	h.battle_lead()
 	var m := app.battle
 	_expect(m != null and m.battle.ships.size() == own.ships.size() + target.ships.size(), "Schlacht übernimmt beide Flotten")
+	var mother := m.battle.flagship
+	_expect(mother.info.outfit == h.flag_ship().get("outfit", {}) and mother.info.paint == h.livery() and mother.ship_name == h.flag_ship().name, "Ausrüstung, Farben und Name gelten in der Schlacht")
 	_expect(m.battle.captains.size() == g.commanders_in(own).size(), "Kommandanten führen die Verbände")
 	m.set_process(false)
 	await _wait(app)
@@ -252,6 +255,7 @@ static func _commanders(h: Hub) -> void:
 ## Ein Verband ohne Mutterschiff trägt seine Schlacht ohne Rückfrage aus, danach kommt der Bericht.
 static func _automatic(h: Hub) -> void:
 	var g := h.galaxy
+	g.ending = false                   # die Tasten davor haben eine Runde begonnen, deren Flüge hier stören
 	var sys: int = g.systems.filter(func(s: Dictionary) -> bool: return g.fleets_at(s.id).is_empty())[0].id
 	var ships := func(owner: String, n: int) -> Array:
 		return range(n).map(func(i: int) -> Dictionary: return g.new_ship(owner, ShipDB.class_of(owner, ShipDB.ROLES[i % 6])))
@@ -310,6 +314,65 @@ static func _options(h: Hub) -> void:
 	_expect(is_equal_approx(Settings.value("ton/waffen"), 0.35), "Einstellungen überstehen einen Neustart")
 	Settings.put("ton/waffen", 1.0)
 	h.ui.close_popup()
+
+
+## Baupläne, Umrüsten in der Werft, Farben und Name des Mutterschiffs.
+static func _outfits(h: Hub) -> void:
+	var g := h.galaxy
+	var me := g.me()
+	var cls := "r_fregatte"
+	var home: Dictionary = g.systems[int(me.capital)]
+	var f := g.new_fleet("republik", home.id, [g.new_ship("republik", cls)])
+	var own := h.flag_fleet()
+	var back := {"at": own.at, "path": own.path, "credits": me.credits, "metall": me.metall, "waffen": me.tech.waffen}
+	own.at = home.id
+	own.path = []
+	me.credits = 50000.0
+	me.metall = 50000.0
+	me.tech.waffen = 0
+	_expect(not g.set_design(cls, "waffen", "schwer"), "Schwere Türme brauchen Forschung")
+	me.tech.waffen = 2
+	var plain := g.ship_cost(home, cls)
+	_expect(g.set_design(cls, "waffen", "schwer") and g.set_design(cls, "schilde", "stark"), "Bauplan ändern")
+	_expect(not g.set_design(cls, "waffen", "rohre"), "Torpedorohre passen nicht auf die Fregatte")
+	_expect(int(g.ship_cost(home, cls).credits) > int(plain.credits), "Bessere Ausrüstung kostet mehr")
+	home.buildings.werft = 3
+	home.yard = []
+	_expect(g.order_ship(home.id, cls), "Schiff nach Bauplan bestellen")
+	g.set_design(cls, "schilde", "serie")
+	home.yard[0].left = 0.1
+	g._work(home)
+	var built: Array = []
+	for x: Dictionary in g.fleets:
+		built.append_array(x.ships.filter(func(s: Dictionary) -> bool: return s.get("outfit", {}) == {"waffen": "schwer", "schilde": "stark"}))
+	_expect(built.size() == 1, "Neues Schiff hat die bestellte Ausrüstung")
+	OutfitView.target = cls
+	h.ui.toggle_panel("ausruestung")
+	await _shot(h, "8_ausruestung_bauplan", 0.4)
+	var old := g.outdated(cls)
+	_expect(f.ships[0] in old.here and g.refit(old.here, g.design("republik", cls)), "Umrüsten in der Werft")
+	_expect(f.ships[0].outfit == {"waffen": "schwer"} and f.moves == 0.0 and f.ships[0] not in g.outdated(cls).here, "Umgerüstet, die Flotte bleibt liegen")
+	OutfitView.target = ""
+	var flag := h.flag_ship()
+	_expect(g.refit([flag], {"waffen": "lang", "antrieb": "sprint"}), "Mutterschiff umrüsten")
+	me["livery"] = OutfitDB.PRESETS[1][1].duplicate()
+	h._refresh = 0.0
+	OutfitView._draft_for = -1
+	OutfitView._angle = 2.5
+	await _shot(h, "30_ausruestung_mutterschiff", 0.6)
+	_expect(h.flagship.info.outfit == flag.outfit and h.flagship.visual.hull_mat.get_shader_parameter("pattern") == 2, "Mutterschiff trägt Ausrüstung und Farben")
+	var edit: LineEdit = h.ui.find_children("*", "LineEdit", true, false)[0]
+	edit.text = "Donnerkeil"
+	edit.text_changed.emit(edit.text)
+	_expect(h.flag_ship().name == "Donnerkeil", "Mutterschiff umbenennen")
+	h.ui.close_panel()
+	g.fleets.erase(f)
+	for k: String in ["at", "path"]:
+		own[k] = back[k]
+	for k: String in ["credits", "metall"]:
+		me[k] = back[k]
+	me.tech.waffen = back.waffen
+	h.refresh_map()
 
 
 ## Kleinere Mächte, Waffenstillstand und jedes Ereignis mit jeder Antwort.

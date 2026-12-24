@@ -70,6 +70,7 @@ var comms: Comms
 var squadrons: Array[Squadron] = []
 var fighters: Fighters
 var autopilot := false          # im Selbsttest führt der Rechner auch das Flaggschiff
+var outfit := {}                # Ausrüstung der eigenen Seite im Selbsttest
 var _timers: Array[Dictionary] = []
 var engaged := false            # Feindberührung
 var _scan := 0.0
@@ -100,6 +101,8 @@ func create_fleets() -> void:
 			var n := fleet_size * (1 if factions[i] == "republik" else 2)
 			if i == 0:
 				own = ShipDB.lineup(factions[i], n, CaptainDB.of(factions[i]))
+				for e: Dictionary in own:
+					e["outfit"] = OutfitDB.fitting(e["class"], outfit)
 			else:
 				enemies = ShipDB.lineup(factions[i], roundi(n * ShipDB.ENEMY_SHARE[difficulty]))
 	else:

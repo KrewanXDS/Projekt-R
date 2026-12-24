@@ -60,6 +60,9 @@ func launch(by: Ship, from: Vector3, t: Ship, sub: String, kind: String) -> void
 	b.by = by
 	b.sub = sub
 	b.hits = randf() < float(w.acc) + (0.12 if t.length > 320.0 else 0.0) - (0.35 if by.leaderless > 0.0 else 0.0)
+	if kind in ["laser", "kanone"]:
+		b.dmg *= float(by.spec.fit.dmg)
+		b.hits = b.hits or randf() < float(by.spec.fit.acc)
 	b.size = w.size
 	b.color = ShipDB.FACTIONS[by.faction].bolt
 	var h := t.half_size
