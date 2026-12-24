@@ -4,7 +4,7 @@ extends Control
 ## Fenster werden neu gebaut, wenn sich ihr Inhalt ändert (siehe _signature), sonst laufen nur
 ## die mit live() angemeldeten Werte weiter.
 
-const PANELS := [["forschung", "Forschung"], ["schiffbau", "Schiffbau"], ["ausruestung", "Ausrüstung"], ["flotten", "Flotten"], ["diplomatie", "Diplomatie"],
+const PANELS := [["forschung", "Forschung"], ["schiffbau", "Schiffbau"], ["ausruestung", "Ausrüstung"], ["flotten", "Flotten"], ["kommandanten", "Kommandanten"], ["diplomatie", "Diplomatie"],
 	["reich", "Reich"], ["logbuch", "Logbuch"]]
 
 const MENU_WIDTH := 520.0
@@ -136,6 +136,8 @@ func escape_popup() -> void:
 			pass                      # hier muss man sich entscheiden
 		"angebot":
 			_answer(false)
+		"ergebnis":
+			hub.report_read()
 		_:
 			close_popup()
 
@@ -150,6 +152,9 @@ func popup_key(a: String) -> void:
 		"angebot":
 			if a in ["ja", "nein"]:
 				_answer(a == "ja")
+		"ergebnis":
+			if a == "ja":
+				hub.report_read()
 		"willkommen", "ende", "pause":
 			if a == "ja":
 				close_popup()
@@ -425,7 +430,7 @@ func _build_main() -> void:
 	if panel == "" or not hub.playing:
 		_fill(_main, null)
 		return
-	var content: Control = {"forschung": _research, "schiffbau": _yards, "ausruestung": _outfit, "flotten": _fleets, "diplomatie": _diplomacy, "reich": _empire, "logbuch": _log}[panel].call()
+	var content: Control = {"forschung": _research, "schiffbau": _yards, "ausruestung": _outfit, "flotten": _fleets, "kommandanten": CommanderView.build.bind(hub), "diplomatie": _diplomacy, "reich": _empire, "logbuch": _log}[panel].call()
 	var title := ""
 	for p: Array in PANELS:
 		if p[0] == panel:
@@ -840,15 +845,53 @@ func _mark_class(ships: Array, step_by: int) -> void:
 				return
 
 
+## Wer die Flotte in die Schlacht führt und wie viele Schiffe jeder hat.
+func _command(f: Dictionary) -> Control:
+	var g := hub.galaxy
+	var wings := g.wings_of(f).values()
+	var mother: bool = f.ships.any(func(s: Dictionary) -> bool: return s.flag)
+	var parts: Array[String] = []
+	if mother:
+		parts.append("Mutterschiff %d" % wings.count(0))
+	var leads := g.commanders_in(f)
+	for i in leads.size():
+		parts.append("%s %d" % [leads[i].name, wings.count(i + 1)])
+	return UiKit.column([UiKit.label("Du führst diese Flotte in der Schlacht selbst." if mother else "Ohne Mutterschiff kämpft dieser Verband automatisch.", 15, UiKit.BLUE if mother else UiKit.WARN),
+		UiKit.wrap("Schiffe je Verband: " + ", ".join(parts), 420, 15, UiKit.DIM) if not leads.is_empty() else UiKit.label("Kein Kommandant an Bord (Y)", 15, UiKit.DIM)], 2)
+
+
+## Gibt das Schiff an den nächsten Verband der Flotte weiter.
+func _next_wing(f: Dictionary, s: Dictionary) -> void:
+	var g := hub.galaxy
+	var order: Array = [""] if f.ships.any(func(x: Dictionary) -> bool: return x.flag) else []
+	order.append_array(g.commanders_in(f).map(func(c: Dictionary) -> String: return c.id))
+	var now: int = g.wings_of(f)[s.id]
+	var at := order.find("" if now == 0 else g.commanders_in(f)[now - 1].id)
+	g.assign_ship(s.id, order[(at + 1) % order.size()])
+
+
+func _wing_button(s: Dictionary) -> Control:
+	var g := hub.galaxy
+	var f := CommanderView.fleet_of(g, s.id)
+	var leads := g.commanders_in(f)
+	if s.flag or leads.is_empty() or not g.commander_on(s.id).is_empty():
+		return null
+	var now: int = g.wings_of(f)[s.id]
+	return UiKit.button("Mutterschiff" if now == 0 else String(leads[now - 1].name).get_slice(" ", 0), _next_wing.bind(f, s), "Verband wechseln: Mutterschiff oder ein Kommandant", "", false, 13)
+
+
 func _ship_card(s: Dictionary, own: bool, alone: bool) -> Control:
 	var on: bool = s.id in hub.marked
 	var name_text := "%s%s" % ["★ " if s.flag else "", s.name]
-	var who: String = "Du" if s.flag else s.captain.get("name", "")
+	var who: String = "Du" if s.flag else hub.galaxy.commander_on(s.id).get("name", "")
 	var left := UiKit.column([UiKit.label(name_text, 16, UiKit.TEXT, true), UiKit.label(ShipDB.CLASSES[s["class"]].label + (", " + who if who != "" else ""), 14, UiKit.DIM)], 0)
 	UiKit.wide(left)
 	left.tooltip_text = OutfitDB.text(s.get("outfit", {}))
 	var line: Array = [left, live_bar("side", func() -> float: return s.hull, UiKit.level_color(s.hull), 70)]
 	if own and alone:
+		var wing := _wing_button(s)
+		if wing:
+			line.append(wing)
 		line.append(UiKit.button("Markiert" if on else "Markieren", _toggle_mark.bind(s.id), "Markierte Schiffe lassen sich mit T abteilen.", "", on, 13))
 		if not s.flag:
 			line.append(UiKit.button("★", hub.galaxy.set_flagship.bind(s.id), "Zum Flaggschiff machen. Du ziehst auf dieses Schiff um.", "", false, 13))
@@ -876,6 +919,8 @@ func _fleet_side() -> Control:
 		items.append(UiKit.row([UiKit.wide(UiKit.label(f.name if own else "%s, %s" % [ShipDB.FACTIONS[f.owner].short, f.name], 20, GalaxyDB.empire_color(f.owner), true)),
 			live_label("side", func() -> String: return "Stärke %d" % roundi(g.power(f)), 16, UiKit.DIM)]))
 		items.append(live_label("side", _place_text.bind(f), 16, UiKit.TEXT))
+		if own and list.size() == 1:
+			items.append(_command(f))
 		if list.size() > 3:
 			continue
 		if f.ships.size() <= 8:
@@ -901,7 +946,7 @@ func _build_modal() -> void:
 		_fill(_modal, null)
 		return
 	_fill(_modal, {"haupt": _p_main, "neu": _p_new, "willkommen": _p_welcome, "pause": _p_pause, "optionen": _p_options, "laden": _p_load,
-		"hilfe": _p_help, "schlacht": _p_battle, "angebot": _p_offer, "ende": _p_end}[popup].call())
+		"hilfe": _p_help, "schlacht": _p_battle, "angebot": _p_offer, "ende": _p_end, "ergebnis": _p_report}[popup].call())
 	# Im Hauptmenü liegt der Text ohne Rahmen auf der Brücke.
 	if popup == "haupt":
 		_modal.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
@@ -1088,11 +1133,22 @@ func _p_battle() -> Control:
 			list.append(UiKit.row([UiKit.wide(UiKit.label(("★ " if s.flag else "") + s.name, 16), 160), UiKit.wide(UiKit.label(ShipDB.CLASSES[s["class"]].label, 15, UiKit.DIM), 140), UiKit.bar(s.hull, UiKit.level_color(s.hull), 70)]))
 		cols.append(UiKit.card(UiKit.column(list, 5), Color(GalaxyDB.empire_color(f.owner), 0.5)))
 	var chance := g.win_chance(pair[0], pair[1])
-	var lead: String = "Du führst die Flotte von deinem Flaggschiff aus." if pair[0].ships.any(func(s: Dictionary) -> bool: return s.flag) else "Dein Flaggschiff ist nicht dabei. Du übernimmst das stärkste Schiff."
+	var lead := "Du führst die Flotte von deinem Mutterschiff aus."
 	return _window("Schlacht um %s" % g.systems[g.battle.sys].name, UiKit.column([UiKit.row(cols, 14),
 		UiKit.label("Aussicht bei automatischer Auswertung: %d %% Sieg" % int(chance * 100.0), 17, UiKit.level_color(chance)), UiKit.label(lead, 15, UiKit.DIM),
 		UiKit.row([UiKit.button("Selbst führen (Eingabe)", hub.battle_lead, "", "", true, 18), UiKit.button("Automatisch (A)", hub.battle_auto, "", "", false, 18),
 			UiKit.button("Ausweichen (Rücktaste)", hub.battle_evade, "Die Flotte flieht ins nächste eigene System und nimmt dabei Schaden.", "", false, 18)], 10)], 14), Callable(), 800.0)
+
+
+func _p_report() -> Control:
+	if hub.reports.is_empty():
+		return UiKit.label("")
+	var more := hub.reports.size() - 1
+	var foot: Array = [UiKit.button("Weiter (Eingabe)", hub.report_read, "", "", true, 18)]
+	if more > 0:
+		foot.append(UiKit.button("Alle schließen", hub.reports_skip, "", "", false, 18))
+		foot.append(UiKit.label("Noch %d %s" % [more, "Bericht" if more == 1 else "Berichte"], 16, UiKit.DIM))
+	return UiKit.column([_window("Schlachtbericht", ReportView.build(hub.galaxy, hub.reports[0]), Callable(), 680.0), UiKit.row(foot, 10)], 12)
 
 
 func _answer(yes: bool) -> void:
