@@ -212,6 +212,7 @@ func _deploy() -> void:
 		if s.visible:
 			_ship_marker(s, s == main.deploy_ship)
 
+	draw_rect(Rect2(size.x * 0.5 - 500, 14, 1000, 92), Color(BG, 0.82))
 	text(Vector2(0, 62), "AUFMARSCH" if main.campaign.is_empty() else str(main.campaign.title).to_upper(), 38, TEXT, bold, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	text(Vector2(0, 92), "Zieh Schiffskarten zwischen den Verbänden, in die Reserve oder auf das Feld. Mit Umschalt ziehst du alle einer Klasse.",
 		17, DIM, font, HORIZONTAL_ALIGNMENT_CENTER, size.x)

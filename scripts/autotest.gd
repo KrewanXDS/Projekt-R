@@ -278,6 +278,8 @@ static func _frame(m: Main, path: String) -> void:
 	m.battle.fx.render()
 	for i in 3:
 		await RenderingServer.frame_post_draw
+	if path == "":
+		return
 	m.get_viewport().get_texture().get_image().save_png(path)
 	print("Bild: ", path)
 
