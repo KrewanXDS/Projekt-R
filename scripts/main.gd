@@ -7,13 +7,6 @@ signal left(result: Dictionary)        # zurück zur Brücke, result ist bei Ein
 enum Mode { MENU, DEPLOY, BATTLE, END }
 
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0, 0.5]
-## Positionen relativ zum Flaggschiff, in der Reihenfolge der Kapitäne.
-const FORMATIONS := [
-	["Linie", [Vector3(-800, 0, -50), Vector3(800, 0, -50), Vector3(-1500, 0, -100), Vector3(-450, 0, 450), Vector3(550, 0, 500)]],
-	["Keil", [Vector3(-600, 0, -350), Vector3(600, 0, -350), Vector3(0, 0, -900), Vector3(-350, 0, 550), Vector3(450, 0, 650)]],
-	["Schutz", [Vector3(-450, 0, -550), Vector3(450, 0, -550), Vector3(0, 0, -850), Vector3(-450, 0, 400), Vector3(480, 0, 500)]],
-]
-
 var campaign := {}                    # siehe Battle.campaign
 var withdrawn := false
 var mode: Mode = Mode.MENU
@@ -133,8 +126,6 @@ func start_deploy() -> void:
 	bird.tilt = deg_to_rad(66)
 	bird.zoom = 8300.0
 	bird.snap()
-	if battle.captains.size() > 2:
-		assign_group(battle.captains[2].ship, "alpha")
 	deploy_ship = null
 	deploy_group = ""
 	_mouse()
@@ -185,6 +176,9 @@ func set_bird(on: bool) -> void:
 func _on_finished(won: bool, reason: String) -> void:
 	victory = won
 	end_reason = reason
+	if campaign.get("direct_result", false):       # die Brücke zeigt das Ergebnis selbst
+		quit.call_deferred()
+		return
 	mode = Mode.END
 	show_help = false
 	menu_open = false
@@ -239,15 +233,27 @@ func withdraw() -> void:
 	_on_finished(false, "Die Flotte hat sich zurückgezogen.")
 
 
-## Ergebnis für die Galaxiekarte: Rumpf je Schiff von 0 bis 1 und was die Kapitäne erlebt haben.
+## Ergebnis für die Galaxiekarte, Aufbau siehe Galaxy.finish_battle().
 func _result() -> Dictionary:
-	var hulls := {}
-	var crew := {}
+	var out := {"won": victory, "time": battle.time, "reason": end_reason, "hulls": {}, "ships": {}, "xp": {}, "trust": {}, "moved": {}, "recruits": []}
+	var leads := {}
+	for c: Captain in battle.captains + battle.fallen:
+		if c.info.has("recruit"):
+			c.info.erase("recruit")
+			out.recruits.append(c.info)
+		leads[c.ship] = c
+		out.xp[c.info.id] = c.earned
+		out.trust[c.info.id] = c.trust
+		out.moved[c.info.id] = c.ship.info.id
 	for s in battle.ships:
-		hulls[s.info.id] = 0.0 if s.state == Ship.St.DEAD else maxf(0.02, s.hull / s.max_hull)
-		if s.side == 0:
-			crew[s.info.id] = {"kills": s.kills, "trust": s.captain.trust if s.captain else float(s.info.get("trust", 1.0))}
-	return {"won": victory, "hulls": hulls, "crew": crew}
+		out.hulls[s.info.id] = 0.0 if s.state == Ship.St.DEAD else maxf(0.02, s.hull / s.max_hull)
+		var x := {"kills": s.kills, "damage": s.damage_dealt, "wing": s.wing}
+		if s.side == 0 and s.wing == 0:
+			x.cmd = ""
+		elif s.side == 0 and s.wing > 0 and s.wing <= battle.captains.size():
+			x.cmd = battle.captains[s.wing - 1].info.id
+		out.ships[s.info.id] = x
+	return out
 
 
 func cycle_difficulty() -> void:
@@ -410,8 +416,8 @@ func _digit(n: int, shift: bool) -> void:
 			battle.comms.choose(n - 1)
 		else:
 			battle.comms.open(n)
-	elif n <= battle.captains.size():
-		select_ship(n - 1, shift)
+	elif n <= Comms.OWN:
+		select_wing(n, shift)
 
 
 ## Klick auf einen Kapitän oder ein Crewmitglied in der Leiste.
@@ -420,7 +426,7 @@ func contact(n: int) -> void:
 		if n >= 10:
 			_pick_wing(n - 10)
 		else:
-			select_ship(n - 1, Input.is_key_pressed(KEY_SHIFT))
+			select_wing(n, Input.is_key_pressed(KEY_SHIFT))
 	else:
 		battle.comms.open(n)
 
@@ -481,6 +487,8 @@ func ability_ship() -> Ship:
 	if bird_view:
 		if not flag_selected and not selection.is_empty():
 			return selection[0]
+	elif battle.comms.one_ship:
+		return battle.comms.one_ship
 	elif battle.comms.contact >= 1 and battle.comms.contact <= battle.captains.size():
 		return battle.captains[battle.comms.contact - 1].ship
 	return battle.flagship
@@ -488,30 +496,56 @@ func ability_ship() -> Ship:
 
 func _use_ability(i: int) -> void:
 	if bird_view and not flag_selected and selection.size() > 1:
-		for s in selection:
-			battle.use_ability(s, i)
+		for k in selection.size():
+			battle.use_ability(selection[k], i, k == 0)
 	else:
 		battle.use_ability(ability_ship(), i)
 
 
-func select_ship(i: int, add := false) -> void:
-	if i >= battle.captains.size():
-		return
-	var s := battle.captains[i].ship
+## 1 und 2 wählen einen Kommandanten mit seinem Verband, 3 das Mutterschiff mit allen Schiffen unter direktem Kommando.
+func select_wing(n: int, add := false) -> void:
 	if not add:
 		selection.clear()
 		wings.clear()
 		flag_selected = false
-	if s.alive() or s.state == Ship.St.RESERVE:
-		if s in selection:
-			selection.erase(s)
-		else:
-			selection.append(s)
+	if n == Comms.OWN:
+		flag_selected = true
+		for s in battle.own_wing():
+			if s not in selection:
+				selection.append(s)
+	elif n <= battle.captains.size():
+		select_one(battle.captains[n - 1].ship, true)
 	battle.sound.ui("order")
+
+
+func select_one(s: Ship, add := false) -> void:
+	if not add:
+		selection.clear()
+		wings.clear()
+		flag_selected = false
+	if s.is_flagship:
+		flag_selected = true
+	elif s in selection:
+		selection.erase(s)
+	elif s.alive_or_waiting():
+		selection.append(s)
+
+
+## Klick auf ein Schiff des eigenen Verbands in der Leiste.
+func pick_own(s: Ship) -> void:
+	if bird_view:
+		select_one(s, Input.is_key_pressed(KEY_SHIFT))
+	else:
+		battle.comms.call_ship(s)
 
 
 ## Befehl aus der Leiste der Vogelperspektive.
 func order_selection(type: String) -> void:
+	if type == "befoerdern":
+		var c := battle.open_slot()
+		if c and not selection.is_empty():
+			battle.succeed(c, selection[0])
+		return
 	var t := battle.flagship.target
 	if type == "flanke" and (t == null or not t.alive()):
 		t = battle.best_target()
@@ -550,8 +584,13 @@ func _mouse_button(e: InputEventMouseButton) -> void:
 		return
 	if mode == Mode.DEPLOY and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
-			_grab(e.position)
+			if hud.deploy == null or not hud.deploy.press(e.position):
+				_grab(e.position)
 		else:
+			if dragging and deploy_ship and deploy_group == "" and e.position.y > hud.deploy.bar_top():
+				hud.deploy.drop(deploy_ship, e.position)       # vom Feld in die Leiste gezogen
+			elif hud.deploy:
+				hud.deploy.release(e.position)
 			dragging = false
 	elif mode == Mode.BATTLE:
 		if bird_view:
@@ -591,9 +630,7 @@ func _bird_order(from: Vector2, to: Vector2) -> void:
 	if selection.is_empty() and not flag_selected:
 		if not wings.is_empty():
 			return
-		for c in battle.captains:                    # nichts gewählt: gilt für die ganze Flotte
-			if c.ship.state == Ship.St.ACTIVE:
-				selection.append(c.ship)
+		selection = battle.subordinates()            # nichts gewählt: gilt für die ganze Flotte
 		flag_selected = true
 	if s and s.side == 1:
 		battle.order_ships(selection, "angriff", s)
@@ -606,7 +643,17 @@ func _bird_order(from: Vector2, to: Vector2) -> void:
 		if from.distance_to(to) > 30.0:
 			var d := bird.ground(to) - p
 			yaw = atan2(-d.x, -d.z)
-		battle.order_ships(selection, "bewegen", null, p, true, yaw)
+		var movers := selection
+		if flag_selected and f.alive():              # der eigene Verband fährt in Formation mit
+			movers = selection.filter(func(x: Ship) -> bool: return x.lead != f)
+			battle.order_ships(selection.filter(func(x: Ship) -> bool: return x.lead == f), "folgen", null, Vector3.ZERO, false)
+			if not movers.is_empty():                # die Kommandanten stellen sich daneben
+				var ahead := (p - f.position).normalized() if yaw == INF else Basis(Vector3.UP, yaw) * Vector3.FORWARD
+				for k in movers.size():
+					var one: Array[Ship] = [movers[k]]
+					battle.order_ships(one, "bewegen", null, p + ahead.cross(Vector3.UP) * (1300.0 if movers[k].wing == 2 else -1300.0), k == 0, yaw)
+		else:
+			battle.order_ships(movers, "bewegen", null, p, true, yaw)
 		if flag_selected and f.alive():
 			f.helm_pos = p
 			f.helm_yaw = yaw
@@ -615,9 +662,9 @@ func _bird_order(from: Vector2, to: Vector2) -> void:
 			battle.crew("steuer", "Neuer Kurs liegt an.")
 
 
-## Begleiter gehören zu ihrem Kapitän, ein Klick auf sie wählt den Verband.
+## Ein Klick auf ein Schiff eines Kommandanten wählt seinen Verband. Schiffe des eigenen Verbands wählt man einzeln.
 func _head(s: Ship) -> Ship:
-	return s.lead if s.side == 0 and s.lead and s.lead.alive() else s
+	return s.lead if s.side == 0 and s.lead and s.lead != battle.flagship and s.lead.alive_or_waiting() else s
 
 
 func _select_box(r: Rect2, add: bool) -> void:
@@ -641,11 +688,11 @@ func _select_box(r: Rect2, add: bool) -> void:
 			battle.set_target(s)
 		elif s.is_flagship:
 			flag_selected = true
-		elif s not in selection:
+		elif s.wing >= 0 and s not in selection:
 			selection.append(s)
 		return
 	for s in battle.ships:
-		if s.side == 0 and s.alive() and not bird.is_position_behind(s.position) and r.has_point(bird.unproject_position(s.position)):
+		if s.side == 0 and s.wing >= 0 and s.alive() and not bird.is_position_behind(s.position) and r.has_point(bird.unproject_position(s.position)):
 			var h := _head(s)
 			if h.is_flagship:
 				flag_selected = true
@@ -681,12 +728,11 @@ func _grab(p: Vector2) -> void:
 		return
 	var s := ship_at(p, 40.0)
 	if s and s.side == 0:
-		s = _head(s)
 		if s.group != "":
 			deploy_group = s.group
 		else:
 			deploy_ship = s
-		dragging = true
+		dragging = s.wing >= 0
 
 
 func _drag(p: Vector2) -> void:
@@ -702,35 +748,34 @@ func _drag(p: Vector2) -> void:
 		# Zeigt beim Ziehen von selbst zum Feind.
 		var to := Vector3(0, 0, -2500) - g
 		grp.yaw = atan2(-to.x, -to.z)
-	elif deploy_ship:
-		g = zone_clamp(battle.terrain.clear_of(g, deploy_ship.length * 0.5))
-		deploy_ship.position.x = g.x
-		deploy_ship.position.z = g.z
-		_push_apart(deploy_ship)
-		battle.place_wing(deploy_ship)
+	elif deploy_ship and p.y < hud.deploy.bar_top():
+		place_ship(deploy_ship, g)
+
+
+## Stellt ein Schiff an diesen Punkt. Ein Führungsschiff nimmt seinen ganzen Verband mit.
+func place_ship(s: Ship, g: Vector3) -> void:
+	g = zone_clamp(battle.terrain.clear_of(g, s.length * 0.5))
+	s.position.x = g.x
+	s.position.z = g.z
+	_push_apart(s)
+	if s.lead:
+		s.formation = s.lead.basis.inverse() * (s.position - s.lead.position)
+		s.formation.y = 0.0
+	else:
+		s.home_pos = s.position
+		battle.line_up(s)
 
 
 func _push_apart(s: Ship) -> void:
 	for o in battle.ships:
-		if o == s or o.side != 0 or o.group != "" or o.lead or not o.visible:
+		if o == s or o.side != 0 or o.group != "" or (o.lead and s.lead == null) or not o.visible:
 			continue
 		var d := s.position - o.position
 		d.y = 0
-		var r := (s.length + o.length) * 0.5
+		var r := (s.length + o.length) * (0.5 if s.lead == null else 0.35)
 		if d.length() < r:
 			var n := d.normalized() if d.length() > 1.0 else Vector3.RIGHT
 			s.position += n * (r - d.length())
-
-
-func assign_group(s: Ship, g: String) -> void:
-	for x: Ship in [s] + battle.wing(s):
-		x.group = g
-	deploy_ship = s
-	if g == "":
-		s.rotation.y = 0.0
-		s.position = s.home_pos
-		_push_apart(s)
-		battle.place_wing(s)
 
 
 ## Schiffe der Eingriffsgruppen stehen in der Aufstellung an ihrem Sprungpunkt.
@@ -739,19 +784,10 @@ func _place_reserves() -> void:
 		var list := battle.group_ships(id)
 		var g: Dictionary = battle.groups[id]
 		for i in list.size():
-			var x: float = (float(i) - (list.size() - 1) * 0.5) * 400.0
-			list[i].position = (g.pos as Vector3) + Basis(Vector3.UP, g.yaw).x * x
+			var at := Battle.jump_spot(i, list.size())
+			list[i].position = (g.pos as Vector3) + Basis(Vector3.UP, g.yaw) * at
 			list[i].rotation.y = g.yaw
 
 
 func apply_formation(i: int) -> void:
-	var f := battle.flagship
-	f.position = Vector3(0, f.base_y, 2700)
-	for k in battle.captains.size():
-		var s := battle.captains[k].ship
-		if s.group == "":
-			var p: Vector3 = f.position + (FORMATIONS[i][1][k] as Vector3) * (1.0 if battle.wing(s).is_empty() else 1.25)
-			p = zone_clamp(battle.terrain.clear_of(p, s.length * 0.5))
-			s.position = Vector3(p.x, s.base_y, p.z)
-			battle.place_wing(s)
-	battle.place_wing(f)
+	battle.set_formation(i)

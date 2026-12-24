@@ -172,7 +172,7 @@ static func _battle(app: App, foe: String) -> void:
 	h.battle_lead()
 	var m := app.battle
 	_expect(m != null and m.battle.ships.size() == own.ships.size() + target.ships.size(), "Schlacht übernimmt beide Flotten")
-	_expect(m.battle.captains.size() == mini(5, own.ships.size() - 1), "Kapitäne führen die Verbände")
+	_expect(m.battle.captains.size() == g.commanders_in(own).size(), "Kommandanten führen ihre Verbände")
 	m.set_process(false)
 	await _wait(app)
 	_picture(app, "11_aufstellung_" + foe)

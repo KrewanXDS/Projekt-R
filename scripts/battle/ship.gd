@@ -13,6 +13,8 @@ var faction := ""
 var spec: Dictionary
 var info := {}                       # Eintrag aus der Flottenliste
 var captain: Captain
+var wing := -1                       # eigener Verband: 0 Mutterschiff, 1 und 2 Kommandanten, -1 gehört zu keinem
+var direct := false                  # im eigenen Verband: hat einen Befehl, der vom Mutterschiff abweicht
 var group := ""                      # "" = Linie, "alpha"/"beta" = Eingriffsgruppe
 var state: St = St.ACTIVE
 var state_time := 0.0
@@ -123,6 +125,29 @@ func apply_mods(mods: Dictionary, hull_ratio: float) -> void:
 	hull = max_hull * hull_ratio
 	max_shield *= float(mods.shield)
 	shields.fill(max_shield)
+
+
+## Fertigkeiten eines Kommandanten.
+func boost(m: Dictionary) -> void:
+	damage_mod *= float(m.dmg)
+	speed_mod *= float(m.speed)
+	for id: String in parts:
+		parts[id].max *= float(m.hull)
+		parts[id].hp *= float(m.hull)
+	max_hull *= float(m.hull)
+	hull *= float(m.hull)
+	max_shield *= float(m.shield)
+	for i in 4:
+		shields[i] *= float(m.shield)
+
+
+## Kampfwert für Verteilung und Beförderung.
+func weight() -> float:
+	return float(CommanderDB.XP_KILL.get(role, 0))
+
+
+func alive_or_waiting() -> bool:
+	return alive() or state == St.RESERVE
 
 
 func alive() -> bool:
@@ -636,8 +661,8 @@ func _abilities(dt: float) -> void:
 	ai_cd -= dt
 	if ai_cd <= 0.0:
 		ai_cd = randf_range(0.8, 1.6)
-		# Eigene Kapitäne lassen dem Spieler Zeit, den Moment selbst zu wählen.
-		var patience := 14.0 if captain and not battle.autopilot else 5.0
+		# Schiffe unter direktem Kommando lassen dem Spieler Zeit, den Moment selbst zu wählen.
+		var patience := 14.0 if side == 0 and lead == battle.flagship and not battle.autopilot else 5.0
 		for i in abilities.size():
 			if abilities[i].cd <= 0.0 and abilities[i].idle > patience and _wants(abilities[i].id):
 				use_ability(i)

@@ -135,7 +135,7 @@ func setup(m: Dictionary = current()) -> Dictionary:
 	for i in range(1, own.size()):
 		if i == mine:
 			continue
-		if told < mini(crew.size(), 5 if r == "admiral" else 2):
+		if told < 2:
 			own[i].captain = crew[told]
 			own[i].trust = 0.6 + 0.06 * int(skills.fuehrung)
 			told += 1
