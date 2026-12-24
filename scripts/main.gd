@@ -67,6 +67,8 @@ func _ready() -> void:
 		if a.begins_with("--shots="):
 			if a.ends_with("=galerie"):
 				AutoTest.gallery(self, a.get_slice("=", 1))
+			elif a.ends_with("=aufmarsch"):
+				AutoTest.deploy_shots(self, a.get_slice("=", 1))
 			elif a.ends_with("=anlagen"):
 				DefenseTest.shots(self, a.get_slice("=", 1))
 			else:
@@ -127,7 +129,7 @@ func start_deploy() -> void:
 	bird_view = true
 	ShipVisual.show_rings(true)
 	bird.current = true
-	bird.focus = Vector3(0, 0, 2050)
+	bird.focus = Vector3(0, 0, 2250)
 	bird.turn = 0.0
 	bird.tilt = deg_to_rad(66)
 	bird.zoom = 6600.0
@@ -743,12 +745,12 @@ func _grab(p: Vector2) -> void:
 	if dragging:
 		return
 	var s := ship_at(p, 40.0)
-	if s and s.side == 0:
-		if s.group != "":
+	if s:
+		if s.group != "" and s.side == 0:
 			deploy_group = s.group
 		else:
 			deploy_ship = s
-		dragging = s.wing >= 0
+		dragging = s.side == 0 and s.wing >= 0
 
 
 func _drag(p: Vector2) -> void:

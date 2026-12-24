@@ -183,6 +183,36 @@ static func shots(m: Main, dir: String) -> void:
 	m.get_tree().quit()
 
 
+## Nur der Aufmarsch in kleiner und großer Flotte, Aufruf mit --shots=/ordner=aufmarsch
+static func deploy_shots(m: Main, dir: String) -> void:
+	seed(4)
+	m.set_process(false)
+	m.ground = 2
+	for size in [0, 2]:
+		m.fleet = size
+		m.own_side = 1 if size == 2 else 0
+		m._new_battle()
+		m.start_deploy()
+		await _frame(m, "")
+		while m.hud.icons.get_child_count() > 0:          # Schiffsbilder abwarten
+			await m.get_tree().process_frame
+		var d := m.hud.deploy
+		var b := m.battle
+		b.captains[0].plan = "flanke"
+		b.captains[1].plan = "nah"
+		var spots := {"karte": d.cards[0].rect.get_center(), "feind": Vector2(m.hud.size.x - 340, 100), "formation": Vector2(m.hud.size.x - 190, m.hud.size.y - 240)}
+		for what: String in spots:
+			m.deploy_ship = b.members(1)[1] if what == "formation" else null
+			m.get_viewport().warp_mouse(spots[what])
+			await m.get_tree().process_frame
+			m.hud.queue_redraw()
+			await _shot(m, "%s/a_%d_%s.png" % [dir, size, what], 0.0)
+		if size == 2:
+			await _try_deploy(m)
+			await _shot(m, dir + "/a_geaendert.png", 0.0)
+	m.get_tree().quit()
+
+
 ## Zieht im Aufmarsch Karten mit der Maus und prüft, ob die Verbände danach stimmen.
 static func _try_deploy(m: Main) -> void:
 	var b := m.battle

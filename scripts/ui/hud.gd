@@ -83,6 +83,14 @@ func text(p: Vector2, s: String, size := 18, c := TEXT, f: Font = null, align :=
 	draw_string(f if f else font, p, s, align, w, size, c)
 
 
+## Text, der kleiner wird, bis er in die Breite passt.
+func text_fit(p: Vector2, s: String, size: int, w: float, c := TEXT, f: Font = null, center := false) -> void:
+	var use := f if f else font
+	while size > 9 and use.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > w:
+		size -= 1
+	text(p, s, size, c, use, HORIZONTAL_ALIGNMENT_CENTER if center else HORIZONTAL_ALIGNMENT_LEFT, w)
+
+
 func panel(r: Rect2, border := LINE) -> void:
 	draw_rect(r, BG)
 	draw_rect(r, border, false, 1.0)
@@ -206,16 +214,13 @@ func _deploy() -> void:
 	draw_polyline(poly, Color(0.35, 0.95, 0.55, 0.7), 2.0, true)
 	text(poly[25] + Vector2(14, -14), "Aufmarschraum", 18, GOOD)
 	_ground_marks()
+	deploy.field()
 	for id: String in b.groups:
 		_jump_marker(id, main.deploy_group == id)
 	for s in b.ships:
 		if s.visible:
 			_ship_marker(s, s == main.deploy_ship)
 
-	draw_rect(Rect2(size.x * 0.5 - 500, 14, 1000, 92), Color(BG, 0.82))
-	text(Vector2(0, 62), "AUFMARSCH" if main.campaign.is_empty() else str(main.campaign.title).to_upper(), 38, TEXT, bold, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	text(Vector2(0, 92), "Zieh Schiffskarten zwischen den Verbänden, in die Reserve oder auf das Feld. Mit Umschalt ziehst du alle einer Klasse.",
-		17, DIM, font, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	deploy.draw()
 
 
