@@ -176,10 +176,10 @@ func set_bird(on: bool) -> void:
 func _on_finished(won: bool, reason: String) -> void:
 	victory = won
 	end_reason = reason
+	mode = Mode.END
 	if campaign.get("direct_result", false):       # die Brücke zeigt das Ergebnis selbst
 		quit.call_deferred()
 		return
-	mode = Mode.END
 	show_help = false
 	menu_open = false
 	_mouse()

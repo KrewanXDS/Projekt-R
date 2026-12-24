@@ -91,8 +91,9 @@ static func run(app: App, dir: String, only: String) -> void:
 	g.offers.append({"type": "frieden", "from": "konfoederation"})
 	h.ui.show_popup("angebot")
 	await _shot(h, "8_angebot", 0.2)
-	h.ui.close_popup()
 	g.offers.clear()
+	h.ui.close_popup()
+	await _commanders(h)
 	for p: String in ["pause", "optionen", "hilfe", "laden", "willkommen"]:
 		h.ui.show_popup(p)
 		await _shot(h, "9_" + p, 0.4)
@@ -195,17 +196,86 @@ static func _battle(app: App, foe: String) -> void:
 	_expect(app.find_children("*", "OptionsWindow", true, false).is_empty() and m.menu_open, "Esc schließt nur die Optionen")
 	_picture(app, "24_menue_schlacht_" + foe)
 	m.toggle_menu()
+	# Ein Kommandant fällt, ein Schiff aus seinem Verband steigt auf.
+	var dead := ""
+	var heir: Ship = null
+	if m.battle.captains.size() > 0 and m.battle.wing(m.battle.captains[0].ship).any(func(x: Ship) -> bool: return x.state == Ship.St.ACTIVE):
+		var c := m.battle.captains[0]
+		dead = c.info.id
+		c.ship.take_hit(1e9, c.ship.position, "", "kanone", m.battle.enemy_flagship)
+		_expect(not m.battle.requests.is_empty(), "Funk fragt nach einem Nachfolger")
+		m.battle.answer(true)
+		heir = m.battle.captains[0].ship
+		_expect(heir != c.ship and heir.captain != null and heir.alive(), "Ein Schiff steigt zum Flaggschiff auf")
 	for e in m.battle.enemies_of(0):
 		e.take_hit(1e9, e.position, "", "kanone", m.battle.flagship)
 	for i in 300:
 		m.battle.step(0.034)
 	_expect(m.mode == Main.Mode.END and m.victory, "Schlacht endet mit Sieg")
-	m.quit()
+	var heir_id: int = heir.info.id if heir else -1
+	await _wait(app)
+	if heir_id >= 0:
+		_expect(g.commander(dead).is_empty() and not g.commander_on(heir_id).is_empty(), "Der Gefallene fehlt, der Nachfolger bleibt Kommandant")
+		_expect(int(g.commander_on(heir_id).xp) >= CommanderDB.XP_BATTLE, "Der Nachfolger bekommt Erfahrung")
 	await app.get_tree().process_frame
 	await app.get_tree().process_frame
 	_expect(app.battle == null and h.is_inside_tree() and g.battle.is_empty(), "Zurück auf der Brücke")
 	_expect(g.fleet(target.id).is_empty(), "Besiegte Flotte ist weg")
+	_expect(h.ui.popup == "ergebnis" and h.reports.size() == 1 and h.reports[0].won and not h.reports[0].auto, "Bericht nach der %s Schlacht" % foe)
+	await _shot(h, "25_bericht_" + foe, 0.3)
+	h.ui.popup_key("ja")
+	_expect(h.ui.popup == "" and h.reports.is_empty(), "Bericht schließt sich")
+	if foe == "erste":
+		await _automatic(h)
 	await _shot(h, "13_danach_" + foe, 1.0)
+
+
+## Leveln, Reserve, Befördern und Zuteilen wie mit der Maus.
+static func _commanders(h: Hub) -> void:
+	var g := h.galaxy
+	h.ui.toggle_panel("kommandanten")
+	var c: Dictionary = g.active_commanders()[0]
+	CommanderDB.gain(c, 320)
+	_expect(CommanderDB.learn(c, "angriff") and int(c.points) == int(c.level) - 2, "Fertigkeit lernen")
+	h.ui.rebuild()
+	await _shot(h, "27_kommandanten", 0.3)
+	var ship: int = c.ship
+	g.move_commander(c.id, -1)
+	CommanderView._pick(h, CommanderView.NEW)
+	await _shot(h, "28_befoerdern", 0.3)
+	CommanderView._pick(h, c.id)
+	CommanderView._take(h, ship)
+	_expect(c.ship == ship and CommanderView.picking == "" and g.active_commanders().size() == 2, "Kommandant bekommt sein Schiff zurück")
+	h.ui.close_panel()
+	var f := CommanderView.fleet_of(g, ship)
+	var free: Array = f.ships.filter(func(s: Dictionary) -> bool: return not s.flag and g.commander_on(s.id).is_empty())
+	var before: int = g.wings_of(f)[free[0].id]
+	h.ui._next_wing(f, free[0])
+	_expect(g.wings_of(f)[free[0].id] != before, "Schiff wechselt den Verband")
+
+
+## Ein Verband ohne Mutterschiff trägt seine Schlacht ohne Rückfrage aus, danach kommt der Bericht.
+static func _automatic(h: Hub) -> void:
+	var g := h.galaxy
+	var sys: int = g.systems.filter(func(s: Dictionary) -> bool: return g.fleets_at(s.id).is_empty())[0].id
+	var ships := func(owner: String, n: int) -> Array:
+		return range(n).map(func(i: int) -> Dictionary: return g.new_ship(owner, ShipDB.class_of(owner, ShipDB.ROLES[i % 6])))
+	g.new_fleet("konfoederation", sys, ships.call("konfoederation", 24))
+	g.new_fleet("republik", sys, ships.call("republik", 14))
+	g.check_battles()
+	_expect(g.battle.is_empty() and h.reports.size() == 1 and h.reports[0].auto, "Verband ohne Mutterschiff kämpft automatisch")
+	var r: Dictionary = h.reports[0]
+	for i in 2:
+		var kills: int = r.sides[i].ships.reduce(func(a: int, s: Dictionary) -> int: return a + s.kills, 0)
+		_expect(kills == r.sides[1 - i].lost, "Abschüsse passen zu den Verlusten")
+	_finish_flights(h)                 # erst zieht sich der Verlierer sichtbar zurück
+	h._process(0.02)
+	_expect(h.ui.popup == "ergebnis", "Automatischer Bericht erscheint")
+	await _shot(h, "26_bericht_automatisch", 0.3)
+	h.ui.popup_key("ja")
+	for f: Dictionary in g.fleets_at(sys).duplicate():
+		g.fleets.erase(f)
+	h.refresh_map()
 
 
 ## Jede Seite der Optionen, jeder Regler, Zurücksetzen und was davon am Ton ankommt.
