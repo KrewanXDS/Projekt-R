@@ -7,6 +7,7 @@ extends RefCounted
 
 signal note(text: String, kind: String, system: int)     # kind: info, gut, warnung, krieg
 signal battle_ready(battle: Dictionary)                  # Schlacht mit Beteiligung des Spielers
+signal battle_reported(report: Dictionary)              # Aufbau siehe _begin_report()
 signal offer_received(offer: Dictionary)
 signal ended(victory: bool)
 signal borders_changed
@@ -1303,11 +1304,17 @@ func check_battles() -> void:
 			if pair[0].arrived < pair[1].arrived:
 				pair.reverse()
 			var b := {"sys": s.id, "attacker": pair[0].id, "defender": pair[1].id}
-			if player in [pair[0].owner, pair[1].owner] and not ai_plays_player:
+			if _led_by_player(pair):
 				battle = b
 				battle_ready.emit(b)
 				return
 			auto_resolve(b)
+
+
+## Nur mit dem Mutterschiff führt der Spieler selbst. Seine anderen Verbände tragen ihre Schlachten allein aus.
+func _led_by_player(pair: Array) -> bool:
+	return not ai_plays_player and pair.any(func(f: Dictionary) -> bool:
+		return f.owner == player and f.ships.any(func(s: Dictionary) -> bool: return s.flag))
 
 
 func _hostile_pair(list: Array) -> Array:
@@ -1317,6 +1324,8 @@ func _hostile_pair(list: Array) -> Array:
 		for b: Dictionary in list:
 			if a.id < b.id and at_war(a.owner, b.owner):
 				var p := power(a) + power(b)
+				if _led_by_player([a, b]):
+					p += 1e9                    # Steht das Mutterschiff dabei, führt es die Schlacht
 				if p > bp:
 					bp = p
 					best = [a, b]
@@ -1432,14 +1441,30 @@ func finish_battle(b: Dictionary, winner_id: int, hulls: Dictionary, stats := {}
 		_tell(text, "gut" if win.owner == player else "krieg", b.sys)
 		if had_flag:
 			_new_flagship()
+		report.notes = _aftermath(win, lose, had_flag)
 		_end_report(report, stats)
 	elif GalaxyDB.PIRATES not in [win.owner, lose.owner]:
 		_tell(text, "info", b.sys)
 	return res
 
 
+## Was nach der Schlacht noch wichtig ist, als fertige Sätze.
+func _aftermath(win: Dictionary, lose: Dictionary, had_flag: bool) -> Array[String]:
+	var out: Array[String] = []
+	var who := "Deine Flotte" if lose.owner == player else "Die gegnerische Flotte"
+	out.append("%s zieht sich nach %s zurück." % [who, systems[lose.at].name] if not fleet(lose.id).is_empty() else "%s ist vollständig vernichtet." % who)
+	if win.owner == player and systems[win.at].owner != player:
+		out.append("%s ist frei. Bleibt deine Flotte dort, nimmt sie das System ein." % systems[win.at].name)
+	if had_flag:
+		for f: Dictionary in fleets_of(player):
+			for s: Dictionary in f.ships:
+				if s.flag:
+					out.append("Dein Mutterschiff ist verloren. Du führst jetzt von der %s." % s.name)
+	return out
+
+
 ## Hält vor dem Eintragen fest, wer in welchem Zustand dabei war.
-## {sys, title, won, auto, time, reason, sides: [eigene, feindliche], commanders}
+## {sys, title, won, auto, time, reason, sides: [eigene, feindliche], commanders, notes}
 ## Seite: {owner, fleet, damage, lost, ships: [{id, name, class, flag, wing, before, hull, kills, damage, lost}]}
 ## Kommandant: {id, name, persona, wing, ship_name, xp, level_before, level, dead, new}
 func _begin_report(b: Dictionary, winner_id: int, hulls: Dictionary, stats: Dictionary) -> Dictionary:
@@ -1494,6 +1519,8 @@ func _end_report(report: Dictionary, stats: Dictionary) -> void:
 			_tell("%s erreicht Stufe %d und hat neue Fertigkeitspunkte." % [c.name, c.level], "gut", -1)
 		x.level = c.level
 	last_report = report
+	if not stats.has("evaded"):
+		battle_reported.emit(report)
 
 
 ## Nach Verlust des Flaggschiffs steigt der Spieler auf das stärkste Schiff um.
