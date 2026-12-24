@@ -46,6 +46,7 @@ Ausgeführte Befehle, Abschüsse und zerstörte Teile bringen Verdienste und Aus
 ## Galaxie erobern
 
 Der Holotisch auf der Brücke ist die Galaxiekarte, die Konsolen öffnen Forschung, Schiffbau und Diplomatie.
+Jede Fraktion hat ihre eigene Brücke mit Besatzung, auf der Brücke in der Schlacht zoomt das Mausrad.
 Vor dem Fenster liegt der Planet des Systems, in dem dein Flaggschiff steht, oder unterwegs der Hyperraum.
 Du gewinnst mit 75 Prozent aller Systeme oder wenn der Gegner untergeht.
 

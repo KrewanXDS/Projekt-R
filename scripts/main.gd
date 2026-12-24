@@ -169,6 +169,8 @@ func set_bird(on: bool) -> void:
 	if not on and not battle.flagship.alive():
 		return
 	bird_view = on
+	if bridge:
+		bridge.outside(on)
 	ShipVisual.show_rings(on)
 	box_from = Vector2.INF
 	battle.comms.close()
@@ -589,6 +591,8 @@ func _mouse_button(e: InputEventMouseButton) -> void:
 	if e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		if e.pressed and bird_view:
 			bird.wheel(-1.0 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0, e.position)
+		elif e.pressed and mode == Mode.BATTLE and bridge and not menu_open and not show_help:
+			bridge.wheel(-1.0 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0, e.position)
 		return
 	if e.button_index == MOUSE_BUTTON_LEFT and e.pressed and hud.click(e.position):
 		return

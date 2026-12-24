@@ -815,7 +815,7 @@ func _top_line() -> void:
 func start_hints() -> Array:
 	if main.bird_view:
 		return ["Linksklick: wählen oder Ziel erfassen", "Rechtsklick: bewegen oder angreifen", "Rechts ziehen: Blickrichtung vorgeben", "V: zurück auf die Brücke"]
-	return ["1 bis 9: jemanden rufen", "Rechte Maustaste halten: umsehen", "F: aufstehen und hinsetzen", "V: Vogelperspektive, H: Tasten"]
+	return ["1 bis 9: jemanden rufen", "Rechte Maustaste: umsehen, Mausrad: Zoom", "F: aufstehen und hinsetzen", "V: Vogelperspektive, H: Tasten"]
 
 
 func crew_label(n: int) -> String:
@@ -911,7 +911,7 @@ func _help() -> void:
 				y += 32
 	var x := o.x + 580
 	y = o.y + 104
-	for part: Array in [["Auf der Brücke", [["1, 2, 3", "Kommandanten oder deinen Verband rufen"], ["6 bis 9", "Steuer, Waffen, Sensorik, alle Schiffe"], ["1 bis 9", "im Gespräch: Antwort wählen"], ["Rechts halten", "umsehen"], ["F, dann WASD", "aufstehen und herumgehen"]]],
+	for part: Array in [["Auf der Brücke", [["1, 2, 3", "Kommandanten oder deinen Verband rufen"], ["6 bis 9", "Steuer, Waffen, Sensorik, alle Schiffe"], ["1 bis 9", "im Gespräch: Antwort wählen"], ["Rechts halten", "umsehen, mit dem Mausrad heranzoomen"], ["F, dann WASD", "aufstehen und herumgehen"]]],
 			["In der Vogelperspektive", [["1, 2, 3", "Kommandanten oder deinen Verband wählen"], ["Linksklick", "wählen, ziehen für mehrere, Feind als Ziel"], ["Rechtsklick", "bewegen oder angreifen, ziehen gibt die Richtung vor"], ["Teil am Ziel", "anklicken: Geschütz, Generator, Triebwerk"], ["WASD, Mausrad", "verschieben und zoomen"]]]]:
 		text(Vector2(x, y), part[0], 21, SHIELD, bold)
 		y += 34

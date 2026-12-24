@@ -222,7 +222,7 @@ func livery() -> Dictionary:
 func _build_bridge(cls: String, ship_name: String, outfit: Dictionary) -> void:
 	var yaw := 0.0
 	var pitch := -0.12
-	var walker := Vector3(0, 0, 3.4)
+	var walker := Vector3(0, Bridge.PODIUM, 3.4)
 	var seated := false
 	if map.get_parent():
 		map.get_parent().remove_child(map)
@@ -254,7 +254,7 @@ func _build_bridge(cls: String, ship_name: String, outfit: Dictionary) -> void:
 		l.outline_modulate = Color(0, 0.02, 0.05, 0.8)
 		l.pixel_size = 0.0022 if s[0] == "ansicht" else 0.0040
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		l.position = s[2] + Vector3(0, 0.42 if s[0] != "ansicht" else 0.38, 0)
+		l.position = s[2] + Vector3(0, 0.62 if s[0] != "ansicht" else 0.38, 0)
 		l.layers = 2
 		bridge.add_child(l)
 		labels.append(l)
@@ -300,8 +300,7 @@ func _step_window(dt: float) -> void:
 	space.sun.light_energy = lerpf(2.2, 0.45, _hyper) * dim
 	space.sun.light_color = Color(1.0, 0.94, 0.86).lerp(Color(0.45, 0.68, 1.0), _hyper)
 	space.show_site(_hyper < 1.0)
-	for l in bridge.room_lights:
-		l.light_energy = 3.6 * dim
+	bridge.dim = dim
 
 
 # --- Ablauf --------------------------------------------------------------------
@@ -411,7 +410,7 @@ func _step_camera(dt: float) -> void:
 	if ui.popup == "haupt" or ui.popup == "neu":
 		_menu_time += dt
 		bridge.seated = false
-		bridge.walker = Vector3(0.5, 0, 4.0)
+		bridge.walker = Vector3(0.5, Bridge.PODIUM, 4.0)
 		bridge.yaw = sin(_menu_time * 0.07) * 0.10 + 0.12
 		bridge.pitch = -0.13
 	elif view == View.TABLE:

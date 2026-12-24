@@ -230,11 +230,14 @@ func _konfoederation(role: String) -> void:
 			_loft([[-0.10, 0.008, 0.034, 0.01], [-0.02, 0.020, 0.050, 0.01], [0.14, 0.018, 0.048, 0.01], [0.24, 0.006, 0.036, 0.01]], 0.0, 1.0)
 
 
-## Die Brücke sitzt so hoch, dass nichts vor ihr die Sicht versperrt.
+## Die Brücke steht auf einem Turm, damit der eigene Rumpf den Blick nach vorn frei lässt.
 func _bridge_spot() -> Vector3:
 	var top := 0.0
 	for k in 30:
 		top = maxf(top, crest(spine, lerpf(-0.5, bridge_z + 0.02, k / 29.0)))
+	top += 0.017
+	if length >= 300.0:              # auch über die großen Geschützbatterien hinweg
+		top = maxf(top, profile(main_secs, lerpf(maxf(main_secs[0][0], -0.4), bridge_z, 0.72)).y + 0.060)
 	return Vector3(0, top * length + 0.6, bridge_z * length)
 
 
