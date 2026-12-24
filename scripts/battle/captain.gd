@@ -122,7 +122,7 @@ func _think() -> void:
 		var t := goal
 		if s.role != "torpedo" and s.distance_to(goal) > 3200.0:
 			t = battle.nearest_enemy(s)
-		s.give_order("flanke" if s.role == "fregatte" and randf() < 0.3 + 0.5 * float(data.mut) else "angriff", t)
+		s.give_order("flanke" if s.role == "fregatte" and randf() < 0.1 + 0.3 * float(data.mut) else "angriff", t)
 		if goal.weak_known and t == goal:
 			s.give_part_order(goal.parts[goal.weak_sub].kind, goal.weak_sub)
 	_save_wounded(list)
@@ -130,7 +130,7 @@ func _think() -> void:
 
 func _save_wounded(list: Array) -> void:
 	for s: Ship in list:
-		if s.order.type != "deckung" and s.hull < s.max_hull * (0.2 + 0.3 * float(data.vorsicht)) and s.shield_ratio() < 0.15 and s.working("schild") > 0.0 \
+		if s.order.type != "deckung" and s.hull < s.max_hull * (0.15 + 0.25 * float(data.vorsicht)) and s.shield_ratio() < 0.15 and s.working("schild") > 0.0 \
 				and battle.time - s.order_since > 20.0 and battle.time < 700.0:
 			s.give_order("deckung")
 

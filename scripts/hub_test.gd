@@ -109,6 +109,7 @@ static func run(app: App, dir: String, only: String) -> void:
 	# Eine Schlacht im Großkampfschiff, eine von einer Fregatte aus
 	for name_part: String in ["erste", "zweite"]:
 		await _battle(app, name_part)
+	_expect(_promoted, "Eine Beförderung im Gefecht wurde geprüft")
 		var small := g.new_ship("republik", "r_fregatte")
 		h.flag_fleet().ships.append(small)
 		g.set_flagship(small.id)
@@ -150,6 +151,7 @@ static func run(app: App, dir: String, only: String) -> void:
 
 
 static var _failed := false
+static var _promoted := false
 
 
 static func _expect(ok: bool, what: String) -> void:
@@ -178,6 +180,9 @@ static func _battle(app: App, foe: String) -> void:
 	m.set_process(false)
 	await _wait(app)
 	_picture(app, "11_aufstellung_" + foe)
+	if not m.battle.captains.is_empty() and m.battle.wing(m.battle.captains[0].ship).is_empty():
+		for x: Ship in m.battle.ships.filter(func(y: Ship) -> bool: return y.side == 0 and y != m.battle.flagship and y.captain == null).slice(0, 2):
+			m.battle.assign(x, 1, false)
 	m.start_battle()
 	m._process(0.02)
 	await _wait(app)
@@ -212,6 +217,7 @@ static func _battle(app: App, foe: String) -> void:
 	for i in 300:
 		m.battle.step(0.034)
 	_expect(m.mode == Main.Mode.END and m.victory, "Schlacht endet mit Sieg")
+	_promoted = _promoted or heir != null
 	var heir_id: int = heir.info.id if heir else -1
 	await _wait(app)
 	if heir_id >= 0:
